@@ -12,6 +12,7 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/c
 import { PaginationBar } from '@/components/ui/pagination-bar'
 import { Pagination, PaginationContent, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from '@/components/ui/pagination'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { TableScrollbar } from '../ozon-shared/table-scrollbar'
 import { toastManager } from '@/components/ui/toast'
 import './supplier-master-data.css'
 
@@ -135,7 +136,7 @@ function formatSupplierOperationTime(supplier: SupplierRow) {
   const label = Number.isFinite(created) && Number.isFinite(updated) && updated > created ? '更新时间' : '创建时间'
   const formatted = new Date(supplier.updatedAt)
   const value = Number.isNaN(formatted.getTime()) ? '时间未知' : new Intl.DateTimeFormat('zh-CN', {
-    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
   }).format(formatted)
   return `${label}：${value}`
 }
@@ -167,6 +168,7 @@ function supplierToDraft(supplier: SupplierRow): SupplierDraft {
 
 /** 正式供应商页迁移已审阅原型的结构、字段顺序和样式，仅替换数据与权限层。 */
 export function SupplierMasterDataFeature({ organizationId, canRead, canEdit }: { organizationId: string; canRead: boolean; canEdit: boolean }) {
+  const tableFrameRef = useRef<HTMLDivElement>(null)
   const [query, setQuery] = useState('')
   const [rows, setRows] = useState<SupplierRow[]>([])
   const [page, setPage] = useState(1)
@@ -301,7 +303,7 @@ export function SupplierMasterDataFeature({ organizationId, canRead, canEdit }: 
       <div className="prototype-toolbar-actions">{canEdit ? <Button type="button" onClick={openNewSupplier} size="compact">新建供应商</Button> : null}</div>
     </div>
 
-    {loadError ? <Empty><EmptyHeader><EmptyTitle>供应商资料加载失败</EmptyTitle><EmptyDescription>{loadError}</EmptyDescription></EmptyHeader><Button variant="outline" onClick={() => void load()} size="compact">重新读取</Button></Empty> : loading ? <LoadingStatus>正在加载供应商资料…</LoadingStatus> : <div className="prototype-table-frame prototype-supplier-table-frame">
+    {loadError ? <Empty><EmptyHeader><EmptyTitle>供应商资料加载失败</EmptyTitle><EmptyDescription>{loadError}</EmptyDescription></EmptyHeader><Button variant="outline" onClick={() => void load()} size="compact">重新读取</Button></Empty> : loading ? <LoadingStatus>正在加载供应商资料…</LoadingStatus> : <div className="prototype-table-frame prototype-supplier-table-frame" ref={tableFrameRef}>
       <Table className="prototype-supplier-table">
         <TableHeader><TableRow><TableHead>供应商编码</TableHead><TableHead>供应商名称</TableHead><TableHead>关联商品 / SKU</TableHead><TableHead>开票税率</TableHead><TableHead>交货周期</TableHead><TableHead>状态</TableHead><TableHead>操作信息</TableHead></TableRow></TableHeader>
         <TableBody>
@@ -317,6 +319,7 @@ export function SupplierMasterDataFeature({ organizationId, canRead, canEdit }: 
           {!visibleRows.length && <TableRow><TableCell colSpan={7} className="prototype-supplier-empty text-center text-muted-foreground">没有找到匹配的供应商。</TableCell></TableRow>}
         </TableBody>
       </Table>
+      <TableScrollbar rootRef={tableFrameRef} label="供应商主数据表格横向滚动" />
       <PaginationBar aria-label="供应商列表分页" className="prototype-supplier-pagination" summary={<span className="prototype-pagination-count">共 <strong>{total} 家供应商</strong> · <strong>{skuTotal} 个关联 SKU</strong></span>} range={<span className="prototype-pagination-range">第 {start}–{end} 条，共 {total} 条</span>} controls={<Pagination aria-label="供应商列表页码" className="prototype-pagination-controls"><PaginationContent>
         <PaginationItem><PaginationPrevious href="#suppliers" size="compact" aria-label="上一页" aria-disabled={page <= 1} tabIndex={page <= 1 ? -1 : undefined} className={`[&>span]:sr-only [&>svg]:m-0 ${page <= 1 ? 'pointer-events-none opacity-50' : ''}`} onClick={(event) => { event.preventDefault(); if (page > 1) setPage((current) => Math.max(1, current - 1)) }} /></PaginationItem>
         {Array.from({ length: pageCount }, (_, index) => index + 1).map((pageNumber) => <PaginationItem key={pageNumber}><PaginationLink href="#suppliers" size="compact" isActive={pageNumber === page} aria-current={pageNumber === page ? 'page' : undefined} aria-label={`第 ${pageNumber} 页`} onClick={(event) => { event.preventDefault(); setPage(pageNumber) }}>{pageNumber}</PaginationLink></PaginationItem>)}

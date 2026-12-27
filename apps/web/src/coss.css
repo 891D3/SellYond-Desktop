@@ -3,7 +3,7 @@
 @custom-variant dark (&:is(.dark *));
 :root{
       /* 批次 1 共享紧凑尺寸；页面通过 COSS 组件 size 显式启用。 */
-      --control-field-height: 28px;
+      --control-field-height: 32px;
       --control-button-height: 32px;
       --control-tabslist-height: 32px;
       --control-tab-height: 28px;
@@ -17,6 +17,7 @@
       --success-foreground: var(--color-emerald-700);
       --warning-foreground: var(--color-amber-700);
       --border-soft: --alpha(var(--color-black) / 6%);
+      --hover-border: color-mix(in srgb, var(--success) 40%, var(--border));
       --muted-strong: --alpha(var(--color-black) / 6%);
       --surface-subtle: var(--color-neutral-50);
       --foreground-secondary: var(--color-neutral-700);
@@ -218,6 +219,22 @@
       --success-foreground: var(--color-emerald-400);
       --warning: var(--color-amber-500);
       --warning-foreground: var(--color-amber-400);
+      --border-soft: --alpha(var(--color-white) / 8%);
+      --hover-border: color-mix(in srgb, var(--success) 40%, var(--border));
+      --surface-subtle: color-mix(in srgb, var(--background) 94%, var(--color-white));
+      --foreground-secondary: var(--color-neutral-300);
+      --foreground-muted: var(--color-neutral-400);
+      --muted-strong: --alpha(var(--color-white) / 8%);
+      --table-group-bg: --alpha(var(--color-white) / 3%);
+      --table-hover-bg: --alpha(var(--color-white) / 2%);
+      --bulk-bar-bg: --alpha(var(--color-white) / 4%);
+      --success-bg: --alpha(var(--color-emerald-500) / 16%);
+      --warning-bg: --alpha(var(--color-amber-500) / 16%);
+      --info-bg: --alpha(var(--color-blue-500) / 16%);
+      --info-soft-bg: rgb(59 130 246 / 12%);
+      --info-dashed: rgb(96 165 250 / 55%);
+      --purple-bg: rgb(139 92 246 / 18%);
+      --danger-bg: --alpha(var(--color-red-500) / 16%);
       --neutral-bg: --alpha(var(--color-slate-400) / 16%);
       --neutral-foreground: var(--color-slate-300);
       --accent: --alpha(var(--color-white) / 4%);
@@ -263,10 +280,32 @@
   body {
     @apply bg-background text-foreground;
       }
+  [data-slot="table-container"] {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--foreground) 34%, var(--border)) var(--surface-subtle);
+  }
+  [data-slot="table-container"]::-webkit-scrollbar { width: 8px; height: 8px; }
+  [data-slot="table-container"]::-webkit-scrollbar-track { background: var(--surface-subtle); }
+  [data-slot="table-container"]::-webkit-scrollbar-thumb { border-radius: 999px; background: color-mix(in srgb, var(--foreground) 34%, var(--border)); }
+  [data-slot="table-head"] { text-align: center !important; }
   code, kbd, samp, pre {
     font-family: var(--font-mono);
       }
   html {
     @apply font-sans;
       }
+  :is([data-slot="button"], [data-slot="input-control"], [data-slot="select-trigger"], [data-slot="pagination-link"]):not(:disabled):not([aria-disabled="true"]):not([aria-current="page"]):hover {
+    border-color: var(--hover-border) !important;
+  }
+  :is([data-slot="button"][data-variant="outline"], [data-slot="button"][data-variant="ghost"], [data-slot="button"][data-variant="link"], [data-slot="pagination-link"]):not(:disabled):not([aria-disabled="true"]):not([aria-current="page"]):hover {
+    background-color: transparent !important;
+  }
+  [data-slot="select-item"]:hover {
+    border-color: var(--hover-border) !important;
+    background-color: transparent !important;
+  }
+  [data-slot="tabs-tab"]:not([aria-selected="true"]):hover {
+    border-color: var(--hover-border) !important;
+    background-color: transparent !important;
+  }
 }

@@ -230,7 +230,7 @@ export function ProcurementImportFeature({ organizationId, canCreateSupplier, sh
             {preview.supplierSummary.matched.map((item) => <span key={item.name} className="text-muted-foreground">已匹配供应商 {item.name}（{item.supplierCode}）· {item.orderCount} 笔订单 / {item.lineCount} 行</span>)}
             {preview.supplierSummary.unmatched.length > 0 && <span className="text-muted-foreground">未匹配：{preview.supplierSummary.unmatched.map((item) => `${item.name}（${item.orderCount} 笔订单 / ${item.lineCount} 行）`).join('、')}</span>}
           </div>
-          {preview.errors.length > 0 && <section aria-label="错误行隔离"><Alert variant="warning" className="max-h-32 overflow-y-auto">
+          {preview.errors.length > 0 && <section aria-label="错误行隔离" className="mb-3"><Alert variant="warning" className="max-h-32 overflow-y-auto">
             <div><AlertTitle>错误行已隔离（不会进入可入库集合）</AlertTitle><AlertDescription>{missingExternalLineDetailCount > 0 && <p className="mb-1 font-medium" data-testid="procurement-import-missing-line-detail-notice">{missingExternalLineDetailNotice(missingExternalLineDetailCount)}</p>}<ul tabIndex={-1} className="flex flex-wrap gap-x-3 gap-y-1">{preview.errors.map((error) => <li key={`${error.rowNumber}-${error.code}`} className="whitespace-nowrap">第 {error.rowNumber} 行：{importErrorLabels[error.code] ?? '数据校验失败'}</li>)}</ul></AlertDescription></div>
           </Alert></section>}
           {preview.lines.length > 0 ? <div className="max-h-[290px] overflow-auto rounded-lg border"><Table className="min-w-[940px]" data-testid="procurement-import-preview-table">

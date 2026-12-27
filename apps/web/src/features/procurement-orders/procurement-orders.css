@@ -75,7 +75,7 @@
   align-items: center;
   justify-content: flex-start;
   gap: 10px;
-  padding: 0 !important;
+  padding: 0;
   border-radius: 0;
   background: transparent;
 }
@@ -144,18 +144,6 @@
 .procurement-orders-page [data-testid="procurement-orders-table-scroll"]:focus-visible,
 .procurement-orders-page .procurement-purpose-queue-frame:focus-visible,
 .procurement-dialog-popup .memory-table-scroll:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-.procurement-orders-page .table-horizontal-scrollbar {
-  position: relative;
-  height: 8px;
-  overflow: hidden;
-  border-radius: 9999px;
-  background: color-mix(in srgb, var(--border) 72%, var(--background));
-  touch-action: none;
-  cursor: pointer;
-}
-.procurement-orders-page .table-horizontal-scrollbar:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.procurement-orders-page .table-horizontal-scrollbar-thumb { position: absolute; inset-block: 0; left: 0; border-radius: 9999px; background: color-mix(in srgb, var(--foreground) 52%, var(--border)); cursor: grab; }
-.procurement-orders-page .table-horizontal-scrollbar:active .table-horizontal-scrollbar-thumb { cursor: grabbing; background: color-mix(in srgb, var(--foreground) 68%, var(--border)); }
 .procurement-orders-page [data-testid="procurement-orders-table-scroll"] [data-slot="table-container"] { scrollbar-width: none; }
 .procurement-orders-page [data-testid="procurement-orders-table-scroll"] [data-slot="table-container"]::-webkit-scrollbar { display: none; }
 
@@ -424,16 +412,22 @@
   white-space: nowrap;
 }
 
-/* 订单分组头单行呈现：左侧紧贴 44px 选择列固定订单号、状态、物流与金额摘要，右侧来源供应商按内容完整显示并右对齐整单操作。 */
+/* 订单组头分两行：订单号和供应商在上，状态和导入时间在下。 */
 .procurement-orders-page .order-group-info {
   position: sticky;
   left: 44px;
   z-index: 21;
   min-width: 0;
   flex: 0 0 auto;
-  gap: 3px;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 4px;
   background: color-mix(in srgb, var(--background), var(--foreground) 2.5%);
 }
+
+.procurement-orders-page .order-group-meta-row { display: flex; min-width: max-content; align-items: center; gap: 6px; }
+.procurement-orders-page .order-group-primary-row { min-height: 24px; }
+.procurement-orders-page .order-group-secondary-row { min-height: 22px; }
 
 .procurement-orders-page .order-group-actions {
   gap: 4px;
@@ -479,10 +473,10 @@
 }
 
 .procurement-orders-page .procurement-logistics-trigger {
-  width: 28px;
-  height: 28px;
-  min-height: 28px;
-  flex: 0 0 28px;
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+  flex: 0 0 32px;
   border-radius: var(--procurement-radius-compact);
   padding: 0;
 }
@@ -516,8 +510,8 @@
 .procurement-orders-page .order-group-info .procurement-order-collapse-trigger[data-testid="procurement-order-collapse-trigger"] {
   width: 24px;
   min-width: 24px;
-  height: 24px !important;
-  min-height: 24px !important;
+  height: 24px;
+  min-height: 24px;
   flex: 0 0 24px;
   align-items: center;
   justify-content: center;
@@ -661,7 +655,7 @@
   outline-offset: 2px;
   border-radius: inherit;
 }
-body .sku-match-popover {
+.sku-match-popover {
   position: fixed;
   z-index: 1000;
   box-sizing: border-box;
@@ -680,7 +674,7 @@ body .sku-match-popover {
   transform: translateX(-50%);
   pointer-events: auto;
 }
-body .sku-match-popover strong {
+.sku-match-popover strong {
   display: -webkit-box;
   font-size: 13px;
   font-weight: 600;
@@ -690,7 +684,7 @@ body .sku-match-popover strong {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
-body .sku-match-popover span {
+.sku-match-popover span {
   font-size: 12px;
   font-weight: 400;
   line-height: 18px;
@@ -1061,9 +1055,9 @@ body .sku-match-popover span {
   top: 12px;
   inset-inline-end: 12px;
   z-index: 2;
-  width: 28px;
-  height: 28px;
-  min-height: 28px;
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
 }
 
 .procurement-sku-popup .sku-modal-header {
@@ -2127,7 +2121,7 @@ body .sku-match-popover span {
   background: color-mix(in srgb, var(--background), var(--foreground) 2.5%);
 }
 
-.procurement-purpose-order-cell { padding-inline-start: 4px !important; }
+.procurement-purpose-order-cell { padding-inline-start: 4px; }
 .procurement-purpose-order-content {
   display: flex;
   min-width: 0;
@@ -2172,12 +2166,12 @@ body .sku-match-popover span {
 .procurement-purpose-queue-table tbody tr.procurement-purpose-queue-line[data-state="selected"] td.sticky { background-color: color-mix(in srgb, var(--background), var(--foreground) 6%); }
 .procurement-purpose-queue-table tbody tr.procurement-purpose-queue-line[data-state="selected"]:hover td.sticky { background-color: color-mix(in srgb, var(--background), var(--foreground) 7.5%); }
 
-.procurement-purpose-product-cell { padding-inline-start: 4px !important; text-align: left; }
+.procurement-purpose-product-cell { padding-inline-start: 4px; text-align: left; }
 .procurement-purpose-product-content { display: grid; min-width: 0; gap: 4px; padding-inline-start: 16px; }
 .procurement-purpose-product-content > strong { font-size: 13px; font-weight: 500; }
 .procurement-purpose-product-source { color: var(--procurement-muted); font-size: 11px; line-height: 1.35; overflow-wrap: anywhere; }
 .procurement-purpose-amount-subline { display: block; color: var(--procurement-muted); font-size: 11px; line-height: 1.35; }
-.procurement-purpose-queue-purpose-cell { padding-inline: 0 !important; }
+.procurement-purpose-queue-purpose-cell { padding-inline: 0; }
 .procurement-purpose-queue-purpose-cell .procurement-queue-purpose { display: flex; min-width: 0; flex-direction: column; align-items: flex-end; gap: 4px; }
 .procurement-purpose-queue-purpose-cell .procurement-purpose-select { width: 88px; min-width: 88px; max-width: 88px; flex: 0 0 auto; gap: 4px; padding-inline: 6px; font-size: 12px; }
 .procurement-purpose-queue-purpose-cell .suggest-btn { flex: 0 0 auto; }
@@ -2195,7 +2189,7 @@ body .sku-match-popover span {
   font-size: 12px;
 }
 .procurement-dialog-popup { overflow: hidden; pointer-events: auto; }
-.procurement-dialog-popup [hidden] { display: none !important; }
+.procurement-dialog-popup [hidden] { display: none; }
 .procurement-dialog-popup[data-slot="dialog-popup"] { z-index: 51; }
 [data-slot="dialog-viewport"]:has(.procurement-dialog-popup) { z-index: 51; }
 body:has(.procurement-dialog-popup) [data-slot="select-positioner"] { z-index: 60; }

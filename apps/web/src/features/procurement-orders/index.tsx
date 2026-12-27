@@ -22,6 +22,7 @@ import { ProcurementSkuLinkModal } from './sku-link-modal.js'
 import type { SkuCandidate } from './sku-link-helpers.js'
 import { createClientId } from '@/lib/client-id'
 import { TableScrollbar } from '../ozon-shared/table-scrollbar'
+import { IconGlyph } from '@/components/ui/icon-glyph'
 import './procurement-orders.css'
 
 type Purpose = 'unclassified' | 'cross_border_stock' | 'gift' | 'consumable' | 'personal_use'
@@ -526,7 +527,7 @@ export function ProcurementOrdersFeature({ organizationId, canEdit, canCreateCat
           const orderSummary = hasShipping || hasDiscount
             ? `货品 ${formatProcurementAmount(order.goodsTotalAmount)}${hasShipping ? ` + 运费 ${formatProcurementAmount(order.shippingFeeAmount)}` : ''}${hasDiscount ? ` · 平台优惠 −${formatProcurementAmount(order.implicitDiscountAmount)}` : ''}`
             : `同单 ${order.orderLineCount} 个规格 · 运费 ${formatProcurementAmount(order.shippingFeeAmount)}`
-          const orderTimeLabel = order.orderedAt ? new Intl.DateTimeFormat('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(order.orderedAt)).replace('/', '-') : ''
+          const orderTimeLabel = order.orderedAt ? new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(order.orderedAt)).replaceAll('-', '/') : ''
           const carrierLabel = order.logisticsCompany?.trim() || ''
           const trackingLabel = order.trackingNumber?.trim() || ''
           const logisticsTooltipLabel = carrierLabel || trackingLabel
@@ -541,8 +542,12 @@ export function ProcurementOrdersFeature({ organizationId, canEdit, canCreateCat
               <TableCell colSpan={6} className="order-group-cell bg-muted/40" data-order-header={orderCode}>
                 <div className="order-group-content" data-testid="procurement-order-group-content">
                   <div className="order-group-info text-sm" data-testid="procurement-order-group-info">
-                    <Button type="button" size="micro" variant="ghost" className="procurement-order-collapse-trigger" data-testid="procurement-order-collapse-trigger" data-order-code={orderCode} aria-expanded={!isOrderCollapsed} aria-label={isOrderCollapsed ? `展开订单 ${orderCode} 的 ${lines.length} 行` : `折叠订单 ${orderCode} 的 ${lines.length} 行`} onClick={() => toggleOrderCollapsed(orderCode)}><i className={`fi fi-rr-angle-down procurement-order-collapse-icon${isOrderCollapsed ? ' is-collapsed' : ''}`} aria-hidden="true" /></Button>
-                    <strong className="order-group-code">{order.orderCode}</strong>
+                    <div className="order-group-meta-row order-group-primary-row">
+                      <Button type="button" size="compact" variant="ghost" className="procurement-order-collapse-trigger" data-testid="procurement-order-collapse-trigger" data-order-code={orderCode} aria-expanded={!isOrderCollapsed} aria-label={isOrderCollapsed ? `展开订单 ${orderCode} 的 ${lines.length} 行` : `折叠订单 ${orderCode} 的 ${lines.length} 行`} onClick={() => toggleOrderCollapsed(orderCode)}><IconGlyph name="angle-down" className={`procurement-order-collapse-icon${isOrderCollapsed ? ' is-collapsed' : ''}`} /></Button>
+                      <strong className="order-group-code">{order.orderCode}</strong>
+                      <span className="order-group-supplier text-muted-foreground" title={sourceSupplierLabel}>{sourceSupplierLabel}</span>
+                    </div>
+                    <div className="order-group-meta-row order-group-secondary-row">
                     <Badge variant={lines[0]!.lifecycleStatus === 'closed' ? 'secondary' : lines[0]!.lifecycleStatus === 'received' || lines[0]!.lifecycleStatus === 'successful' ? 'success' : 'info'} className="order-group-status">{lines[0]!.lifecycleStatus === 'closed' ? '已关闭' : lines[0]!.lifecycleStatus === 'received' ? '已收货' : lines[0]!.lifecycleStatus === 'successful' ? '交易成功' : order.sourceOrderStatus}</Badge>
                     <span className="order-group-time text-xs text-muted-foreground tabular-nums" data-testid="procurement-order-time" data-order-time={order.orderedAt ?? ''} title={orderTimeLabel ? `订单创建时间：${orderTimeLabel}` : '订单创建时间未记录'}>{orderTimeLabel || '时间未记录'}</span>
                     <Tooltip open={activeLogisticsTooltip === orderCode} onOpenChange={(open) => {
@@ -575,17 +580,17 @@ export function ProcurementOrdersFeature({ organizationId, canEdit, canCreateCat
                           logisticsTooltipSource.current = null
                           setActiveLogisticsTooltip(null)
                         }
-                      }}><i className="fi fi-rr-truck-side" aria-hidden="true" /></Button>} />
+                      }}><IconGlyph name="truck" /></Button>} />
                       <TooltipPopup className="procurement-logistics-tooltip" data-testid="procurement-logistics-tooltip" side="top">{logisticsTooltipLabel}</TooltipPopup>
                     </Tooltip>
                     <span className="order-group-summary text-xs text-muted-foreground" data-testid="procurement-order-group-summary">{orderSummary}</span>
                     <Badge variant="secondary" className="order-group-paid font-semibold" data-testid="procurement-order-group-paid" title={`精确实付：${order.paidTotalAmount}`}>实付 {formatProcurementAmount(order.paidTotalAmount)}</Badge>
                     {order.partialRefundSuspected && <Badge variant="warning" title={`原货品总价 ${formatProcurementAmount(order.goodsTotalAmount)}；保留行合计 ${formatProcurementAmount((Number(order.goodsTotalAmount) - Number(order.suspectedRefundDiffAmount ?? '0')).toFixed(6))}；疑似差额 ${formatProcurementAmount(order.suspectedRefundDiffAmount ?? '0')}；原实付 ${formatProcurementAmount(order.paidTotalAmount)}`}>疑似部分退款</Badge>}
+                    </div>
                   </div>
                   <div className="order-group-actions text-xs" data-testid="procurement-order-group-actions">
-                    <span className="order-group-supplier text-muted-foreground" title={sourceSupplierLabel}>{sourceSupplierLabel}</span>
-                    {canEdit && order.orderStatus !== 'closed' && eligible.length > 0 && <><Button type="button" size="micro" variant="outline" disabled={busy} onClick={() => void mark(eligible.map((line) => line.id), 'cross_border_stock')}>整单跨境备货</Button><Button type="button" size="micro" variant="outline" disabled={busy} onClick={() => void mark(eligible.map((line) => line.id), 'personal_use')}>整单自用</Button></>}
-                    {canEdit && order.orderStatus !== 'closed' && recommendationCandidateLines.length > 0 && <Button type="button" size="micro" variant="outline" disabled={busy} onClick={() => void confirmOrderRecommendations(orderCode, lines)}>{confirmingOrderCode === orderCode ? '正在确认推荐…' : '确认本单推荐 SKU'}</Button>}
+                    {canEdit && order.orderStatus !== 'closed' && eligible.length > 0 && <><Button type="button" size="compact" variant="outline" disabled={busy} onClick={() => void mark(eligible.map((line) => line.id), 'cross_border_stock')}>整单跨境备货</Button><Button type="button" size="compact" variant="outline" disabled={busy} onClick={() => void mark(eligible.map((line) => line.id), 'personal_use')}>整单自用</Button></>}
+                    {canEdit && order.orderStatus !== 'closed' && recommendationCandidateLines.length > 0 && <Button type="button" size="compact" variant="outline" disabled={busy} onClick={() => void confirmOrderRecommendations(orderCode, lines)}>{confirmingOrderCode === orderCode ? '正在确认推荐…' : '确认本单推荐 SKU'}</Button>}
                   </div>
                 </div>
               </TableCell>
@@ -627,7 +632,7 @@ export function ProcurementOrdersFeature({ organizationId, canEdit, canCreateCat
                 return <Fragment key={orderCode}>
                   <TableRow className="procurement-purpose-order-header" data-testid="procurement-purpose-queue-order" data-order-status={first.orderStatus} data-order-code={orderCode} data-state={selectedOrderLines === lines.length ? 'selected' : undefined}>
                     <TableCell className="sticky left-0 z-20">{canEdit && <Checkbox aria-label={`选择订单 ${orderCode} 的待判定行`} checked={lines.length > 0 && selectedOrderLines === lines.length} indeterminate={selectedOrderLines > 0 && selectedOrderLines < lines.length} disabled={busy || queueSelection.length + lines.length - selectedOrderLines > maximumBulkSelection} onCheckedChange={(checked) => setQueueSelection((current) => checked === true ? [...new Set([...current, ...lines.slice(0, maximumBulkSelection).map((line) => line.id)])].slice(0, maximumBulkSelection) : current.filter((id) => !lines.some((line) => line.id === id)))}/>}</TableCell>
-                    <TableCell colSpan={4} className="procurement-purpose-order-cell"><div className="procurement-purpose-order-content"><div className="procurement-purpose-order-info"><strong className="procurement-purpose-order-code">{orderCode}</strong><span className="procurement-purpose-order-source">{first.sourcePlatform}单号 {first.externalOrderId}</span><span className="procurement-purpose-order-supplier" title={first.supplierName}>{first.supplierName}</span><Badge variant="info">{first.orderStatus === 'closed' ? '已关闭' : first.sourceOrderStatus}</Badge><Badge variant="secondary" className="tabular-nums">实付 {formatProcurementAmount(first.paidTotalAmount)}</Badge><span className="procurement-purpose-order-count">{lines.length} 条待判定</span></div>{canEdit && <div className="procurement-purpose-order-actions">{(['cross_border_stock','gift','consumable','personal_use'] as Purpose[]).map((purpose) => <Button key={purpose} type="button" size="micro" variant="outline" disabled={busy} onClick={() => void mark(lines.slice(0, maximumBulkSelection).map((line) => line.id), purpose)}>整单{purposeLabels[purpose]}</Button>)}</div>}</div></TableCell>
+                    <TableCell colSpan={4} className="procurement-purpose-order-cell"><div className="procurement-purpose-order-content"><div className="procurement-purpose-order-info"><strong className="procurement-purpose-order-code">{orderCode}</strong><span className="procurement-purpose-order-source">{first.sourcePlatform}单号 {first.externalOrderId}</span><span className="procurement-purpose-order-supplier" title={first.supplierName}>{first.supplierName}</span><Badge variant="info">{first.orderStatus === 'closed' ? '已关闭' : first.sourceOrderStatus}</Badge><Badge variant="secondary" className="tabular-nums">实付 {formatProcurementAmount(first.paidTotalAmount)}</Badge><span className="procurement-purpose-order-count">{lines.length} 条待判定</span></div>{canEdit && <div className="procurement-purpose-order-actions">{(['cross_border_stock','gift','consumable','personal_use'] as Purpose[]).map((purpose) => <Button key={purpose} type="button" size="compact" variant="outline" disabled={busy} onClick={() => void mark(lines.slice(0, maximumBulkSelection).map((line) => line.id), purpose)}>整单{purposeLabels[purpose]}</Button>)}</div>}</div></TableCell>
                   </TableRow>
                   {lines.map((line) => <TableRow key={line.id} className="procurement-purpose-queue-line" data-testid="procurement-purpose-queue-line" data-order-status={line.orderStatus} data-state={queueSelection.includes(line.id) ? 'selected' : undefined} data-order-code={line.orderCode} data-line-id={line.id}>
                     <TableCell className="sticky left-0 z-10">{canEdit && <Checkbox aria-label={`选择 ${line.productTitle}`} checked={queueSelection.includes(line.id)} disabled={busy || (!queueSelection.includes(line.id) && queueSelection.length >= maximumBulkSelection)} onCheckedChange={(checked) => setQueueSelection((current) => checked === true ? [...new Set([...current, line.id])].slice(-maximumBulkSelection) : current.filter((id) => id !== line.id))}/>}</TableCell>
@@ -721,7 +726,7 @@ export function ProcurementOrdersFeature({ organizationId, canEdit, canCreateCat
                 <TableCell className="memory-identity-cell"><strong>{memory.sku_code}</strong><span>{memory.name_zh}</span></TableCell>
                 <TableCell className="text-right tabular-nums">{memory.hit_count}</TableCell>
                 <TableCell>{memory.status === 'active' ? <Badge variant="success">生效中</Badge> : <Badge variant="secondary">已停用</Badge>}</TableCell>
-                <TableCell><Button type="button" size="micro" variant="outline" disabled={!canEdit || memory.status !== 'active'} onClick={() => void deactivateMemory(memory.id)}>停用</Button></TableCell>
+                <TableCell><Button type="button" size="compact" variant="outline" disabled={!canEdit || memory.status !== 'active'} onClick={() => void deactivateMemory(memory.id)}>停用</Button></TableCell>
               </TableRow>)}</TableBody>
             </Table></div>
           </div>
@@ -935,8 +940,8 @@ function SkuAssociation({ line, recommendationStore, canEdit, busy, onOpen, onCo
       <span className="sku-link-detail">{candidate.score}% · {candidate.profileIncomplete ? '待补资料' : candidate.productName}</span>
     </div>
     {canEdit && <div className="sku-link-actions">
-      <Button type="button" size="micro" variant="outline" disabled={busy} onClick={onConfirm}>确认</Button>
-      <Button type="button" size="micro" variant="outline" disabled={busy} onClick={onOpen}>查看候选</Button>
+      <Button type="button" size="compact" variant="outline" disabled={busy} onClick={onConfirm}>确认</Button>
+      <Button type="button" size="compact" variant="outline" disabled={busy} onClick={onOpen}>查看候选</Button>
     </div>}
   </div>
 }

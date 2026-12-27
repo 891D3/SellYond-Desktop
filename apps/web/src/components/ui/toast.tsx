@@ -79,7 +79,7 @@ function Toasts({
         className={cn(
           "fixed z-60 mx-auto flex w-[calc(100%-var(--toast-inset)*2)] max-w-90 [--toast-inset:--spacing(4)] sm:[--toast-inset:--spacing(8)]",
           // Vertical positioning
-          "data-[position*=top]:top-(--toast-inset)",
+          "data-[position*=top]:top-[18px] data-[position*=top]:animate-in data-[position*=top]:slide-in-from-top-2 data-[position*=top]:fade-in motion-reduce:animate-none",
           "data-[position*=bottom]:bottom-(--toast-inset)",
           // Horizontal positioning
           "data-[position*=left]:left-(--toast-inset)",

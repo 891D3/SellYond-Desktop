@@ -19,7 +19,15 @@ export interface DesktopPing {
 interface TauriGlobal {
   core?: {
     invoke?: <T>(command: string, args?: Record<string, unknown>) => Promise<T>
+    convertFileSrc?: (path: string) => string
   }
+}
+
+/** 将 SQLite 中的本地媒体路径转换为 Tauri asset protocol URL。 */
+export function desktopAssetUrl(path: string | null | undefined): string | null {
+  if (!path) return null
+  const convert = typeof window === 'undefined' ? undefined : window.__TAURI__?.core?.convertFileSrc
+  return typeof convert === 'function' ? convert(path) : null
 }
 
 declare global {
@@ -31,6 +39,12 @@ declare global {
 /** 仅当 Tauri 已注入可调用的 IPC bridge 时，才视为桌面运行时。 */
 export function isDesktopRuntime(): boolean {
   return typeof window !== 'undefined' && typeof window.__TAURI__?.core?.invoke === 'function'
+}
+
+/** 桌面预览只切换应用入口与只读 mock，不声明拥有 Tauri 写入能力。 */
+export function isDesktopMode(): boolean {
+  // V1 已切换为本机单用户入口；默认浏览器访问和 `?desktop=1` 预览共用本地壳。
+  return true
 }
 
 /**

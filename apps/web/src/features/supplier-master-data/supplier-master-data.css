@@ -1,5 +1,6 @@
 /* 供应商主数据沿用已审阅原型的表格、冻结列与弹层布局。 */
 .prototype-supplier-table-frame { position: relative; isolation: isolate; min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card); }
+.prototype-supplier-table-frame > [data-slot="table-container"] { width: 100%; min-width: 0; max-width: 100%; overflow-x: auto; }
 .prototype-supplier-table-frame table { width: max(93rem, 100%); min-width: 93rem; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 12px; }
 /* 列表文字与商品主数据表格保持一致：表格、表头、单元格、行内按钮统一 12px。 */
 .prototype-supplier-table th, .prototype-supplier-table td { font-size: 12px; }

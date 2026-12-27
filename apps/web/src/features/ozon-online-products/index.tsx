@@ -87,10 +87,10 @@ function notify(title: string, description: string, type: 'success' | 'error') {
 function errorText(error: unknown) {
   const code = error instanceof Error ? error.message : 'request_failed'
   return ({
-    not_found: '店铺或商品不可用，请刷新当前组织数据。',
+    not_found: '门店或商品不可用，请刷新当前组织数据。',
     not_authorized: '当前组织成员无权访问该数据。',
-    channel_credential_storage_unavailable: '店铺凭证不可用，请由组织 Admin 检查连接状态。',
-    channel_ozon_credentials_rejected: 'Ozon 未接受店铺凭证，请由组织 Admin 更新凭证。',
+    channel_credential_storage_unavailable: '门店凭证不可用，请由组织 Admin 检查连接状态。',
+    channel_ozon_credentials_rejected: 'Ozon 未接受门店凭证，请由组织 Admin 更新凭证。',
     channel_ozon_rate_limited: 'Ozon 请求频率受限，请稍后重新同步。',
     ozon_products_timeout: 'Ozon 响应超时；已保存的分页数据仍可查看。',
     ozon_products_unavailable: '暂时无法连接 Ozon；已保存的分页数据仍可查看。',
@@ -103,7 +103,7 @@ function errorText(error: unknown) {
 function dateLabel(value: string | null) {
   if (!value) return '从未同步'
   const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? '时间不可用' : new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' }).format(date)
+  return Number.isNaN(date.getTime()) ? '时间不可用' : new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23' }).format(date)
 }
 
 /** 只对十进制文本分组和去掉无意义尾零，不把货币或重量转成浮点数。 */
@@ -138,7 +138,7 @@ const displayedMetricLabels: Record<DisplayedMetricSource, string> = {
 
 // 错误说明只使用服务端稳定类别的白名单文案，绝不把原始异常、响应或请求地址放入页面。
 const metricErrorLabels: Record<string, string> = {
-  channel_ozon_permission_insufficient: '店铺权限不足',
+  channel_ozon_permission_insufficient: '门店权限不足',
   channel_ozon_rate_limited: '上游请求频率受限',
   channel_ozon_stock_duplicate_conflict: '库存来源记录冲突',
   channel_ozon_warehouse_duplicate_conflict: '仓库列表存在冲突记录',
@@ -183,7 +183,7 @@ function metricErrorDescription(product: Product, source: DisplayedMetricSource,
   }
 
   if (state.errorCategory === 'ozon_price_currency_missing') {
-    return `${displayedMetricLabels[source]}：本次金额已返回，但接口没有返回币种。系统未进行换算，也未沿用店铺默认币种；请核对 Ozon 合同币种后重试同步。`
+    return `${displayedMetricLabels[source]}：本次金额已返回，但接口没有返回币种。系统未进行换算，也未沿用门店默认币种；请核对 Ozon 合同币种后重试同步。`
   }
   if (state.errorCategory === 'ozon_price_currency_unknown') {
     const metric = source === 'productPrice'
@@ -200,7 +200,7 @@ function metricErrorDescription(product: Product, source: DisplayedMetricSource,
     : hasValue
       ? '当前值来自已确认数据，整体来源仍异常。'
     : '当前没有可用值。'
-  return `${displayedMetricLabels[source]}：${statusText}。${metricErrorLabel(state)}。${valueText}请检查 Ozon 店铺连接或权限，稍后重试同步。`
+  return `${displayedMetricLabels[source]}：${statusText}。${metricErrorLabel(state)}。${valueText}请检查 Ozon 门店连接或权限，稍后重试同步。`
 }
 
 /** 可用触屏、键盘或鼠标打开的异常 popover；说明可选择复制。 */
@@ -472,7 +472,7 @@ export function OzonOnlineProductsFeature({ organizationId }: { organizationId: 
   const [totalCount, setTotalCount] = useState(0)
   const [linkedSkuCount, setLinkedSkuCount] = useState(0)
   const [loading, setLoading] = useState(true)
-  // 单独记录读取失败，避免把接口错误解释成组织尚未配置店铺。
+  // 单独记录读取失败，避免把接口错误解释成组织尚未配置门店。
   const [storesLoadFailed, setStoresLoadFailed] = useState(false)
   const [loadingProducts, setLoadingProducts] = useState(false)
   const [productsError, setProductsError] = useState<string | null>(null)
@@ -774,21 +774,21 @@ export function OzonOnlineProductsFeature({ organizationId }: { organizationId: 
     <col className="ozon-column-volume-weight" /><col className="ozon-column-created-at" /><col className="ozon-column-actions" />
   </colgroup>
 
-  if (loading) return <section className="ozon-products-page ozon-page" data-testid="ozon-products-workbench" aria-label="Ozon 在线商品"><h1 className="sr-only">在线商品</h1><LoadingStatus>正在读取当前组织的 Ozon 店铺…</LoadingStatus></section>
+  if (loading) return <section className="ozon-products-page ozon-page" data-testid="ozon-products-workbench" aria-label="Ozon 在线商品"><h1 className="sr-only">在线商品</h1><LoadingStatus>正在读取当前组织的 Ozon 门店…</LoadingStatus></section>
 
   return <section className="ozon-products-page ozon-page" data-testid="ozon-products-workbench" aria-label="Ozon 在线商品">
     <header className="ozon-products-topbar" data-testid="ozon-products-page-heading">
       <h1 className="sr-only">在线商品</h1>
     {storesLoadFailed ? <div className="ozon-empty-state" role="alert">
-      <h2>暂时无法读取 Ozon 店铺列表</h2>
-      <p>店铺列表读取失败，请重试。当前组织的店铺配置状态暂不可用。</p>
+      <h2>暂时无法读取 Ozon 门店列表</h2>
+      <p>门店列表读取失败，请重试。当前组织的门店配置状态暂不可用。</p>
       <Button type="button" variant="outline" onClick={() => void loadStores()} size="compact">重试</Button>
-    </div> : !stores.length ? <div className="ozon-empty-state" role="alert"><h2>当前组织尚未配置 Ozon 店铺</h2><p>请先到「店铺主数据」由组织 Admin 配置 Seller API 连接。</p></div> : store && <div className="ozon-toolbar ozon-filter-row">
+    </div> : !stores.length ? <div className="ozon-empty-state" role="alert"><h2>尚未添加 Ozon 门店</h2><p>请在桌面设置中添加门店凭据。</p></div> : store && <div className="ozon-toolbar ozon-filter-row">
           <div className="ozon-toolbar-fields">
             <Field className="ozon-toolbar-field">
               <FieldLabel>门店</FieldLabel>
               <Select items={Object.fromEntries(stores.map((item) => [item.id, item.accountName]))} value={store.id} onValueChange={(value) => { if (!value) return; setStoreId(String(value)); setCursor(null); setRun(null) }}>
-                <SelectTrigger aria-label="门店" size="compact"><SelectValue placeholder="选择店铺" /></SelectTrigger>
+                <SelectTrigger aria-label="门店" size="compact"><SelectValue placeholder="选择门店" /></SelectTrigger>
                 <SelectPopup>{stores.map((item) => <SelectItem key={item.id} value={item.id}>{item.accountName}</SelectItem>)}</SelectPopup>
               </Select>
             </Field>
@@ -799,7 +799,7 @@ export function OzonOnlineProductsFeature({ organizationId }: { organizationId: 
             <Field className="ozon-toolbar-field">
               <FieldLabel>关联状态</FieldLabel>
               <Select value={mappingStatus} onValueChange={(value) => { setMappingStatus(String(value ?? 'all')); setCursor(null) }}>
-                <SelectTrigger aria-label="关联状态" size="compact"><SelectValue placeholder="ALL">{(value) => value === 'all' ? 'ALL' : value === 'linked' ? '已关联' : value === 'unlinked' ? '未关联' : 'ALL'}</SelectValue></SelectTrigger>
+                <SelectTrigger aria-label="关联状态" size="compact"><SelectValue placeholder="全部">{(value) => value === 'all' ? '全部' : value === 'linked' ? '已关联' : value === 'unlinked' ? '未关联' : '全部'}</SelectValue></SelectTrigger>
                 <SelectPopup><SelectItem value="all">全部关联状态</SelectItem><SelectItem value="linked">已关联</SelectItem><SelectItem value="unlinked">未关联</SelectItem></SelectPopup>
               </Select>
             </Field>
@@ -821,7 +821,7 @@ export function OzonOnlineProductsFeature({ organizationId }: { organizationId: 
       {store && <>
         {run?.status === 'partial' && <p role="status" className="ozon-sync-note">{run.errorCategory === 'ozon_metrics_partial' ? '基础商品清单与 SKU 关联已完成，但部分指标来源失败或覆盖不完整；请查看每项指标的来源状态，已确认的数据继续保留。' : '同步为部分完成。已写入页面保留，未完成页未覆盖旧数据；请检查网络或凭证后重新同步。'}</p>}
         {run?.status === 'failed' && <p role="status" className="ozon-sync-note">同步未完成。已有商品和关联保持不变；错误类别：{run.errorCategory ?? '未知'}。</p>}
-        {!store.credentialsConfigured && <p role="status" className="ozon-sync-note">此店铺尚无可用凭证，请由 Admin 完成 Ozon 连接。</p>}
+        {!store.credentialsConfigured && <p role="status" className="ozon-sync-note">此门店尚无可用凭据，请前往桌面设置添加连接信息。</p>}
         {productsError && <p role="alert" className="ozon-products-error">商品列表读取失败：{productsError} <Button variant="outline" size="compact" type="button" disabled={loadingProducts} onClick={() => void loadProducts(store.id, cursor)}>重新读取</Button></p>}
         <div className="ozon-table-frame ozon-pages-table-frame" aria-busy={loadingProducts}>
           {loadingProducts && <div className="ozon-table-loading-overlay"><LoadingStatus>正在读取商品清单…</LoadingStatus></div>}
@@ -908,7 +908,7 @@ export function OzonOnlineProductsFeature({ organizationId }: { organizationId: 
                 <div className="ozon-drawer-summary-current"><dt>当前关联</dt><dd>{selected.linkedSku?.code ?? '未关联'}</dd></div>
               </dl>
             </div>
-            <Field><FieldLabel htmlFor="ozon-sku-search">搜索当前组织内的有效 SKU</FieldLabel><Input id="ozon-sku-search" value={skuQuery} onChange={(event) => setSkuQuery(event.target.value)} placeholder="输入商品名称或 SKU 编码" size="compact" /></Field>
+            <Field className="ozon-mapping-search-field"><FieldLabel htmlFor="ozon-sku-search">搜索有效 SKU</FieldLabel><Input id="ozon-sku-search" value={skuQuery} onChange={(event) => setSkuQuery(event.target.value)} placeholder="输入商品名称或 SKU 编码" size="compact" /></Field>
             <div className="ozon-sku-results" aria-busy={loadingSkus}>
               {loadingSkus && <p className="ozon-sku-results-status" role="status">正在加载 SKU…</p>}
               {!loadingSkus && skuQueryError && <div className="ozon-sku-results-error" role="alert"><p>{skuQueryError}</p><Button type="button" variant="outline" size="compact" onClick={() => void loadSkus()}>重试</Button></div>}

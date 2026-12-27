@@ -1,5 +1,7 @@
 /* 正式商品页仅定义业务布局；字段、表格、弹层及状态视觉使用 COSS 默认样式。 */
-.catalog-page { min-width: 0; }
+.catalog-page { width: 100%; min-width: 0; max-width: 100%; }
+.catalog-product-master, .catalog-product-table-frame { width: 100%; min-width: 0; max-width: 100%; }
+.catalog-product-table-frame > [data-slot="table-container"] { width: 100%; min-width: 0; max-width: 100%; overflow-x: auto; }
 .catalog-toolbar { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 1rem; }
 .catalog-search { display: flex; flex: 1; min-width: 0; align-items: end; flex-wrap: wrap; gap: .75rem; }
 .catalog-search > :first-child { width: 24rem; max-width: 100%; }
@@ -69,7 +71,7 @@
 
 /* 商品目录表格与原型保持相同的冻结列、密度和横向滚动行为。 */
 /* COSS Table 容器负责唯一的横向滚动；外层只裁切圆角，避免嵌套滚动打乱冻结列层级。 */
-.prototype-table-frame { position: relative; isolation: isolate; min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.prototype-table-frame { position: relative; isolation: isolate; width: 100%; min-width: 0; max-width: 100%; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-lg); }
 .catalog-product-table { width: max(107rem, 100%); min-width: 107rem; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 12px; }
 .prototype-column-product { width: 18rem; }
 .prototype-column-code { width: 11rem; }

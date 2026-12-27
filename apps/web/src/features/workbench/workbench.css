@@ -12,7 +12,7 @@
 .workbench-workbench-section-heading p { flex-basis: 100%; margin: 0; color: var(--muted-foreground); font-size: .75rem; }
 .workbench-workbench-subheading { display: flex; align-items: center; gap: .5rem; margin-top: .25rem; }
 .workbench-workbench-subheading h2 { margin: 0; font-size: .9375rem; font-weight: 600; }
-.workbench-workbench i[class^='fi-rr-'] { display: inline-flex; line-height: 1; }
+.workbench-workbench .icon-glyph { display: inline-flex; flex: none; line-height: 1; }
 
 /* 图标色块：浅色底 + 同色图标；data-solid 为渐变实心版，用于区块标题、指标卡和任务列头。 */
 .workbench-icon-chip { display: inline-grid; flex: none; width: 2.25rem; height: 2.25rem; place-items: center; border-radius: .75rem; background: color-mix(in oklab, var(--c) 14%, transparent); color: var(--c); font-size: 1rem; }
@@ -71,7 +71,7 @@
 .workbench-setup-item[data-state='done'] .workbench-setup-node { border-color: transparent; background: var(--wb-emerald); color: white; }
 .workbench-setup-item[data-state='done']:not(:last-child)::before { border-left: 1.5px solid var(--wb-emerald); }
 .workbench-setup-item-step { display: inline-flex; align-items: center; gap: .375rem; }
-.workbench-setup-item-step i { font-size: .625rem; }
+.workbench-setup-item-step .icon-glyph { width: .625rem; height: .625rem; }
 .workbench-setup-eyebrow { display: inline-flex; align-items: center; gap: .375rem; }
 .workbench-setup-item-copy { display: grid; min-width: 0; gap: .125rem; }
 .workbench-setup-item-step { color: var(--muted-foreground); font-size: .6875rem; }
@@ -89,16 +89,19 @@
 .workbench-board { display: grid; gap: 1rem; }
 .workbench-kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
 .workbench-kpi { gap: .75rem; overflow: hidden; padding: 1.25rem; background: linear-gradient(160deg, color-mix(in oklab, var(--kpi-color) 11%, var(--card)) 0%, var(--card) 55%); }
-.workbench-kpi-head { display: flex; align-items: center; justify-content: space-between; }
-.workbench-kpi-label { color: var(--muted-foreground); font-size: .8125rem; font-weight: 500; }
+.workbench-kpi-head { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: .75rem; }
+.workbench-kpi-label-group { display: flex; min-width: 0; align-items: center; gap: .625rem; }
+.workbench-kpi-label { color: var(--muted-foreground); font-size: .75rem; font-weight: 500; white-space: nowrap; }
+.workbench-kpi-head .workbench-icon-chip { width: 1.75rem; height: 1.75rem; border-radius: .5rem; font-size: .8125rem; }
 .workbench-kpi-icon { display: grid; width: 2.25rem; height: 2.25rem; place-items: center; border-radius: .75rem; background: color-mix(in oklab, var(--kpi-color) 15%, transparent); color: var(--kpi-color); font-size: 1rem; }
-.workbench-kpi-value { display: flex; align-items: baseline; gap: .5rem; }
-.workbench-kpi-value strong { font-size: 2rem; font-weight: 650; line-height: 1; letter-spacing: -.03em; }
+.workbench-kpi-number { flex: none; font-size: 2rem; font-weight: 700; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.workbench-kpi-value { display: flex; align-items: baseline; justify-content: flex-end; gap: .5rem; }
 .workbench-kpi-delta { border-radius: 999px; background: color-mix(in oklab, var(--kpi-color) 14%, transparent); padding: .0625rem .5rem; color: color-mix(in oklab, var(--kpi-color) 80%, var(--foreground)); font-size: .6875rem; font-weight: 600; }
 /* 变化胶囊按好坏着色：正向为绿色，负向为红色；箭头方向只表示增减。 */
 .workbench-kpi-delta { display: inline-flex; align-items: center; gap: .25rem; }
 .workbench-kpi-delta[data-good='true'] { background: color-mix(in oklab, var(--wb-emerald) 14%, transparent); color: color-mix(in oklab, var(--wb-emerald) 75%, var(--foreground)); }
 .workbench-kpi-delta[data-good='false'] { background: color-mix(in oklab, var(--wb-rose) 14%, transparent); color: color-mix(in oklab, var(--wb-rose) 75%, var(--foreground)); }
+@media (max-width: 640px) { .workbench-kpi-number { font-size: 1.5rem; } }
 .workbench-kpi-foot { display: flex; align-items: flex-end; justify-content: space-between; gap: .75rem; color: var(--muted-foreground); font-size: .75rem; }
 .workbench-sparkline { flex: none; width: 6.5rem; height: 2.25rem; overflow: visible; }
 .workbench-sparkline-line { fill: none; stroke: var(--kpi-color); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
@@ -147,7 +150,7 @@
 .workbench-task-column-dot { width: .5rem; height: .5rem; border-radius: 999px; background: var(--col); box-shadow: 0 0 0 3px color-mix(in oklab, var(--col) 22%, transparent); }
 .workbench-task-count { margin-left: auto; border-radius: 999px; background: var(--card); padding: 0 .5rem; color: var(--muted-foreground); font-size: .75rem; font-weight: 500; }
 .workbench-task-card { display: grid; gap: .625rem; border: 1px solid var(--border); border-radius: .875rem; background: var(--card); padding: .875rem; box-shadow: 0 1px 2px rgb(0 0 0 / 4%); transition: transform .15s ease, box-shadow .15s ease; }
-.workbench-task-card:hover { transform: translateY(-1px); box-shadow: 0 6px 16px -6px rgb(0 0 0 / 14%); }
+.workbench-task-card:hover { border-color: var(--hover-border); }
 .workbench-task-card strong { font-size: .8125rem; font-weight: 600; line-height: 1.45; }
 .workbench-task-card[data-done='true'] strong { color: var(--muted-foreground); }
 .workbench-task-tag { width: fit-content; border-radius: 999px; background: color-mix(in oklab, var(--tag) 13%, transparent); padding: .0625rem .5rem; color: color-mix(in oklab, var(--tag) 85%, var(--foreground)); font-size: .6875rem; font-weight: 600; }
@@ -175,6 +178,7 @@
   .workbench-board-row { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 640px) {
+  .workbench-kpi-value strong { font-size: 1.5rem; }
   .workbench-setup-item { grid-template-columns: auto minmax(0, 1fr); }
   .workbench-setup-item-action { grid-column: 2; }
   .workbench-kpi-grid, .workbench-task-board { grid-template-columns: minmax(0, 1fr); }

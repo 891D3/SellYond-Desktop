@@ -4,7 +4,28 @@ use std::{fs::{self, OpenOptions}, io::{self, Write}, path::Path};
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
-pub struct AppConfig { pub ozon_store_name: Option<String>, pub ozon_client_id: Option<String>, pub ozon_api_key: Option<String>, pub mcp_token_hash: Option<String>, pub mcp_token_suffix: Option<String> }
+pub struct AppConfig { pub ozon_store_name: Option<String>, pub ozon_client_id: Option<String>, pub ozon_api_key: Option<String>, pub mcp_token_hash: Option<String>, pub mcp_token_suffix: Option<String>, pub mcp: McpConfig, pub ui: UiConfig, pub sync: SyncConfig }
+
+/// 桌面窗口关闭策略；缺省时保留托盘进程。
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum CloseAction { Tray, Quit }
+impl Default for CloseAction { fn default() -> Self { Self::Tray } }
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct UiConfig { pub close_action: CloseAction }
+/// 仅保存同步间隔与成功时间戳；不包含自动备份设置。
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct SyncConfig { pub interval_hours: u64, pub last_successful_sync: Option<i64> }
+impl Default for SyncConfig { fn default() -> Self { Self { interval_hours: 24, last_successful_sync: None } } }
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+#[serde(rename_all = "camelCase")]
+pub struct McpConfig { pub http_enabled: bool, pub bind_host: String, pub port: u16, pub bearer_token: Option<String> }
+
+impl Default for McpConfig { fn default() -> Self { Self { http_enabled: false, bind_host: "127.0.0.1".into(), port: 17890, bearer_token: None } } }
 
 #[derive(Serialize)]
 pub struct MaskedConfig { pub ozon_store_name: Option<String>, pub ozon_client_id: Option<String>, pub ozon_api_key: Option<String>, pub mcp_token: Option<String> }
@@ -58,7 +79,7 @@ mod tests {
     fn masking_never_returns_plaintext_and_permissions_are_private() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("config.json");
-        let config = AppConfig { ozon_store_name: Some("店铺".into()), ozon_client_id: Some("client-abcdefgh".into()), ozon_api_key: Some("secret-1234".into()), mcp_token_hash: None, mcp_token_suffix: None };
+        let config = AppConfig { ozon_store_name: Some("店铺".into()), ozon_client_id: Some("client-abcdefgh".into()), ozon_api_key: Some("secret-1234".into()), mcp_token_hash: None, mcp_token_suffix: None, ..AppConfig::default() };
         config.save(&path).unwrap();
         let masked = config.masked();
         assert_eq!(masked.ozon_api_key.as_deref(), Some("****1234"));
@@ -73,5 +94,13 @@ mod tests {
             assert_eq!(fs::read_to_string(stale_temp).unwrap(), "must remain unchanged");
             assert_eq!(fs::metadata(path).unwrap().permissions().mode() & 0o777, 0o600);
         }
+    }
+    #[test]
+    fn parses_close_action_and_default_is_tray() {
+        let default = AppConfig::default();
+        assert_eq!(default.ui.close_action, CloseAction::Tray);
+        let parsed: AppConfig = serde_json::from_str(r#"{"ui":{"closeAction":"quit"},"sync":{"intervalHours":6}}"#).unwrap();
+        assert_eq!(parsed.ui.close_action, CloseAction::Quit);
+        assert_eq!(parsed.sync.interval_hours, 6);
     }
 }
