@@ -241,25 +241,6 @@
   outline-offset: -2px;
 }
 
-.table-horizontal-scrollbar {
-  position: relative;
-  height: 8px;
-  overflow: hidden;
-  border-radius: 9999px;
-  background: color-mix(in srgb, var(--border) 72%, var(--background));
-  touch-action: none;
-  cursor: pointer;
-}
-.table-horizontal-scrollbar:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.table-horizontal-scrollbar-thumb {
-  position: absolute;
-  inset-block: 0;
-  left: 0;
-  border-radius: 9999px;
-  background: color-mix(in srgb, var(--foreground) 52%, var(--border));
-  cursor: grab;
-}
-.table-horizontal-scrollbar:active .table-horizontal-scrollbar-thumb { cursor: grabbing; background: color-mix(in srgb, var(--foreground) 68%, var(--border)); }
 .ozon-products-table-body-scroll [data-slot='table-container']::-webkit-scrollbar { display: none; }
 .ozon-products-table-body-scroll [data-slot='table-container'] { scrollbar-width: none; }
 
@@ -720,6 +701,9 @@
   gap: 16px;
   padding: 8px 20px 16px;
 }
+.ozon-mapping-search-field { width: 100%; min-width: 0; }
+.ozon-mapping-search-field [data-slot='input-control'] { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; }
+.ozon-mapping-search-field [data-slot='input'] { box-sizing: border-box; width: 100%; min-width: 0; }
 
 .ozon-mapping-footer {
   display: flex;

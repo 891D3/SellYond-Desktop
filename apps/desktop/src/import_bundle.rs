@@ -10,7 +10,7 @@ pub struct BundleManifest { pub format_version: u32, pub row_counts: BTreeMap<St
 #[derive(Debug, Serialize)]
 pub struct ImportReport { pub imported_rows: BTreeMap<String, u64>, pub skipped_existing_rows: BTreeMap<String, u64>, pub amount_totals_minor: BTreeMap<String, i64>, pub reconciled: bool }
 
-const TABLES: &[&str] = &["organizations","channel_accounts","products","skus","channel_listings","listing_components","channel_listing_identifiers","channel_listing_current_details","channel_order_postings","channel_order_items","channel_order_status_events","procurement_orders","procurement_order_lines","collection_runs","dim_skus","fact_sku_window_snapshot","fact_query_window_snapshot","fact_serp_check","dim_term_translations","optimization_batches","serp_check_jobs","idempotency_keys"];
+const TABLES: &[&str] = &["organizations","channel_accounts","products","skus","channel_listings","listing_components","channel_listing_identifiers","channel_listing_current_details","channel_order_postings","channel_order_items","channel_order_status_events","procurement_orders","procurement_order_lines","suppliers","sku_mappings","online_products","sync_state","sync_events","procurement_ledgers","procurement_import_flags","keyword_review_notes","collection_runs","dim_skus","fact_sku_window_snapshot","fact_query_window_snapshot","fact_serp_check","dim_term_translations","optimization_batches","serp_check_jobs","idempotency_keys"];
 
 /// 导入文件夹下 manifest.json 与 data.jsonl；仅导入清单中允许的业务表。
 pub fn import_bundle(connection: &mut Connection, root: &Path) -> Result<ImportReport, String> {

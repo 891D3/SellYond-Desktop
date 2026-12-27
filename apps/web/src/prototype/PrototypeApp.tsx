@@ -176,7 +176,6 @@ export default function PrototypeApp() {
       <div className="prototype-sidebar-footer">
         <div className="prototype-sidebar-meta">
           <div className="prototype-version">v0.1</div>
-          <a href="https://www.flaticon.com/uicons" target="_blank" rel="noreferrer" className="text-xs text-muted-foreground underline underline-offset-2">Uicons by Flaticon</a>
         </div>
         <div className="prototype-user"><span className="prototype-avatar">林</span><span className="prototype-sidebar-footer-copy">山禾贸易 · 组织管理员</span></div>
       </div>

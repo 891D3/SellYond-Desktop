@@ -123,11 +123,11 @@ test('a matching positive piece count with a lower retained goods total is warne
   Object.assign(headers, { 0: '订单编号', 3: '卖家公司名', 5: '货品总价(元)', 6: '运费(元)', 7: '涨价或折扣(元)', 8: '实付款(元)', 9: '订单状态', 10: '订单创建时间', 18: '货品标题', 19: '单价(元)', 20: '数量', 24: 'Offer ID', 25: 'SKU ID', 28: '货品种类' })
   worksheet.addRow(headers)
   const row = worksheet.addRow([])
-  const cells: Record<number, string | number> = { 1: '9900000000000000004', 4: 'Synthetic supplier', 6: 20, 7: 0, 8: 0, 9: 8, 10: '等待买家确认收货', 19: 'Synthetic item', 20: 8, 21: 1, 25: '1044000036001', 26: '6288000070001', 29: 1 }
+  const cells: Record<number, string | number> = { 1: '9900000000000000005', 4: 'Synthetic supplier', 6: 20, 7: 0, 8: 0, 9: 8, 10: '等待买家确认收货', 19: 'Synthetic item', 20: 8, 21: 1, 25: '1044000036001', 26: '6288000070001', 29: 1 }
   for (const [column, value] of Object.entries(cells)) row.getCell(Number(column)).value = value
   const parsed = await parseProcurementImport('refund.xlsx', new Uint8Array(await workbook.xlsx.writeBuffer()))
   assert.deepEqual(parsed.errors, [])
-  assert.deepEqual(parsed.warnings, [{ externalOrderId: '9900000000000000004', code: 'order_goods_total_partial_refund_suspected', diffAmount: '12.000000' }])
+  assert.deepEqual(parsed.warnings, [{ externalOrderId: '9900000000000000005', code: 'order_goods_total_partial_refund_suspected', diffAmount: '12.000000' }])
   assert.equal(parsed.lines[0]?.goodsTotalAmount, '20.000000')
   assert.equal(parsed.lines[0]?.paidTotalAmount, '8.000000')
   assert.equal(parsed.lines[0]?.lineGoodsAmountNet, '3.200000')

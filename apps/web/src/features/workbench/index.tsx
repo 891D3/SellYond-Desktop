@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardDescription, CardHeader, CardPanel, CardTitle } from '@/components/ui/card'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
 import { LoadingStatus } from '@/components/ui/loading-status'
+import { IconGlyph } from '@/components/ui/icon-glyph'
 import type { AppPage } from '@/shell/types'
 
 // 原型用浏览器存储模拟“组织管理员已完成哪些初始化步骤”；正式实现以服务端保存的组织级引导状态和真实数据为准。
@@ -23,10 +24,10 @@ function cssVars(vars: Record<string, string>): CSSProperties {
 
 // 初始化引导固定 4 步，与评审参考图一致；每一步有独立的语义图标和强调色，打开对应页面完成设置。
 const setupSteps: Array<{ id: string; page: AppPage; icon: string; accent: Accent; title: string; description: string; estimate: string }> = [
-  { id: 'organization', page: 'organization', icon: 'fi-rr-building', accent: 'blue', title: '完善组织资料', description: '填写组织名称、网站和说明，完成基础信息设置。', estimate: '约 2 分钟' },
-  { id: 'business', page: 'business', icon: 'fi-rr-settings', accent: 'violet', title: '设置业务参数', description: '确认商品编码规则、计量单位和规格参数。', estimate: '约 3 分钟' },
-  { id: 'members', page: 'members', icon: 'fi-rr-users', accent: 'emerald', title: '成员设置', description: '查看组织成员，并确认 Admin 与 Member 角色。', estimate: '约 1 分钟' },
-  { id: 'roles', page: 'roles', icon: 'fi-rr-shield-check', accent: 'amber', title: '确认角色与权限', description: '检查 Member 可以使用的业务能力。', estimate: '约 1 分钟' },
+  { id: 'organization', page: 'organization', icon: 'building', accent: 'blue', title: '完善组织资料', description: '填写组织名称、网站和说明，完成基础信息设置。', estimate: '约 2 分钟' },
+  { id: 'business', page: 'business', icon: 'settings', accent: 'violet', title: '设置业务参数', description: '确认商品编码规则、计量单位和规格参数。', estimate: '约 3 分钟' },
+  { id: 'members', page: 'members', icon: 'users', accent: 'emerald', title: '成员设置', description: '查看组织成员，并确认 Admin 与 Member 角色。', estimate: '约 1 分钟' },
+  { id: 'roles', page: 'roles', icon: 'shield', accent: 'amber', title: '确认角色与权限', description: '检查 Member 可以使用的业务能力。', estimate: '约 1 分钟' },
 ]
 
 // 看板指标全部为明确标注的模拟数据；订单与销售卡突出当天值，并显示最近 12 个月的走势。
@@ -34,10 +35,10 @@ const orderMonthly = [1820, 1960, 2130, 2050, 2340, 2210, 2470, 2580, 2390, 2710
 const salesMonthly = [168, 182, 194, 188, 216, 205, 232, 241, 226, 258, 286.4, 286.4]
 const monthlyLabels = ['12月', '1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月']
 const metricCards: Array<{ title: string; value: string; delta: string; good: boolean; note: string; icon: string; accent: Accent; trend?: number[]; detail?: string }> = [
-  { title: '今日订单数', value: '126', delta: '+8.4% 较昨日', good: true, note: '本月累计 2,846 单', icon: 'fi-rr-shopping-cart', accent: 'blue', trend: orderMonthly, detail: '近 12 个月订单数趋势' },
-  { title: '今日销售额', value: '¥ 8,642', delta: '+6.8% 较昨日', good: true, note: '本月累计 ¥ 286,400', icon: 'fi-rr-coins', accent: 'violet', trend: salesMonthly, detail: '近 12 个月销售额趋势（千元）' },
-  { title: '商品档案数据', value: '28', delta: '76 个 SKU', good: true, note: '本月新增 6 个商品档案', icon: 'fi-rr-box-open', accent: 'emerald' },
-  { title: '待办事项汇总', value: '5', delta: '项任务', good: true, note: '任务状态汇总', icon: 'fi-rr-list-check', accent: 'amber' },
+  { title: '今日订单数', value: '126', delta: '+8.4% 较昨日', good: true, note: '本月累计 2,846 单', icon: 'shopping-cart', accent: 'blue', trend: orderMonthly, detail: '近 12 个月订单数趋势' },
+  { title: '今日销售额', value: '¥ 8,642', delta: '+6.8% 较昨日', good: true, note: '本月累计 ¥ 286,400', icon: 'coins', accent: 'violet', trend: salesMonthly, detail: '近 12 个月销售额趋势（千元）' },
+  { title: '商品档案数据', value: '28', delta: '76 个 SKU', good: true, note: '本月新增 6 个商品档案', icon: 'box-open', accent: 'emerald' },
+  { title: '待办事项汇总', value: '', delta: '5 项任务', good: true, note: '任务状态汇总', icon: 'list-check', accent: 'amber' },
 ]
 
 // 近 12 个月的订单与销售额走势。销售额以千元计；全部为演示用模拟值。
@@ -45,26 +46,26 @@ const monthlyTrend = monthlyLabels.map((month, index) => ({ month, orders: order
 
 // 数据完整度：按主数据类型统计已补全比例，点击名称跳转到对应页面继续维护。
 const completeness: Array<{ label: string; page: AppPage; done: number; total: number; accent: Accent; icon: string }> = [
-  { label: '商品包装信息', page: 'catalog', done: 64, total: 76, accent: 'blue', icon: 'fi-rr-ruler-combined' },
-  { label: '商品供货信息', page: 'catalog', done: 58, total: 76, accent: 'violet', icon: 'fi-rr-coins' },
-  { label: '供应商联系方式', page: 'suppliers', done: 10, total: 12, accent: 'emerald', icon: 'fi-rr-address-book' },
-  { label: '店铺 SKU 映射', page: 'channels', done: 35, total: 56, accent: 'amber', icon: 'fi-rr-link-alt' },
+  { label: '商品包装信息', page: 'catalog', done: 64, total: 76, accent: 'blue', icon: 'ruler' },
+  { label: '商品供货信息', page: 'catalog', done: 58, total: 76, accent: 'violet', icon: 'coins' },
+  { label: '供应商联系方式', page: 'suppliers', done: 10, total: 12, accent: 'emerald', icon: 'address-book' },
+  { label: '门店 SKU 映射', page: 'channels', done: 35, total: 56, accent: 'amber', icon: 'link' },
 ]
 
 // 任务分类标签的图标：与指标卡、动态使用同一套语义图标，保证全页“商品/供应商/店铺”识别一致。
-const tagIcons: Record<string, string> = { 商品: 'fi-rr-box-open', 供应商: 'fi-rr-truck-side', 店铺: 'fi-rr-shop', 初始化: 'fi-rr-rocket-lunch' }
+const tagIcons: Record<string, string> = { 商品: 'box-open', 供应商: 'truck', 店铺: 'shop', 初始化: 'rocket' }
 
 // 任务看板：按状态分三列；任务来源为系统检查出的待补资料和成员手动创建的待办。
 type Task = { title: string; tag: string; tagAccent: Accent; owner: string; ownerAccent: Accent; due: string; progress?: number }
 const taskColumns: Array<{ title: string; accent: Accent; icon: string; done?: boolean; tasks: Task[] }> = [
-  { title: '待处理', accent: 'amber', icon: 'fi-rr-hourglass-end', tasks: [
+  { title: '待处理', accent: 'amber', icon: 'hourglass', tasks: [
     { title: '补充 3 个商品的包装尺寸', tag: '商品', tagAccent: 'blue', owner: '未分配', ownerAccent: 'amber', due: '11/26' },
     { title: '确认 2 个供应商的税点', tag: '供应商', tagAccent: 'violet', owner: '李强', ownerAccent: 'violet', due: '11/27' },
   ] },
-  { title: '处理中', accent: 'blue', icon: 'fi-rr-spinner', tasks: [
+  { title: '处理中', accent: 'blue', icon: 'spinner', tasks: [
     { title: '建立 Ozon 店铺 SKU 映射', tag: '店铺', tagAccent: 'emerald', owner: '王敏', ownerAccent: 'blue', due: '今天', progress: 63 },
   ] },
-  { title: '已完成', accent: 'emerald', icon: 'fi-rr-badge-check', done: true, tasks: [
+  { title: '已完成', accent: 'emerald', icon: 'badge-check', done: true, tasks: [
     { title: '导入首批商品档案', tag: '商品', tagAccent: 'blue', owner: '王敏', ownerAccent: 'blue', due: '11/22' },
     { title: '设置商品编码规则', tag: '初始化', tagAccent: 'rose', owner: '管理员', ownerAccent: 'rose', due: '11/20' },
   ] },
@@ -139,7 +140,7 @@ function MonthlyTrendChart() {
  */
 function IconChip({ icon, accent, to, solid = false, size = 'md' }: { icon: string; accent: Accent; to?: Accent; solid?: boolean; size?: 'sm' | 'md' | 'lg' }) {
   return <span className="workbench-icon-chip" data-solid={solid ? 'true' : undefined} data-size={size} style={cssVars({ '--c': accentVar(accent), '--c2': accentVar(to ?? accent) })} aria-hidden="true">
-    <i className={icon} />
+    <IconGlyph name={icon} />
   </span>
 }
 
@@ -152,7 +153,7 @@ function SetupGuide({ setup, onVisitStep }: { setup: SetupState; onVisitStep: (s
 
   return <Card className="workbench-setup-card">
     <div className="workbench-setup-hero">
-      <span className="workbench-setup-eyebrow"><i className="fi-rr-sparkles" aria-hidden="true" />开始使用</span>
+      <span className="workbench-setup-eyebrow"><IconGlyph name="sparkles" />开始使用</span>
       <div className="workbench-setup-hero-copy">
         <h3>欢迎使用 SellYond</h3>
         <p>完成以下设置后，工作台将展示业务指标。</p>
@@ -175,9 +176,9 @@ function SetupGuide({ setup, onVisitStep }: { setup: SetupState; onVisitStep: (s
         const state = done ? 'done' : step.id === currentStepId ? 'current' : 'todo'
         return <li key={step.id} className="workbench-setup-item" data-testid="setup-step" data-state={state} style={cssVars({ '--step': accentVar(step.accent) })}>
           {/* 节点：未开始为该步骤颜色的浅色图标块；当前步骤为同色实心 + 外发光；已完成为绿色实心对勾。 */}
-          <span className="workbench-setup-node" aria-hidden="true"><i className={done ? 'fi-rr-check' : step.icon} /></span>
+          <span className="workbench-setup-node" aria-hidden="true"><IconGlyph name={done ? 'check' : step.icon} /></span>
           <div className="workbench-setup-item-copy">
-            <span className="workbench-setup-item-step">第 {index + 1} 步<i className="fi-rr-clock" aria-hidden="true" />{step.estimate}</span>
+            <span className="workbench-setup-item-step">第 {index + 1} 步<IconGlyph name="clock" />{step.estimate}</span>
             <strong>{step.title}</strong>
             <p>{step.description}</p>
           </div>
@@ -204,13 +205,12 @@ function DataBoard({ onOpenPage, canViewCatalog }: { onOpenPage: (page: AppPage)
     <div className="workbench-kpi-grid">
       {visibleMetrics.map((metric) => <Card key={metric.title} className="workbench-kpi" style={cssVars({ '--kpi-color': accentVar(metric.accent) })}>
         <div className="workbench-kpi-head">
-          <span className="workbench-kpi-label">{metric.title}</span>
-          <IconChip icon={metric.icon} accent={metric.accent} solid />
+          <span className="workbench-kpi-label-group"><IconChip icon={metric.icon} accent={metric.accent} solid /><span className="workbench-kpi-label">{metric.title}</span></span>
+          {metric.value && <strong className="workbench-kpi-number">{metric.value}</strong>}
         </div>
         <div className="workbench-kpi-value">
-          <strong>{metric.value}</strong>
           {/* 变化胶囊：箭头表示增减方向，颜色表示好坏（正向为绿色，负向为红色）。 */}
-          <span className="workbench-kpi-delta" data-good={metric.good ? 'true' : 'false'}><i className={metric.delta.startsWith('-') ? 'fi-rr-arrow-trend-down' : 'fi-rr-arrow-trend-up'} aria-hidden="true" />{metric.delta}</span>
+          <span className="workbench-kpi-delta" data-good={metric.good ? 'true' : 'false'}><IconGlyph name={metric.delta.startsWith('-') ? 'arrow-trend-down' : 'arrow-trend-up'} />{metric.delta}</span>
         </div>
         <div className="workbench-kpi-foot">
           <span>{metric.note}</span>
@@ -229,7 +229,7 @@ function DataBoard({ onOpenPage, canViewCatalog }: { onOpenPage: (page: AppPage)
     <div className="workbench-board-row">
       <Card>
         <CardHeader>
-          <CardTitle className="workbench-card-title"><IconChip icon="fi-rr-chart-histogram" accent="blue" size="sm" />月度订单与销售额走势</CardTitle>
+          <CardTitle className="workbench-card-title"><IconChip icon="chart-histogram" accent="blue" size="sm" />月度订单与销售额走势</CardTitle>
           <CardDescription>近 12 个月经营趋势 · 两条曲线按各自区间展示 · 模拟数据</CardDescription>
           <CardAction>
             <div className="workbench-chart-legend">
@@ -243,7 +243,7 @@ function DataBoard({ onOpenPage, canViewCatalog }: { onOpenPage: (page: AppPage)
         </CardPanel>
       </Card>
       <Card>
-        <CardHeader><CardTitle className="workbench-card-title"><IconChip icon="fi-rr-chart-pie-alt" accent="emerald" size="sm" />数据完整度</CardTitle><CardDescription>按主数据类型统计已补全比例</CardDescription></CardHeader>
+        <CardHeader><CardTitle className="workbench-card-title"><IconChip icon="chart-pie" accent="emerald" size="sm" />数据完整度</CardTitle><CardDescription>按主数据类型统计已补全比例</CardDescription></CardHeader>
         <CardPanel>
           <div className="workbench-complete-summary">
             <ProgressRing percent={overall} caption="整体" from="emerald" to="blue" size="sm" />
@@ -293,7 +293,7 @@ function TaskBoard({ events }: { events: ActivityEvent[] }) {
           <span className="workbench-task-count">{column.tasks.length}</span>
         </header>
         {column.tasks.map((task) => <article key={task.title} className="workbench-task-card" data-done={column.done ? 'true' : undefined}>
-          <span className="workbench-task-tag" style={cssVars({ '--tag': accentVar(task.tagAccent) })}>{tagIcons[task.tag] ? <i className={tagIcons[task.tag]} aria-hidden="true" /> : null}{task.tag}</span>
+          <span className="workbench-task-tag" style={cssVars({ '--tag': accentVar(task.tagAccent) })}>{tagIcons[task.tag] ? <IconGlyph name={tagIcons[task.tag] ?? 'info'} /> : null}{task.tag}</span>
           <strong>{task.title}</strong>
           {task.progress !== undefined ? <div className="workbench-task-progress">
             <div className="workbench-meter" role="img" aria-label={`进度 ${task.progress}%`} style={cssVars({ '--c': accentVar(column.accent), '--w': `${task.progress}%` })}><span /></div>
@@ -301,17 +301,17 @@ function TaskBoard({ events }: { events: ActivityEvent[] }) {
           </div> : null}
           <div className="workbench-task-foot">
             <span className="workbench-task-owner"><i className="workbench-task-avatar" style={cssVars({ '--av': accentVar(task.ownerAccent) })} aria-hidden="true">{task.owner.slice(0, 1)}</i>{task.owner}</span>
-            <span className="workbench-task-due" data-done={column.done ? 'true' : undefined}>{column.done ? <i className="fi-rr-check" aria-hidden="true" /> : <i className="fi-rr-calendar" aria-hidden="true" />}{task.due}</span>
+            <span className="workbench-task-due" data-done={column.done ? 'true' : undefined}><IconGlyph name={column.done ? 'check' : 'calendar'} />{task.due}</span>
           </div>
         </article>)}
       </section>)}
     </div>
     <Card data-testid="recent-activity">
-      <CardHeader><CardTitle className="workbench-card-title"><IconChip icon="fi-rr-time-past" accent="violet" size="sm" />近期动态</CardTitle><CardDescription>当前组织最近的主数据维护记录</CardDescription></CardHeader>
+      <CardHeader><CardTitle className="workbench-card-title"><IconChip icon="history" accent="violet" size="sm" />近期动态</CardTitle><CardDescription>当前组织最近的主数据维护记录</CardDescription></CardHeader>
       <CardPanel>
         {events.length > 0 ? <ol className="workbench-activity">{events.slice(0, 10).map((event) => <li key={event.id}>
-          <span className="workbench-activity-icon" style={cssVars({ '--c': accentVar('blue') })} aria-hidden="true"><i className="fi-rr-time-past" /></span>
-          <div><p>{actionLabels[event.action] ?? '组织有新的动态'}</p><span>{new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(event.created_at))}</span></div>
+          <span className="workbench-activity-icon" style={cssVars({ '--c': accentVar('blue') })} aria-hidden="true"><IconGlyph name="history" /></span>
+          <div><p>{actionLabels[event.action] ?? '最近有一条工作区动态'}</p><span>{new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(event.created_at))}</span></div>
         </li>)}</ol> : <Empty><EmptyHeader><EmptyTitle>暂无近期动态</EmptyTitle><EmptyDescription>开始维护组织资料后，这里会显示最近的更新记录。</EmptyDescription></EmptyHeader></Empty>}
       </CardPanel>
     </Card>
@@ -336,17 +336,17 @@ export function WorkbenchFeature({ role, setup, setupLoading, events, canViewCat
   // 工作台渲染在应用壳的 <main id="main"> 内，根元素使用 div，保证页面只有一个主内容地标（Issue #117）。
   if (showSetup) return <div className="workbench-workbench" data-testid="workbench-setup">
     <section className="workbench-workbench-section" aria-labelledby="workbench-setup-title">
-      <div className="workbench-workbench-section-heading"><IconChip icon="fi-rr-rocket-lunch" accent="blue" to="violet" solid size="lg"/><h2 id="workbench-setup-title">初始化引导</h2><Badge variant="outline">新注册组织</Badge><p>组织已创建，请先设置以下信息，完成后就可以开始使用系统了。</p></div>
+      <div className="workbench-workbench-section-heading"><IconChip icon="rocket" accent="blue" to="violet" solid size="lg"/><h2 id="workbench-setup-title">初始化引导</h2><Badge variant="outline">新注册组织</Badge><p>组织已创建，请先设置以下信息，完成后就可以开始使用系统了。</p></div>
       <SetupGuide setup={setup} onVisitStep={onVisitStep}/>
       <span className="sr-only" data-testid="setup-progress-count">{doneCount} / {setupSteps.length} 已完成</span>
     </section>
   </div>
   return <div className="workbench-workbench" data-testid="workbench-dashboard">
     <section className="workbench-workbench-section" aria-labelledby="workbench-dashboard-title">
-      <div className="workbench-workbench-section-heading"><IconChip icon="fi-rr-dashboard" accent="emerald" to="blue" solid size="lg"/><h2 id="workbench-dashboard-title">看板模式</h2>{setupCompleted ? <Badge variant="outline">4 项设置已完成</Badge> : null}<p>初始化完成后，工作台展示数据看板和任务看板。</p></div>
-      <div className="workbench-workbench-subheading"><IconChip icon="fi-rr-chart-histogram" accent="blue" size="sm"/><h2>数据看板</h2><Badge variant="secondary">模拟数据</Badge></div>
+      <div className="workbench-workbench-section-heading"><IconChip icon="dashboard" accent="emerald" to="blue" solid size="lg"/><h2 id="workbench-dashboard-title">看板模式</h2>{setupCompleted ? <Badge variant="outline">4 项设置已完成</Badge> : null}<p>初始化完成后，工作台展示数据看板和任务看板。</p></div>
+      <div className="workbench-workbench-subheading"><IconChip icon="chart-histogram" accent="blue" size="sm"/><h2>数据看板</h2><Badge variant="secondary">模拟数据</Badge></div>
       <DataBoard onOpenPage={onOpenPage} canViewCatalog={canViewCatalog}/>
-      <div className="workbench-workbench-subheading"><IconChip icon="fi-rr-list-check" accent="amber" size="sm"/><h2>任务看板</h2><Badge variant="secondary">模拟数据</Badge></div>
+      <div className="workbench-workbench-subheading"><IconChip icon="list-check" accent="amber" size="sm"/><h2>任务看板</h2><Badge variant="secondary">模拟数据</Badge></div>
       <TaskBoard events={events}/>
     </section>
   </div>

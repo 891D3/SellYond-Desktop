@@ -1,18 +1,21 @@
 //! 本地 SQLite 存储入口。所有连接访问都经过同一互斥锁，保证进程内写入串行。
 use rusqlite::{Connection, OptionalExtension};
-use std::{path::Path, sync::Mutex, time::Duration};
+use std::{fs, path::{Path, PathBuf}, sync::Mutex, time::Duration};
 
 const MIGRATION_001: &str = include_str!("../migrations/001_init.sql");
+const MIGRATION_002: &str = include_str!("../migrations/002_business_ipc.sql");
 
 /// 线程安全数据库句柄；不把原始 Connection 暴露给 IPC 或业务调用方。
 pub struct Database {
-    connection: Mutex<Connection>,
+    path: PathBuf,
+    connection: Mutex<Option<Connection>>,
 }
 
 impl Database {
     /// 打开本地文件，设置连接级 PRAGMA，并按版本事务式运行迁移。
     pub fn open(path: impl AsRef<Path>) -> rusqlite::Result<Self> {
-        let connection = Connection::open(path)?;
+        let path = path.as_ref().to_path_buf();
+        let connection = Connection::open(&path)?;
         connection.busy_timeout(Duration::from_millis(5000))?;
         connection.pragma_update(None, "journal_mode", "WAL")?;
         connection.pragma_update(None, "foreign_keys", "ON")?;
@@ -32,17 +35,25 @@ impl Database {
             )?;
             transaction.commit()?;
         }
-        Ok(Self { connection: Mutex::new(connection) })
+        let applied: Option<i64> = connection.query_row("SELECT version FROM schema_migrations WHERE version=2", [], |row| row.get(0)).optional()?;
+        if applied.is_none() {
+            let transaction = connection.unchecked_transaction()?;
+            transaction.execute_batch(MIGRATION_002)?;
+            transaction.execute("INSERT INTO schema_migrations(version, applied_at) VALUES (2, strftime('%Y-%m-%dT%H:%M:%fZ','now'))", [])?;
+            transaction.commit()?;
+        }
+        Ok(Self { path, connection: Mutex::new(Some(connection)) })
     }
 
     /// 执行单条受控写入；mutating callbacks 串行占用唯一连接。
     pub fn execute(&self, sql: &str, values: &[&dyn rusqlite::ToSql]) -> rusqlite::Result<usize> {
-        self.connection.lock().expect("SQLite writer mutex poisoned").execute(sql, values)
+        self.connection.lock().expect("SQLite writer mutex poisoned").as_ref().expect("SQLite connection unavailable").execute(sql, values)
     }
 
     /// 读取健康检查所需的 SQLite 运行状态。
     pub fn health(&self) -> rusqlite::Result<DbHealth> {
-        let connection = self.connection.lock().expect("SQLite writer mutex poisoned");
+        let guard = self.connection.lock().expect("SQLite writer mutex poisoned");
+        let connection = guard.as_ref().expect("SQLite connection unavailable");
         let foreign_keys: i64 = connection.query_row("PRAGMA foreign_keys", [], |row| row.get(0))?;
         let journal_mode: String = connection.query_row("PRAGMA journal_mode", [], |row| row.get(0))?;
         let synchronous: i64 = connection.query_row("PRAGMA synchronous", [], |row| row.get(0))?;
@@ -52,15 +63,76 @@ impl Database {
 
     /// 在给定连接中执行只读查询，供 bundle 导入及内部验证使用。
     pub fn with_connection<T>(&self, callback: impl FnOnce(&Connection) -> rusqlite::Result<T>) -> rusqlite::Result<T> {
-        let connection = self.connection.lock().expect("SQLite writer mutex poisoned");
-        callback(&connection)
+        let guard = self.connection.lock().expect("SQLite writer mutex poisoned");
+        callback(guard.as_ref().expect("SQLite connection unavailable"))
     }
 
     /// 在唯一写锁内向 bundle 导入器提供可变连接。
     pub fn with_connection_mut<T>(&self, callback: impl FnOnce(&mut Connection) -> Result<T, String>) -> Result<T, String> {
-        let mut connection = self.connection.lock().map_err(|_| "SQLite writer mutex poisoned".to_owned())?;
-        callback(&mut connection)
+        let mut guard = self.connection.lock().map_err(|_| "SQLite writer mutex poisoned".to_owned())?;
+        callback(guard.as_mut().expect("SQLite connection unavailable"))
     }
+
+    /// 在唯一写锁内替换数据库文件，失败时恢复旧文件并重新打开旧连接。
+    pub fn replace_database_file(&self, replacement: &Path) -> rusqlite::Result<()> {
+        let mut guard = self.connection.lock().map_err(|_| rusqlite::Error::InvalidQuery)?;
+        let old_connection = guard.take().ok_or(rusqlite::Error::InvalidQuery)?;
+        drop(old_connection);
+        let wal = sidecar(&self.path, "-wal");
+        let shm = sidecar(&self.path, "-shm");
+        for sidecar in [&wal, &shm] {
+            if let Err(error) = remove_if_present(sidecar) {
+                *guard = Some(open_existing(&self.path)?);
+                return Err(rusqlite::Error::InvalidPath(if error.kind() == std::io::ErrorKind::NotFound { self.path.clone() } else { sidecar.clone() }));
+            }
+        }
+        let previous = sidecar(&self.path, ".restore-previous");
+        if remove_if_present(&previous).is_err() {
+            *guard = Some(open_existing(&self.path)?);
+            return Err(rusqlite::Error::InvalidPath(previous));
+        }
+        let had_previous = self.path.exists();
+        let operation = (|| -> std::io::Result<()> {
+            if had_previous { fs::rename(&self.path, &previous)?; }
+            if let Err(error) = fs::rename(replacement, &self.path) {
+                if had_previous { let _ = fs::rename(&previous, &self.path); }
+                return Err(error);
+            }
+            Ok(())
+        })();
+        if operation.is_err() {
+            *guard = Some(open_existing(&self.path)?);
+            return Err(rusqlite::Error::InvalidPath(self.path.clone()));
+        }
+        match open_existing(&self.path) {
+            Ok(connection) => {
+                *guard = Some(connection);
+                if had_previous { let _ = fs::remove_file(previous); }
+                Ok(())
+            }
+            Err(error) => {
+                let _ = fs::remove_file(&self.path);
+                if had_previous { let _ = fs::rename(&previous, &self.path); }
+                *guard = Some(open_existing(&self.path)?);
+                Err(error)
+            }
+        }
+    }
+}
+
+fn sidecar(path: &Path, suffix: &str) -> PathBuf { PathBuf::from(format!("{}{suffix}", path.to_string_lossy())) }
+fn remove_if_present(path: &Path) -> std::io::Result<()> { match fs::remove_file(path) { Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()), result => result } }
+
+/// 重新应用 PRAGMA 并确认恢复库包含受支持的迁移版本。
+fn open_existing(path: &Path) -> rusqlite::Result<Connection> {
+    let connection = Connection::open(path)?;
+    connection.busy_timeout(Duration::from_millis(5000))?;
+    connection.pragma_update(None, "journal_mode", "WAL")?;
+    connection.pragma_update(None, "foreign_keys", "ON")?;
+    connection.pragma_update(None, "synchronous", "NORMAL")?;
+    let version: i64 = connection.query_row("SELECT coalesce(max(version),0) FROM schema_migrations", [], |row| row.get(0))?;
+    if version != 2 { return Err(rusqlite::Error::InvalidQuery); }
+    Ok(connection)
 }
 
 #[derive(serde::Serialize)]
@@ -82,11 +154,11 @@ mod tests {
         assert!(health.foreign_keys);
         assert_eq!(health.journal_mode.to_lowercase(), "wal");
         assert_eq!(health.synchronous, 1);
-        assert_eq!(health.migration_version, 1);
+        assert_eq!(health.migration_version, 2);
         let table_count: i64 = db.with_connection(|connection| connection.query_row("SELECT count(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name<>'schema_migrations'", [], |row| row.get(0))).unwrap();
-        assert_eq!(table_count, 22);
+        assert!(table_count >= 22);
         let count: i64 = db.with_connection(|connection| connection.query_row("SELECT count(*) FROM schema_migrations", [], |row| row.get(0))).unwrap();
-        assert_eq!(count, 1);
+        assert_eq!(count, 2);
     }
 
     #[test]

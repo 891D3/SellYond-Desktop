@@ -6,16 +6,17 @@ import { Menu, MenuGroup, MenuGroupLabel, MenuItem, MenuPopup, MenuSeparator, Me
 import { Sidebar, SidebarMenuButton, SidebarProvider } from '@/components/ui/sidebar'
 import { Tabs, TabsList, TabsTab } from '@/components/ui/tabs'
 import { AppIcon } from './AppIcon'
+import { isDesktopMode } from '@/lib/ipc-client'
 import type { AppPage, ShellOrganization, ShellProfile, ShellUser } from './types'
 import './app-shell.css'
 
 const pageLabels: Record<AppPage, string> = {
   workbench: '工作台', organization: '组织资料', members: '成员设置', roles: '角色与权限',
-  catalog: '商品主数据', suppliers: '供应商主数据', channels: '店铺主数据', 'procurement-orders': '采购单据', 'ozon-online-products': '在线商品', 'ozon-orders': '订单管理', 'ozon-keywords': '关键词分析', business: '业务参数', settings: '个人设置',
+  catalog: '商品主数据', suppliers: '供应商主数据', channels: '门店主数据', 'procurement-orders': '采购单据', 'ozon-online-products': '在线商品', 'ozon-orders': '订单管理', 'ozon-keywords': '关键词分析', business: '业务参数', settings: '个人设置', 'desktop-settings': '桌面设置',
 }
 const pageSections: Record<AppPage, string> = {
   workbench: '工作台', catalog: '主数据管理', suppliers: '主数据管理', channels: '主数据管理', 'procurement-orders': '采购管理', 'ozon-online-products': 'OZON', 'ozon-orders': 'OZON', 'ozon-keywords': 'OZON',
-  organization: '设置', business: '设置', members: '设置', roles: '设置', settings: '个人账户',
+  organization: '设置', business: '设置', members: '设置', roles: '设置', settings: '个人账户', 'desktop-settings': '桌面应用',
 }
 
 /** 仅把 COSS 按钮的默认变体显式设为正式外壳当前使用的 outline。 */
@@ -78,6 +79,7 @@ export function AppShell({
   const mobileMenuButtonRef = useRef<HTMLButtonElement>(null)
   const mobileDrawerOpen = isMobileViewport && mobileOpen
   const canOpenOrganizationSettings = Boolean(organization)
+  const desktopRuntime = isDesktopMode()
 
   useEffect(() => {
     if (page !== 'procurement-orders') return
@@ -167,12 +169,13 @@ export function AppShell({
 
   return <SidebarProvider className="app-sidebar-context" open={!collapsed} onOpenChange={(open) => setCollapsed(!open)}>
     <a className="skip-link sr-only focus:not-sr-only" href="#main" onClick={skipToMain}>跳转到主内容</a>
-    <div className={`app${collapsed ? ' sidebar-collapsed' : ''}${mobileDrawerOpen ? ' mobile-open' : ''}`} id={platform ? 'platform-app-shell' : 'app-shell'}>
+    <div className={`app${collapsed ? ' sidebar-collapsed' : ''}${isMobileViewport ? ' mobile-viewport' : ''}${mobileDrawerOpen ? ' mobile-open' : ''}`} id={platform ? 'platform-app-shell' : 'app-shell'}>
       <ActionButton className="sidebar-toggle" variant="ghost" size="icon-sm" type="button" aria-label={collapsed ? '展开侧边栏' : '收起侧边栏'} title={collapsed ? '展开侧边栏' : '收起侧边栏'} aria-expanded={!collapsed} aria-controls="sidebar" onClick={() => setCollapsed(!collapsed)}><AppIcon name="sidebar" size={16}/></ActionButton>
       <Sidebar
         ref={sidebarRef}
         className="sidebar"
         data-testid="app-sidebar"
+        style={isMobileViewport ? { position: 'fixed', zIndex: 30, left: 0, top: 0, width: 'min(292px, 84vw)', height: '100dvh', transform: mobileDrawerOpen ? 'none' : 'translateX(calc(-100% - 20px))', visibility: mobileDrawerOpen ? 'visible' : 'hidden', pointerEvents: mobileDrawerOpen ? 'auto' : 'none' } : undefined}
         collapsible="none"
         id="sidebar"
         aria-label="主导航"
@@ -182,7 +185,7 @@ export function AppShell({
         inert={isMobileViewport && !mobileOpen}
       >
         {/* 使用可见字标文本和副标题提供品牌链接名称，地球图标保持装饰语义。 */}
-        <a className="brand" href={platform ? '#system/registrations' : '#workbench'} aria-label={platform ? 'SellYond 平台管理' : 'SellYond 跨境业务系统，返回工作台'} onClick={(event) => { event.preventDefault(); platform ? platform.onNavigate('registrations') : onNavigate('workbench') }}><img className="brand-mark" src="/sellyond-globe-arrow.png" alt="" aria-hidden="true" width="44" height="44"/><span className="brand-lockup"><img className="brand-wordmark" src="/sellyond-wordmark-transparent.png" alt="SellYond"/><span className="brand-caption">{platform ? '平台管理' : '跨境业务系统'}</span></span>{!platform && <span className="sr-only">，返回工作台</span>}</a>
+        <a className="brand" href={platform ? '#system/registrations' : '#workbench'} aria-label={platform ? 'SellYond 平台管理' : 'SellYond 跨境业务系统，返回工作台'} onClick={(event) => { event.preventDefault(); platform ? platform.onNavigate('registrations') : onNavigate('workbench') }}><img className="brand-mark" src="/sellyond-globe-arrow.png" alt="" aria-hidden="true" width="44" height="44"/><span className="brand-lockup"><span className="brand-wordmark" role="img" aria-label="SellYond"/><span className="brand-caption">{platform ? '平台管理' : '跨境业务系统'}</span></span>{!platform && <span className="sr-only">，返回工作台</span>}</a>
         <nav className="nav" aria-label="主菜单">
           {platform ? <>
             <div className="nav-group"><p className="platform-nav-heading">用户管理</p>
@@ -206,18 +209,20 @@ export function AppShell({
             <SidebarMenuButton size="default" className="nav-link nav-group-toggle" type="button" aria-label="OZON" title="OZON" aria-expanded={ozonOpen} aria-controls="ozon-submenu" onClick={() => setOzonOpen(!ozonOpen)}><img className="nav-icon ozon-brand-icon" src="/lotmi-ozon-icon.svg" alt="" aria-hidden="true" width="16" height="16"/><span>OZON</span><AppIcon name="chevron" className={`nav-chevron${ozonOpen ? '' : ' nav-chevron-collapsed'}`}/></SidebarMenuButton>
             <div className="nav-submenu" id="ozon-submenu" hidden={!ozonOpen}>{link('ozon-online-products', 'document', true)}{canViewOrders && link('ozon-orders', 'document', true)}{canViewKeywords && link('ozon-keywords', 'document', true)}</div>
           </div>}
-          {canOpenOrganizationSettings && <div className="nav-group">
+          {desktopRuntime && <div className="nav-group">
+            {link('desktop-settings', 'settings')}
+          </div>}
+          {canOpenOrganizationSettings && !desktopRuntime && <div className="nav-group">
             <SidebarMenuButton size="default" className="nav-link nav-group-toggle" type="button" aria-label="设置" title="设置" aria-expanded={settingsOpen} aria-controls="settings-submenu" onClick={() => setSettingsOpen(!settingsOpen)}><AppIcon name="settings"/><span>设置</span><AppIcon name="chevron" className={`nav-chevron${settingsOpen ? '' : ' nav-chevron-collapsed'}`}/></SidebarMenuButton>
             <div className="nav-submenu" id="settings-submenu" hidden={!settingsOpen}>
-              {link('business', 'settings', true)}{link('organization', 'document', true)}{link('members', 'people', true)}{link('roles', 'shield', true)}
+              {link('business', 'settings', true)}{link('organization', 'document', true)}{link('members', 'people', true)}{link('roles', 'shield', true)}{link('desktop-settings', 'settings', true)}
             </div>
           </div>}
           </>}
         </nav>
         <div className="sidebar-footer">
-          {/* 版本显示与 Flaticon 署名由已评审外壳原型要求保留。 */}
-          <div className="sidebar-version text-[0.6875rem] text-muted-foreground" data-deployment-sha={deploymentSha || 'unknown'} title={`部署提交：${deploymentSha || (developmentBuild ? 'local' : 'unknown')}`}><span className="sidebar-version-full">v0.1　{deploymentLabel}</span><span className="sidebar-version-short">{deploymentLabel}</span><a href="https://www.flaticon.com/uicons" target="_blank" rel="noreferrer">Uicons by Flaticon</a></div>
-          <div className="sidebar-bottom">{platform ? <div className="sidebar-organization"><Avatar aria-hidden="true"><AvatarFallback>系</AvatarFallback></Avatar><span><strong>平台控制台</strong><small>系统级配置</small></span></div> : organization && <div className="sidebar-organization" data-testid="sidebar-organization"><Avatar aria-hidden="true"><AvatarFallback>{organization.name.slice(0, 1)}</AvatarFallback></Avatar><span><strong>{organization.name}</strong><small>{organization.role === 'admin' ? '组织管理员' : '组织成员'}</small></span></div>}</div>
+          {!desktopRuntime && <div className="sidebar-version text-[0.6875rem] text-muted-foreground" data-deployment-sha={deploymentSha || 'unknown'} title={`部署提交：${deploymentSha || (developmentBuild ? 'local' : 'unknown')}`}><span className="sidebar-version-full">v0.1　{deploymentLabel}</span><span className="sidebar-version-short">{deploymentLabel === 'local' ? '' : deploymentLabel}</span></div>}
+          <div className="sidebar-bottom">{platform ? <div className="sidebar-organization"><Avatar aria-hidden="true"><AvatarFallback>系</AvatarFallback></Avatar><span><strong>平台控制台</strong><small>系统级配置</small></span></div> : desktopRuntime ? <div className="sidebar-organization" data-testid="sidebar-organization"><span><strong>SellYond Desktop</strong></span></div> : organization && <div className="sidebar-organization" data-testid="sidebar-organization"><Avatar aria-hidden="true"><AvatarFallback>{organization.name.slice(0, 1)}</AvatarFallback></Avatar><span><strong>{organization.name}</strong><small>{organization.role === 'admin' ? '组织管理员' : '组织成员'}</small></span></div>}</div>
         </div>
       </Sidebar>
       <ActionButton variant="ghost" className="backdrop" type="button" aria-label="关闭导航菜单" onClick={() => closeMobileDrawer()}/>
@@ -226,8 +231,8 @@ export function AppShell({
           <div className="top-actions"><Menu open={profileOpen} onOpenChange={setProfileOpen}>
             <MenuTrigger render={<ActionButton className="user-button" variant="ghost" data-testid="profile-menu-trigger"/> }>
               <Avatar aria-hidden="true"><AvatarFallback>{(profile?.display_name ?? user.email).slice(0, 1)}</AvatarFallback></Avatar>
-              <span className="user-meta"><span className="user-name" title={platform ? platform.userEmail : profile?.display_name || user.email}>{platform ? platform.userEmail : profile?.display_name || user.email}</span><span className="user-role">{platform ? '系统管理员' : organization?.role === 'admin' ? '组织管理员' : '个人账户'}</span></span>
-              <span className="user-meta-sr">{platform ? platform.userEmail : profile?.display_name || user.email} {platform ? '系统管理员' : organization?.role === 'admin' ? '组织管理员' : '个人账户'}</span>
+              <span className="user-meta"><span className="user-name" title={platform ? platform.userEmail : profile?.display_name || user.email}>{platform ? platform.userEmail : profile?.display_name || user.email}</span><span className="user-role">{platform ? '系统管理员' : desktopRuntime ? '桌面应用' : organization?.role === 'admin' ? '组织管理员' : '个人账户'}</span></span>
+              <span className="user-meta-sr">{platform ? platform.userEmail : profile?.display_name || user.email} {platform ? '系统管理员' : desktopRuntime ? '桌面应用' : organization?.role === 'admin' ? '组织管理员' : '个人账户'}</span>
               <span className="sr-only">{profileOpen ? '，关闭个人菜单' : '，打开个人菜单'}</span>
               <AppIcon name="chevron" className="user-chevron"/>
             </MenuTrigger>
@@ -235,8 +240,8 @@ export function AppShell({
               <MenuGroup><MenuGroupLabel>{profile?.display_name || user.email}<br/>{user.email}</MenuGroupLabel></MenuGroup>
               <MenuSeparator/>
               <MenuGroup>
-                {!platform && <MenuItem onClick={() => { setProfileOpen(false); onNavigate('settings') }}><AppIcon name="person"/><span>个人设置</span></MenuItem>}
-                <MenuItem disabled={busy} onClick={onSignOut}><AppIcon name="logout"/><span>退出登录</span></MenuItem>
+                {!platform && !desktopRuntime && <MenuItem onClick={() => { setProfileOpen(false); onNavigate('settings') }}><AppIcon name="person"/><span>个人设置</span></MenuItem>}
+                {!desktopRuntime && <MenuItem disabled={busy} onClick={onSignOut}><AppIcon name="logout"/><span>退出登录</span></MenuItem>}
               </MenuGroup>
             </MenuPopup>
           </Menu></div>

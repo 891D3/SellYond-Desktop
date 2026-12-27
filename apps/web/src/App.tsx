@@ -25,6 +25,7 @@ import { classifyAuthError } from './lib/auth-errors.js'
 import { sha256Utf8 } from './lib/sha256.js'
 import { AppShell } from './shell/AppShell'
 import { AppIcon as Icon } from './shell/AppIcon'
+import { isDesktopMode, isDesktopRuntime } from './lib/ipc-client'
 import type { AppPage } from './shell/types'
 import './business-parameters.css'
 
@@ -38,6 +39,7 @@ const OzonKeywordsFeature = lazy(() => import('./features/ozon-keywords/index.js
 const ProcurementOrdersFeature = lazy(() => import('./features/procurement-orders/index.js').then((module) => ({ default: module.ProcurementOrdersFeature })))
 const WorkbenchFeature = lazy(() => import('./features/workbench/index.js').then((module) => ({ default: module.WorkbenchFeature })))
 const RegistrationAdminFeature = lazy(() => import('./features/registration-admin/index.js').then((module) => ({ default: module.RegistrationAdminScreen })))
+const DesktopSettingsFeature = lazy(() => import('./features/desktop-settings/index.js').then((module) => ({ default: module.DesktopSettingsFeature })))
 
 type Page = AppPage
 type PlatformPage = 'registrations' | 'invites' | 'registration-settings' | 'order-sync'
@@ -89,7 +91,7 @@ type OrganizationPanelState = {
   error: string
 }
 
-const labels: Record<Page, string> = { workbench: '工作台', organization: '组织资料', members: '成员设置', roles: '角色与权限', catalog: '商品主数据', suppliers: '供应商主数据', channels: '店铺主数据', 'procurement-orders': '采购单据', 'ozon-online-products': '在线商品', 'ozon-orders': '订单管理', 'ozon-keywords': '关键词分析', business: '业务参数', settings: '个人设置' }
+const labels: Record<Page, string> = { workbench: '工作台', organization: '组织资料', members: '成员设置', roles: '角色与权限', catalog: '商品主数据', suppliers: '供应商主数据', channels: '门店主数据', 'procurement-orders': '采购单据', 'ozon-online-products': '在线商品', 'ozon-orders': '订单管理', 'ozon-keywords': '关键词分析', business: '业务参数', settings: '个人设置', 'desktop-settings': '桌面设置' }
 const emptyOrganizationPanel: OrganizationPanelState = { organizationId: '', members: [], events: [], status: 'idle', error: '' }
 const emptyWorkbenchSetup: WorkbenchSetup = { completed: false, completedSteps: [], visitedSteps: [] }
 let aliyunCaptchaOwnerSequence = 0
@@ -115,7 +117,8 @@ function isPage(value: string): value is Page {
 /** 从当前 URL hash 读取页面；未知或空 hash 返回 null，由调用方决定回退页面。 */
 function pageFromLocation(): Page | null {
   const candidate = window.location.hash.slice(1).split('?', 1)[0] ?? ''
-  return isPage(candidate) ? candidate : null
+  const localPages = new Set<Page>(['workbench', 'catalog', 'suppliers', 'channels', 'procurement-orders', 'ozon-online-products', 'ozon-orders', 'ozon-keywords', 'desktop-settings'])
+  return isPage(candidate) && localPages.has(candidate) ? candidate : null
 }
 
 function platformPageFromLocation(): PlatformPage | null {
@@ -222,6 +225,8 @@ const deploymentVersion = readDeploymentVersion(import.meta.env.VITE_DEPLOYMENT_
 const deploymentLabel = deploymentDisplayLabel(deploymentVersion)
 
 export default function App() {
+  const desktopMode = isDesktopMode()
+  const desktopCapabilities = ['catalog.view', 'catalog.edit', 'sales.view', 'ozon.keyword-analysis.view', 'ozon.keyword-analysis.edit', 'purchase.view', 'purchase.edit', 'integration.manage']
   const [page, setPage] = useState<Page>(() => pageFromLocation() ?? 'workbench')
   const [platformPage, setPlatformPage] = useState<PlatformPage>(() => platformPageFromLocation() ?? 'registrations')
   // 已打开页签只保存在当前会话；工作台始终保留，刷新时保留 URL 当前页。
@@ -230,14 +235,14 @@ export default function App() {
   const pageRef = useRef<Page>(page)
   const [routeRevision, setRouteRevision] = useState(0)
   const focusMainAfterRouteChangeRef = useRef(false)
-  const [authChecked, setAuthChecked] = useState(false)
-  const [user, setUser] = useState<User | null>(null)
+  const [authChecked, setAuthChecked] = useState(desktopMode)
+  const [user, setUser] = useState<User | null>(desktopMode ? { id: 'local-user', email: '桌面用户' } : null)
   const userRef = useRef<User | null>(null)
   useLayoutEffect(() => { userRef.current = user }, [user])
-  const [profile, setProfile] = useState<Profile | null>(null)
+  const [profile, setProfile] = useState<Profile | null>(desktopMode ? { user_id: 'local-user', email: null, display_name: '桌面用户' } : null)
   const [settings, setSettings] = useState<UserSettings>({ preferences: {} })
-  const [organizations, setOrganizations] = useState<Organization[]>([])
-  const [currentOrganizationId, setCurrentOrganizationId] = useState('')
+  const [organizations, setOrganizations] = useState<Organization[]>(desktopMode ? [{ id: 'local', name: 'SellYond Desktop', website: null, description: null, status: 'active', created_by: 'local-user', role: 'admin', membershipId: 'local-admin', capabilities: desktopCapabilities }] : [])
+  const [currentOrganizationId, setCurrentOrganizationId] = useState(desktopMode ? 'local' : '')
   const [organizationPanel, setOrganizationPanel] = useState<OrganizationPanelState>(emptyOrganizationPanel)
   const organizationPanelRequestRef = useRef(0)
   const [busy, setBusy] = useState(false)
@@ -252,7 +257,7 @@ export default function App() {
   const [loginCaptchaRequired, setLoginCaptchaRequired] = useState(false)
   const [verificationEmail, setVerificationEmail] = useState('')
   const [verificationFailures, setVerificationFailures] = useState(0)
-  const [workbenchSetup, setWorkbenchSetup] = useState<WorkbenchSetup>(emptyWorkbenchSetup)
+  const [workbenchSetup, setWorkbenchSetup] = useState<WorkbenchSetup>(desktopMode ? { completed: true, completedSteps: [], visitedSteps: [] } : emptyWorkbenchSetup)
   const [workbenchSetupLoading, setWorkbenchSetupLoading] = useState(false)
   const clearStaleCaptchaNotice = useCallback(() => {
     setNotice((current) => staleCaptchaNotices.has(current) ? '' : current)
@@ -430,24 +435,24 @@ export default function App() {
   }, [requestOrganizationPanel])
 
   useEffect(() => {
-    const requestId = ++registrationOptionsRequestRef.current
-    const registrationOptionsReady = api<RegistrationOptions>('/api/auth/registration-options')
-      .then((next) => { if (requestId === registrationOptionsRequestRef.current) setRegistrationOptions(normalizeRegistrationOptions(next)) }).catch(() => undefined)
     let cancelled = false
-    api<{ authenticated: boolean; user: User | null }>('/api/auth/session')
-      .then(async (result) => {
-        await registrationOptionsReady
-        if (!cancelled && result.authenticated) await loadData(result.user?.id)
-      })
-      .then(() => { if (!cancelled) setAuthChecked(true) })
-      .catch(() => {
-        if (!cancelled) {
-          // 首屏会话探测失败时回到可用的登录表单，不把暂时性网络错误固定显示在页面上。
-          // 用户主动提交登录/注册后仍会获得对应请求错误反馈。
-          setUser(null)
-          setAuthChecked(true)
-        }
-      })
+    if (!desktopMode) {
+      const requestId = ++registrationOptionsRequestRef.current
+      const registrationOptionsReady = api<RegistrationOptions>('/api/auth/registration-options')
+        .then((next) => { if (requestId === registrationOptionsRequestRef.current) setRegistrationOptions(normalizeRegistrationOptions(next)) }).catch(() => undefined)
+      api<{ authenticated: boolean; user: User | null }>('/api/auth/session')
+        .then(async (result) => {
+          await registrationOptionsReady
+          if (!cancelled && result.authenticated) await loadData(result.user?.id)
+        })
+        .then(() => { if (!cancelled) setAuthChecked(true) })
+        .catch(() => {
+          if (!cancelled) {
+            setUser({ id: 'local-user', email: '桌面用户' })
+            setAuthChecked(true)
+          }
+        })
+    }
     const update = () => {
       const hash = window.location.hash
       if (userRef.current?.isSystemManager) {
@@ -492,8 +497,9 @@ export default function App() {
       window.history.replaceState(window.history.state, '', nextUrl)
     }
     window.addEventListener('hashchange', update)
+    update()
     return () => { cancelled = true; window.removeEventListener('hashchange', update) }
-  }, [commitPage, loadData])
+  }, [commitPage, desktopMode, loadData])
 
   useEffect(() => {
     if (!rolesHaveUnsavedChanges) return
@@ -529,6 +535,7 @@ export default function App() {
   }, [page])
 
   useEffect(() => {
+    if (desktopMode) return
     if (!currentOrganization || currentOrganization.role !== 'admin') {
       setWorkbenchSetup(emptyWorkbenchSetup)
       return
@@ -540,10 +547,11 @@ export default function App() {
       .catch((error: unknown) => { if (!cancelled) setNotice(humanError(error)) })
       .finally(() => { if (!cancelled) setWorkbenchSetupLoading(false) })
     return () => { cancelled = true }
-  }, [currentOrganization?.id, currentOrganization?.role])
+  }, [currentOrganization?.id, currentOrganization?.role, desktopMode])
 
   // 工作台可能在页签保持挂载期间离开；返回时刷新组织共享的初始化进度。
   useEffect(() => {
+    if (desktopMode) return
     if (page !== 'workbench' || !currentOrganization || currentOrganization.role !== 'admin') return
     let cancelled = false
     setWorkbenchSetupLoading(true)
@@ -552,7 +560,7 @@ export default function App() {
       .catch((error: unknown) => { if (!cancelled) setNotice(humanError(error)) })
       .finally(() => { if (!cancelled) setWorkbenchSetupLoading(false) })
     return () => { cancelled = true }
-  }, [currentOrganization?.id, currentOrganization?.role, page])
+  }, [currentOrganization?.id, currentOrganization?.role, desktopMode, page])
 
   useEffect(() => {
     if (!focusMainAfterRouteChangeRef.current) return
@@ -812,17 +820,14 @@ export default function App() {
     signupsEnabled={registrationOptions.signupsEnabled} inviteCodesRequired={registrationOptions.inviteCodesRequired} emailVerificationRequired={registrationOptions.emailVerificationRequired}
     captcha={{ ...registrationOptions, refreshGeneration: captchaRefreshGeneration }}
     verificationEmail={verificationEmail} verificationFailures={verificationFailures} onVerify={verifySignupEmail} onResend={resendSignupCode} onCaptchaVerified={clearStaleCaptchaNotice}/>
-  if (user.isSystemManager) return <AppShell key={`platform-${user.id}`}
+  if (!desktopMode && window.location.pathname === '/oauth/consent') return <OAuthConsentScreen authorizationId={consentAuthorizationId} user={user}/>
+  if (user.isSystemManager && !isDesktopRuntime()) return <AppShell key={`platform-${user.id}`}
     page="workbench" openPages={['workbench']} organization={null} user={{ email: user.email }} profile={null}
     canViewCatalog={false} canViewOrders={false} canViewKeywords={false} canViewProcurement={false} busy={busy} notice=""
     deploymentLabel={deploymentLabel} deploymentSha={deploymentVersion.fullSha ?? ''} developmentBuild={import.meta.env.DEV}
     onNavigate={() => undefined} onClosePage={() => undefined} onSignOut={() => void signOut()} onDismissNotice={() => undefined}
     platform={{ page: platformPage, userEmail: user.email, onNavigate: (next) => { if (next === platformPage) return; window.location.hash = `system/${next}` } }}
   ><Suspense fallback={<LoadingStatus className="loading-screen">正在读取平台管理…</LoadingStatus>}><RegistrationAdminFeature key={user.id} page={platformPage}/></Suspense></AppShell>
-  if (window.location.pathname === '/oauth/consent') {
-    return <OAuthConsentScreen authorizationId={consentAuthorizationId} user={user}/>
-  }
-
   return <AppShell
     page={page}
     openPages={openPages}
@@ -847,7 +852,7 @@ export default function App() {
     onDismissNotice={() => setNotice('')}
   >
             {openPages.map((panelPage) => (
-            <TabsPanel key={panelPage} value={panelPage} keepMounted className="page-tab-panel">{!currentOrganization ? (panelPage === page ? <NoOrganization busy={busy} onSubmit={createOrganization}/> : null) : <>
+            <TabsPanel key={panelPage} value={panelPage} keepMounted className="page-tab-panel">{!currentOrganization && panelPage !== 'desktop-settings' ? (panelPage === page ? <NoOrganization busy={busy} onSubmit={createOrganization}/> : null) : <>
             {panelPage === 'workbench' && <Suspense fallback={<LoadingStatus>正在加载工作台…</LoadingStatus>}><WorkbenchFeature role={currentOrganization.role} events={canViewActivity ? events : []} setup={workbenchSetup} setupLoading={workbenchSetupLoading} canViewCatalog={canViewCatalog} onOpenPage={navigate} onVisitStep={(stepId, target) => void visitSetupStep(stepId, target)}/></Suspense>}
             {panelPage === 'organization' && <OrganizationPage key={currentOrganization.id} organization={currentOrganization} canEdit={canEditOrganization} setupIncomplete={!workbenchSetup.completed && !workbenchSetup.completedSteps.includes('organization') && currentOrganization.role === 'admin'} busy={busy} onSave={async (patch) => {
               setBusy(true); setNotice('')
@@ -883,12 +888,13 @@ export default function App() {
             }} />}
             {panelPage === 'catalog' && <CatalogPage key={`${currentOrganization.id}-${panelPage}`} initialTab="products" organizationId={currentOrganization.id} canRead={canViewCatalog} canEdit={canEditCatalog}/>}
             {panelPage === 'suppliers' && <Suspense key={currentOrganization.id} fallback={<LoadingStatus>正在加载供应商主数据…</LoadingStatus>}><div className="catalog-page"><h1 className="sr-only">供应商主数据</h1><SupplierMasterDataFeature organizationId={currentOrganization.id} canRead={canViewCatalog} canEdit={canEditCatalog}/></div></Suspense>}
-            {panelPage === 'channels' && <Suspense key={currentOrganization.id} fallback={<LoadingStatus>正在加载店铺主数据…</LoadingStatus>}><ChannelMasterDataFeature organizationId={currentOrganization.id} canManage={currentOrganization.role === 'admin' && currentOrganization.capabilities.includes('integration.manage')}/></Suspense>}
+            {panelPage === 'channels' && <Suspense key={currentOrganization.id} fallback={<LoadingStatus>正在加载门店主数据…</LoadingStatus>}><ChannelMasterDataFeature organizationId={currentOrganization.id} canManage={currentOrganization.role === 'admin' && currentOrganization.capabilities.includes('integration.manage')}/></Suspense>}
             {panelPage === 'ozon-online-products' && <Suspense key={currentOrganization.id} fallback={<LoadingStatus>正在加载 Ozon 在线商品…</LoadingStatus>}><OzonOnlineProductsFeature organizationId={currentOrganization.id}/></Suspense>}
             {panelPage === 'ozon-orders' && (currentOrganization.capabilities.includes('sales.view') ? <Suspense key={currentOrganization.id} fallback={<LoadingStatus>正在加载 Ozon 订单…</LoadingStatus>}><OzonOrdersFeature organizationId={currentOrganization.id}/></Suspense> : <div role="alert" className="ozon-orders-no-access">当前组织未向你开放订单查看权限，请联系组织 Admin。</div>)}
             {panelPage === 'ozon-keywords' && (currentOrganization.capabilities.includes('ozon.keyword-analysis.view') ? <Suspense key={currentOrganization.id} fallback={<LoadingStatus>正在加载 Ozon 关键词分析…</LoadingStatus>}><OzonKeywordsFeature organizationId={currentOrganization.id} canEdit={currentOrganization.capabilities.includes('ozon.keyword-analysis.edit')}/></Suspense> : <div role="alert" className="ozon-orders-no-access">当前组织未向你开放关键词分析权限，请联系组织 Admin。</div>)}
             {panelPage === 'procurement-orders' && (canViewProcurement ? <Suspense key={currentOrganization.id} fallback={<LoadingStatus>正在加载采购单据…</LoadingStatus>}><ProcurementOrdersFeature organizationId={currentOrganization.id} canEdit={canEditProcurement} canCreateCatalog={canEditCatalog} active={panelPage === page}/></Suspense> : <Alert variant="error" role="alert"><AlertDescription>当前组织未向你开放采购查看权限，请联系组织 Admin。</AlertDescription></Alert>)}
             {panelPage === 'business' && <BusinessParametersPage key={currentOrganization.id} organizationId={currentOrganization.id} canEdit={canManageSettings} setupIncomplete={!workbenchSetup.completed && !workbenchSetup.completedSteps.includes('business') && currentOrganization.role === 'admin'} onNotice={notifyBusinessParameters} onCompleted={() => completeSetupStep('business')}/>}
+            {panelPage === 'desktop-settings' && <Suspense fallback={<LoadingStatus>正在加载桌面应用设置…</LoadingStatus>}><DesktopSettingsFeature key={user.id}/></Suspense>}
             {panelPage === 'settings' && <PersonalSettings key={user.id} profile={profile} settings={settings} busy={busy} onSave={async (displayName, preferences) => {
               setBusy(true); setNotice('')
               try {
@@ -2127,7 +2133,7 @@ function CatalogPage({ organizationId, canRead, canEdit, initialTab }: { organiz
     {loading ? <LoadingStatus>正在读取主数据…</LoadingStatus> : tab === 'products' ? <Suspense fallback={<LoadingStatus>正在加载商品档案…</LoadingStatus>}><ProductMasterDataFeature organizationId={organizationId} canRead={canRead} canEdit={canEdit} onImport={() => setTab('import')}/></Suspense> : tab === 'suppliers' ? <>
       {canEdit && <form className="form-grid" onSubmit={(event) => void createSupplier(event)}>
         <FormField label="供应商名称"><Input required maxLength={200} value={supplierForm.name} onChange={(event) => setSupplierForm({ ...supplierForm, name: event.target.value })}/></FormField>
-        <FormField label="1688 店铺链接"><Input type="url" maxLength={2048} value={supplierForm.homepageUrl} onChange={(event) => setSupplierForm({ ...supplierForm, homepageUrl: event.target.value })}/></FormField>
+        <FormField label="1688 门店链接"><Input type="url" maxLength={2048} value={supplierForm.homepageUrl} onChange={(event) => setSupplierForm({ ...supplierForm, homepageUrl: event.target.value })}/></FormField>
         <div className="form-actions"><ActionButton variant="default" type="submit" loading={saving}>{saving ? '保存中…' : '创建供应商'}</ActionButton></div>
       </form>}
       {suppliers.length === 0 ? <EmptyState title="暂无供应商" description="添加供应商后，内部编码和状态会显示在这里。"/> : <div className="table-scroll"><Table><TableHeader><TableRow><TableHead scope="col">内部编码</TableHead><TableHead scope="col">名称</TableHead><TableHead scope="col">状态</TableHead><TableHead scope="col">更新时间</TableHead></TableRow></TableHeader><TableBody>{suppliers.map((supplier) => <TableRow key={supplier.id}><TableCell><code>{supplier.supplier_code}</code></TableCell><TableCell>{supplier.name}</TableCell><TableCell>{supplier.status === 'active' ? '活跃' : '已归档'}</TableCell><TableCell>{new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium' }).format(new Date(supplier.updated_at))}</TableCell></TableRow>)}</TableBody></Table></div>}

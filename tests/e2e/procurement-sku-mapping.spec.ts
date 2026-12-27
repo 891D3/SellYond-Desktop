@@ -1159,7 +1159,7 @@ test('Batch 3 list, pending pool, association drawer, quick-create and memory ma
     const lifecycleOrderRows = await database.query<{id:string;external_order_id:string}>(`select id,external_order_id from sellyond.procurement_orders where organization_id=$1 and external_order_id=any($2::text[]) order by external_order_id limit 8`,[fixture.organizationId,upload.orderIds])
     expect(lifecycleOrderRows.rows).toHaveLength(8)
     lifecycleScenarioIds = lifecycleOrderRows.rows.map((row) => row.external_order_id)
-    lifecycleOrders = { received: '9900000000000000001', personalReceived: '9900000000000000011', partialReceived: lifecycleOrderRows.rows[5]!.external_order_id, fullyReceived: lifecycleOrderRows.rows[4]!.external_order_id, successful: lifecycleOrderRows.rows[3]!.external_order_id, closed: lifecycleOrderRows.rows[2]!.external_order_id }
+    lifecycleOrders = { received: '9900000000000000001', personalReceived: '9900000000000000002', partialReceived: lifecycleOrderRows.rows[5]!.external_order_id, fullyReceived: lifecycleOrderRows.rows[4]!.external_order_id, successful: lifecycleOrderRows.rows[3]!.external_order_id, closed: lifecycleOrderRows.rows[2]!.external_order_id }
     lifecycleScenarioIds[0] = lifecycleOrders.received
     lifecycleScenarioIds[1] = lifecycleOrders.personalReceived
     await database.query(`update sellyond.procurement_orders set external_order_id=$3,source_order_status=' 已收货 ' where organization_id=$1 and id=$2`,[fixture.organizationId,lifecycleOrderRows.rows[0]!.id,lifecycleOrders.received])

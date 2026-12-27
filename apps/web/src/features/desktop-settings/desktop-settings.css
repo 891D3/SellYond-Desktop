@@ -1,0 +1,53 @@
+.desktop-settings { display: grid; min-width: 0; max-width: 980px; gap: 16px; margin: 0 auto; padding: 20px 4px 40px; }
+.desktop-settings-heading { position: relative; display: flex; align-items: center; justify-content: center; gap: 16px; }
+.desktop-settings-heading > div:first-child { margin-inline: auto; text-align: center; }
+.desktop-settings-heading > [data-slot="badge"] { position: absolute; right: 0; }
+.desktop-settings-heading h1 { margin: 0; font-size: 1.5rem; line-height: 1.25; }
+.desktop-settings-heading p { margin: 5px 0 0; color: var(--muted-foreground); font-size: 13px; }
+.desktop-settings-eyebrow { color: var(--muted-foreground); font-weight: 600; }
+.desktop-settings-section-head { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 12px; }
+.desktop-settings-section-head > div { display: grid; min-width: 0; gap: 4px; }
+.desktop-settings-store-list,.desktop-settings-mcp,.desktop-settings-backup,.desktop-settings-updater { display: grid; gap: 12px; }
+.desktop-settings-store { display: flex; min-width: 0; align-items: center; gap: 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 12px; }
+.desktop-settings-store-icon { display: grid; width: 36px; height: 36px; flex: none; place-items: center; border-radius: var(--radius-md); background: var(--muted); font-weight: 700; }
+.desktop-settings-store-info { display: grid; min-width: 0; flex: 1; gap: 2px; font-size: 12px; }
+.desktop-settings-store-info strong { font-size: 14px; }
+.desktop-settings-store-info span { overflow-wrap: anywhere; color: var(--muted-foreground); }
+.desktop-settings-mcp > section { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--border); padding: 4px 0 12px; }
+.desktop-settings-mcp > section h3 { margin: 0; font-size: 14px; }
+.desktop-settings-mcp > section p { margin: 3px 0 0; color: var(--muted-foreground); font-size: 12px; }
+.desktop-settings-command,.desktop-settings-token { display: flex; min-width: 0; align-items: center; gap: 8px; }
+.desktop-settings-command { flex-wrap: wrap; }
+.desktop-settings-command code { flex: 0 0 auto; overflow-wrap: normal; word-break: normal; white-space: nowrap; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--muted); padding: 7px 10px; font-size: 12px; }
+.desktop-settings-copy { width: 32px; min-width: 32px; height: 32px; padding: 0; }
+.desktop-settings-copy svg { width: 14px; height: 14px; }
+.desktop-settings-http-detail { display: flex; align-items: end; gap: 10px; }
+.desktop-settings-http-detail [data-slot='field'] { width: 180px; }
+.desktop-settings-checkbox { display: flex; align-items: flex-start; gap: 8px; }
+.desktop-settings-checkbox > span { display: grid; gap: 3px; font-size: 13px; }
+.desktop-settings-checkbox small { color: var(--muted-foreground); font-size: 12px; line-height: 1.5; }
+.desktop-settings-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.desktop-settings-updater > div { display: grid; gap: 3px; }
+.desktop-settings-updater > div > span { color: var(--muted-foreground); font-size: 12px; }
+.desktop-settings-updater p { margin: 0; font-size: 13px; }
+.desktop-settings-form,.desktop-settings-restore-path { display: grid; gap: 14px; padding: 0 24px 20px; }
+.desktop-settings-token-popup { z-index: 70; background: var(--popover); }
+.desktop-settings-token-panel { display: grid; gap: 12px; padding: 0 24px 20px; }
+.desktop-settings-token { width: 100%; }
+.desktop-settings-token [data-slot='input-control'] { min-width: 0; flex: 1; }
+@media (max-width: 560px) {
+  .desktop-settings { gap: 12px; padding: 16px 0 32px; }
+  .desktop-settings-heading { align-items: flex-start; }
+  .desktop-settings-heading > div:first-child { max-width: calc(100% - 5rem); }
+  .desktop-settings-heading > [data-slot="badge"] { top: 0; }
+  .desktop-settings-heading h1 { font-size: 1.25rem; }
+  .desktop-settings-mcp > section { align-items: flex-start; flex-wrap: wrap; }
+  .desktop-settings-command { margin-left: auto; }
+  .desktop-settings-store { flex-wrap: wrap; }
+  .desktop-settings-store-info { flex-basis: calc(100% - 52px); }
+  .desktop-settings-store > [data-slot='badge'] { margin-left: 48px; }
+  .desktop-settings-http-detail { align-items: stretch; }
+  .desktop-settings-http-detail [data-slot='field'] { width: auto; flex: 1; }
+  .desktop-settings-form,.desktop-settings-restore-path { padding-inline: 16px; }
+  .desktop-settings-token-panel { padding-inline: 16px; }
+}

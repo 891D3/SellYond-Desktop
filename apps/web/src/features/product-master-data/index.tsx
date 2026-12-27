@@ -10,12 +10,14 @@ import { Input } from '@/components/ui/input'
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@/components/ui/input-group'
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { TableScrollbar } from '../ozon-shared/table-scrollbar'
 import { Textarea } from '@/components/ui/textarea'
 import { Tabs, TabsList, TabsTab } from '@/components/ui/tabs'
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { Pagination, PaginationContent, PaginationEllipsis, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from '@/components/ui/pagination'
 import { PaginationBar } from '@/components/ui/pagination-bar'
 import { toastManager } from '@/components/ui/toast'
+import { IconGlyph } from '@/components/ui/icon-glyph'
 import { createClientId } from '@/lib/client-id'
 import { useTwoLineVariantSummary } from '@/hooks/use-two-line-variant-summary'
 import './layout.css'
@@ -196,7 +198,7 @@ function normalizeTaxRatePercent(value: string | null | undefined): string {
 function formatUpdatedAt(value: string): string {
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? '时间未知' : new Intl.DateTimeFormat('zh-CN', {
-    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
   }).format(date)
 }
 
@@ -504,6 +506,7 @@ function productMediaUrl(organizationId: string, productId: string, media: { id:
 
 /** 商品主数据页把列表、查询、查看和编辑统一放在正式功能目录内。 */
 export function ProductMasterDataFeature({ organizationId, canRead, canEdit, onImport }: { organizationId: string; canRead: boolean; canEdit: boolean; onImport: () => void }) {
+  const tableFrameRef = useRef<HTMLDivElement>(null)
   const [products, setProducts] = useState<Product[]>([])
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
   const [loading, setLoading] = useState(true)
@@ -686,14 +689,14 @@ export function ProductMasterDataFeature({ organizationId, canRead, canEdit, onI
     return <p role="status">当前账号没有 catalog.view 能力。</p>
   }
 
-  return <div className="grid gap-4">
+  return <div className="grid min-w-0 w-full gap-4 catalog-product-master">
     {error ? <p role="alert">{error}</p> : null}
     <div className="catalog-toolbar"><div className="catalog-search">
       <Field><FieldLabel htmlFor="product-search" className="sr-only">搜索商品</FieldLabel><Input id="product-search" type="search" placeholder="搜索商品编码、名称、条码或外部商品编码" value={query} onChange={(event) => { setQuery(event.target.value); setPage(1) }} size="compact" /></Field>
       <Field><FieldLabel htmlFor="product-completeness" className="sr-only">资料状态</FieldLabel><Select items={[{value: "all", label: "全部资料"}, {value: "complete", label: "资料完整"}, {value: "incomplete", label: "待补资料"}]} value={completeness} onValueChange={(value) => { setCompleteness(String(value ?? 'all')); setPage(1) }}><SelectTrigger id="product-completeness" size="compact"><SelectValue /></SelectTrigger><SelectPopup><SelectItem value="all">全部资料</SelectItem><SelectItem value="complete">资料完整</SelectItem><SelectItem value="incomplete">待补资料</SelectItem></SelectPopup></Select></Field>
     </div>{canEdit ? <div className="flex gap-2"><Button variant="outline" onClick={onImport} size="compact">表格导入</Button><Button onClick={() => { setEditing(null); setWizardOpen(true) }} size="compact">新建商品</Button></div> : null}</div>
     {loading ? <LoadingStatus>正在读取商品…</LoadingStatus> : visibleProducts.length ? <>
-      <div className="prototype-table-frame">
+      <div className="prototype-table-frame catalog-product-table-frame" ref={tableFrameRef}>
         <Table className="catalog-table catalog-product-table">
           <colgroup><col className="prototype-column-product"/><col className="prototype-column-code"/><col/><col/><col/><col/><col/><col/><col/></colgroup>
           <TableHeader><TableRow><TableHead>商品名称</TableHead><TableHead>商品编码</TableHead><TableHead>SKU / 变体</TableHead><TableHead>商品规格</TableHead><TableHead>供应商</TableHead><TableHead>供应商参考价</TableHead><TableHead>渠道映射</TableHead><TableHead>资料状态</TableHead><TableHead>操作信息</TableHead></TableRow></TableHeader>
@@ -708,6 +711,7 @@ export function ProductMasterDataFeature({ organizationId, canRead, canEdit, onI
             </TableRow>
           })}</TableBody>
         </Table>
+        <TableScrollbar rootRef={tableFrameRef} label="商品主数据表格横向滚动" />
         <PaginationBar aria-label="商品列表分页" className="catalog-pagination" data-testid="catalog-pagination"
         pageSize={<span className="catalog-pagination-start"><span className="catalog-page-size"><span>每页</span><Select items={[10, 20, 50, 100].map((value) => ({ value: String(value), label: `${value} 条` }))} value={String(pageSize)} onValueChange={(value) => { if (value) { setPageSize(Number(value)); setPage(1) } }}><SelectTrigger size="compact" aria-label="每页条数"><SelectValue /></SelectTrigger><SelectPopup>{[10, 20, 50, 100].map((value) => <SelectItem key={value} value={String(value)}>{value} 条</SelectItem>)}</SelectPopup></Select></span><span className="catalog-pagination-summary"><span>共 </span><span className="font-semibold">{filteredProducts.length} 个商品 · {filteredSkuCount} 个 SKU</span></span></span>}
         range={<span className="catalog-pagination-range">第 {filteredProducts.length ? (page - 1) * pageSize + 1 : 0}–{Math.min(page * pageSize, filteredProducts.length)} 条，共 {filteredProducts.length} 条</span>}
@@ -993,7 +997,7 @@ function ProductWizard({ organizationId, suppliers, open, editing, onOpenChange,
 
   return <Dialog open={open} onOpenChange={() => {}}>
     <DialogPopup className="prototype-product-dialog max-w-none [&_input::placeholder]:text-muted-foreground [&_textarea::placeholder]:text-muted-foreground" showCloseButton={false}>
-      <Button type="button" variant="ghost" size="icon" className="absolute end-2 top-2" aria-label="关闭" onClick={() => requestClose(false)}><i className="fi fi-rr-cross-small" aria-hidden="true" /></Button>
+      <Button type="button" variant="ghost" size="icon" className="absolute end-2 top-2" aria-label="关闭" onClick={() => requestClose(false)}><IconGlyph name="close" /></Button>
       <DialogHeader className="prototype-product-dialog-header"><DialogTitle className="text-2xl leading-8 font-semibold">{editing ? '编辑商品' : '新建商品'}</DialogTitle><DialogDescription>{editing ? '修改商品基础信息、规格与供应商报价。' : '先维护商品与 SKU，再添加一个或多个供应商报价；草稿保存在当前浏览器。'}</DialogDescription></DialogHeader>
       <DialogPanel className="prototype-dialog-panel">
         {stepTabs}
@@ -1010,7 +1014,7 @@ function ProductWizard({ organizationId, suppliers, open, editing, onOpenChange,
                 <Button type="button" variant="outline" draggable={Boolean(visibleImageSources[0])} className="prototype-image-drop-slot prototype-main-image-slot" aria-label="选择或拖入商品主图" onClick={() => imageInputs.current[0]?.click()} onDragStart={() => setDraggedImageIndex(0)} onDragEnd={() => setDraggedImageIndex(null)} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); if (draggedImageIndex !== null) moveImage(draggedImageIndex, 0); else selectImage(0, event.dataTransfer.files[0]); setDraggedImageIndex(null) }}>
                   {visibleImageSources[0] ? <img src={visibleImageSources[0]} alt="商品主图预览" /> : <span><span aria-hidden="true">+</span>上传主图</span>}
                 </Button>
-                {visibleImageSources[0] ? <Button type="button" variant="ghost" size="icon-xs" className="prototype-image-remove" aria-label="移除商品主图" onClick={() => removeImage(0)}><i className="fi fi-rr-trash" aria-hidden="true" /></Button> : null}
+                {visibleImageSources[0] ? <Button type="button" variant="ghost" size="icon-xs" className="prototype-image-remove" aria-label="移除商品主图" onClick={() => removeImage(0)}><IconGlyph name="trash" /></Button> : null}
               </div>
               <div className="prototype-product-image-collection">
                 <div className="prototype-detail-image-grid">{Array.from({ length: 6 }, (_, offset) => offset + 1).map((index) => <div key={index} className="prototype-detail-image-slot" draggable={Boolean(visibleImageSources[index])} onDragStart={() => setDraggedImageIndex(index)} onDragEnd={() => setDraggedImageIndex(null)} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); if (draggedImageIndex !== null) moveImage(draggedImageIndex, index); else selectImage(index, event.dataTransfer.files[0]); setDraggedImageIndex(null) }}>
@@ -1018,7 +1022,7 @@ function ProductWizard({ organizationId, suppliers, open, editing, onOpenChange,
                   <Button type="button" variant="outline" className="prototype-image-drop-slot" aria-label={visibleImageSources[index] ? `更换详情图 ${index}` : `添加详情图 ${index}`} onClick={() => imageInputs.current[index]?.click()}>
                     {visibleImageSources[index] ? <img src={visibleImageSources[index]} alt={`详情图 ${index}`} /> : <span>+</span>}
                   </Button>
-                  {visibleImageSources[index] ? <Button type="button" variant="ghost" size="icon-xs" className="prototype-image-remove" aria-label={`移除详情图 ${index}`} onClick={() => removeImage(index)}><i className="fi fi-rr-trash" aria-hidden="true" /></Button> : null}
+                  {visibleImageSources[index] ? <Button type="button" variant="ghost" size="icon-xs" className="prototype-image-remove" aria-label={`移除详情图 ${index}`} onClick={() => removeImage(index)}><IconGlyph name="trash" /></Button> : null}
                 </div>)}</div>
                 <div className={`prototype-image-drop-zone${isImageDropTarget ? ' is-dragging' : ''}`} data-testid="product-image-drop-zone" onDragEnter={() => setImageDropTarget(true)} onDragOver={(event) => { event.preventDefault(); setImageDropTarget(true) }} onDragLeave={(event) => { if (event.currentTarget.contains(event.relatedTarget as Node | null)) return; setImageDropTarget(false) }} onDrop={(event) => { event.preventDefault(); setImageDropTarget(false); acceptDroppedFiles(event.dataTransfer?.files ?? null) }}>
                   <span className="text-pretty text-xs text-muted-foreground">将图片拖到此处，图片按顺序填入主图和详情图（最多 7 张）</span>
@@ -1044,7 +1048,7 @@ function ProductWizard({ organizationId, suppliers, open, editing, onOpenChange,
             if (attribute.name && !PRODUCT_ATTRIBUTE_OPTIONS.includes(attribute.name as typeof PRODUCT_ATTRIBUTE_OPTIONS[number])) attributeOptions.push(attribute.name)
             return <Card key={`attribute-${index}`}><CardPanel className="product-spec-row grid gap-3">
               <div className="product-spec-name-field">
-                <Button type="button" variant="ghost" size="icon-xs" className="product-spec-remove" aria-label={`移除规格 ${attribute.name || index + 1}`} onClick={() => updateForm({ attributes: form.attributes.filter((_, current) => current !== index) })}><i className="fi fi-rr-trash" aria-hidden="true" /></Button>
+                <Button type="button" variant="ghost" size="icon-xs" className="product-spec-remove" aria-label={`移除规格 ${attribute.name || index + 1}`} onClick={() => updateForm({ attributes: form.attributes.filter((_, current) => current !== index) })}><IconGlyph name="trash" /></Button>
                 <FormField id={`variant-name-${index}`} label="规格名称">
                   <Select value={attribute.name || null} onValueChange={(value) => updateForm({ attributes: form.attributes.map((item, current) => current === index ? { ...item, name: String(value ?? '') } : item) })}>
                     <SelectTrigger id={`variant-name-${index}`} size="compact"><SelectValue placeholder="选择规格名称" /></SelectTrigger>
@@ -1073,7 +1077,7 @@ function ProductWizard({ organizationId, suppliers, open, editing, onOpenChange,
             {/* 将供应商移除入口放在 SKU 选择器右侧，省去单独标题行并保留清晰的删除标识。 */}
             <div className="product-offer-assignment-grid"><div className="product-offer-supplier-field"><FormField id={`offer-supplier-${index}`} label="供应商"><div className="product-offer-supplier-picker"><Autocomplete items={matchingSuppliers.map((supplier) => supplier.name)} value={offer.supplierName} onValueChange={(value) => updateOfferGroup(index, { supplierName: String(value ?? '') })}><AutocompleteInput id={`offer-supplier-${index}`} placeholder="搜索或输入新供应商名称" size="compact" /><AutocompletePopup><AutocompleteEmpty>没有匹配档案；保存时会按此名称创建供应商。</AutocompleteEmpty>{matchingSuppliers.length ? <AutocompleteList>{matchingSuppliers.map((supplier) => <AutocompleteItem key={supplier.id} value={supplier.name}>{supplier.name} · {supplier.supplier_code}</AutocompleteItem>)}</AutocompleteList> : null}</AutocompletePopup></Autocomplete></div></FormField></div>
               <div className="product-offer-sku-field"><FormField id={`offer-sku-${index}`} label="供货SKU"><Select multiple value={offer.skuOffers.map((item) => item.skuIndex)} onValueChange={(value) => setOfferSkus(index, Array.isArray(value) ? value.map(String) : [])}><SelectTrigger id={`offer-sku-${index}`} size="compact"><SelectValue placeholder="选择一个或多个 SKU">{(value) => Array.isArray(value) && value.length ? value.map((skuIndex) => formatVariantLabel(form.skus[Number(skuIndex)]?.variantAttributes ?? {})).join('、') : '选择一个或多个 SKU'}</SelectValue></SelectTrigger><SelectPopup>{form.skus.map((sku, skuIndex) => <SelectItem key={sku.id ?? skuIndex} value={String(skuIndex)}>{formatVariantLabel(sku.variantAttributes)}</SelectItem>)}</SelectPopup></Select></FormField></div>
-              <Button type="button" variant="ghost" size="icon-xs" className="product-offer-remove text-destructive" aria-label={`移除供应商 ${index + 1}`} title="移除供应商" onClick={() => updateForm({ offers: form.offers.filter((_, current) => current !== index) })}><i className="fi fi-rr-trash" aria-hidden="true" /></Button>
+              <Button type="button" variant="ghost" size="icon-xs" className="product-offer-remove text-destructive" aria-label={`移除供应商 ${index + 1}`} title="移除供应商" onClick={() => updateForm({ offers: form.offers.filter((_, current) => current !== index) })}><IconGlyph name="trash" /></Button>
             </div>
             {offer.skuOffers.map((skuOffer) => {
               const variantLabel = formatVariantLabel(form.skus[Number(skuOffer.skuIndex)]?.variantAttributes ?? {})
@@ -1120,7 +1124,7 @@ function ProductDetail({ organizationId, product, bundle, loading, error, canEdi
 
   return <Dialog open={Boolean(product)} onOpenChange={() => {}}>
     {product ? <DialogPopup className="prototype-product-detail-dialog max-w-none" initialFocus={titleRef} showCloseButton={false}>
-      <Button type="button" variant="ghost" size="icon" className="absolute end-2 top-2" aria-label="关闭" onClick={onClose}><i className="fi fi-rr-cross-small" aria-hidden="true" /></Button>
+      <Button type="button" variant="ghost" size="icon" className="absolute end-2 top-2" aria-label="关闭" onClick={onClose}><IconGlyph name="close" /></Button>
       <DialogHeader className="prototype-product-detail-header">
         <div className="prototype-product-detail-heading">
           <div><DialogTitle ref={titleRef} tabIndex={-1}>{bundle?.product.name ?? product.name}</DialogTitle><DialogDescription>商品档案 · 商品编码 <code>{bundle?.product.product_code ?? product.product_code}</code></DialogDescription></div>
@@ -1168,7 +1172,7 @@ function ProductDetail({ organizationId, product, bundle, loading, error, canEdi
 
         <section className="prototype-product-detail-section product-detail-section" aria-labelledby="product-detail-supply-title">
           <div className="prototype-product-detail-section-heading product-detail-section-heading"><h3 id="product-detail-supply-title" className="text-base font-semibold">供应商报价</h3><span className="text-xs text-muted-foreground">{new Set(bundle.offers.map((offer) => offer.supplier_id)).size} 家</span></div>
-          {bundle.offers.length ? <div className="product-detail-table-frame"><Table className="product-detail-table"><TableHeader><TableRow><TableHead className="bg-muted">供应商</TableHead><TableHead className="bg-muted">内部 SKU</TableHead><TableHead className="bg-muted">商品单价</TableHead><TableHead className="bg-muted">运费</TableHead><TableHead className="bg-muted">税务</TableHead><TableHead className="bg-muted">预计交期</TableHead><TableHead className="bg-muted">来源链接</TableHead></TableRow></TableHeader><TableBody>{bundle.offers.map((offer) => <TableRow key={`${offer.supplier_sku_id}-${offer.offer_version}`}><TableCell>{offer.supplier_name} · {offer.supplier_code}</TableCell><TableCell>{offer.sku_code}</TableCell><TableCell>{formatCurrencyAmount(offer.unit_price, offer.currency)}</TableCell><TableCell>{formatCurrencyAmount(offer.logistics_charge, offer.currency) ?? '待补充'}</TableCell><TableCell>{formatOfferTax(offer.price_tax_mode, offer.tax_rate_percent)}</TableCell><TableCell>{offer.lead_time_min_days ?? '待补充'} 天</TableCell><TableCell>{offer.product_url ? <Button variant="ghost" size="icon-xs" render={<a href={offer.product_url} target="_blank" rel="noreferrer" aria-label={`打开 ${offer.supplier_name} 的 ${offer.sku_code} 来源链接`} title="打开来源链接" />}><i className="fi fi-rr-link-alt" aria-hidden="true" /></Button> : '未维护'}</TableCell></TableRow>)}</TableBody></Table></div> : <Empty><EmptyHeader><EmptyTitle>暂无供应商报价</EmptyTitle><EmptyDescription>可以在编辑商品时添加一个或多个供应商报价。</EmptyDescription></EmptyHeader></Empty>}
+          {bundle.offers.length ? <div className="product-detail-table-frame"><Table className="product-detail-table"><TableHeader><TableRow><TableHead className="bg-muted">供应商</TableHead><TableHead className="bg-muted">内部 SKU</TableHead><TableHead className="bg-muted">商品单价</TableHead><TableHead className="bg-muted">运费</TableHead><TableHead className="bg-muted">税务</TableHead><TableHead className="bg-muted">预计交期</TableHead><TableHead className="bg-muted">来源链接</TableHead></TableRow></TableHeader><TableBody>{bundle.offers.map((offer) => <TableRow key={`${offer.supplier_sku_id}-${offer.offer_version}`}><TableCell>{offer.supplier_name} · {offer.supplier_code}</TableCell><TableCell>{offer.sku_code}</TableCell><TableCell>{formatCurrencyAmount(offer.unit_price, offer.currency)}</TableCell><TableCell>{formatCurrencyAmount(offer.logistics_charge, offer.currency) ?? '待补充'}</TableCell><TableCell>{formatOfferTax(offer.price_tax_mode, offer.tax_rate_percent)}</TableCell><TableCell>{offer.lead_time_min_days ?? '待补充'} 天</TableCell><TableCell>{offer.product_url ? <Button variant="ghost" size="icon-xs" render={<a href={offer.product_url} target="_blank" rel="noreferrer" aria-label={`打开 ${offer.supplier_name} 的 ${offer.sku_code} 来源链接`} title="打开来源链接" />}><IconGlyph name="link" /></Button> : '未维护'}</TableCell></TableRow>)}</TableBody></Table></div> : <Empty><EmptyHeader><EmptyTitle>暂无供应商报价</EmptyTitle><EmptyDescription>可以在编辑商品时添加一个或多个供应商报价。</EmptyDescription></EmptyHeader></Empty>}
         </section>
         </> : null}
       </DialogPanel>

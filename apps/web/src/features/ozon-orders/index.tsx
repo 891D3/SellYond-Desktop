@@ -19,6 +19,7 @@ import { Tabs, TabsList, TabsTab } from '@/components/ui/tabs'
 import { toastManager } from '@/components/ui/toast'
 import { Tooltip, TooltipPopup, TooltipTrigger } from '@/components/ui/tooltip'
 import { createClientId } from '@/lib/client-id'
+import { isDesktopMode } from '@/lib/ipc-client'
 import { LatestOrdersRequestGuard } from './latest-orders-request-guard'
 import { expectedDeliveryLabel, formatMoney, moneyRows, nonEmptyText, rawSubstatusNames, truncateProductName } from './display'
 import '../ozon-shared/ozon-pages.css'
@@ -195,7 +196,7 @@ function readPrintedLabelKeys() {
   }
 }
 
-/** 仅保存店铺与货件的本地状态标识，不保存标签内容或订单详情。 */
+/** 仅保存门店与货件的本地状态标识，不保存标签内容或订单详情。 */
 function persistPrintedLabelKeys(keys: Set<string>) {
   try {
     sessionStorage.setItem(printedLabelSessionKey, JSON.stringify([...keys]))
@@ -274,17 +275,17 @@ async function api<T>(url: string, init?: RequestInit): Promise<T> {
 
 const friendlyErrors: Record<string, string> = {
   not_authorized: '当前组织未向你开放订单查看权限。',
-  channel_credential_storage_unavailable: '该店铺没有可用凭证，请联系组织 Admin 检查店铺连接。',
-  channel_ozon_credentials_rejected: 'Ozon 凭证无效，请联系组织 Admin 检查店铺连接。',
-  channel_ozon_permission_insufficient: '当前 Ozon API Key 缺少订单读取权限，请联系组织 Admin 检查店铺授权。',
-  channel_ozon_subscription_unavailable: '当前 Ozon 订阅暂不支持此订单接口，请联系组织 Admin 检查店铺权限。',
+  channel_credential_storage_unavailable: '该门店没有可用凭证，请联系组织 Admin 检查门店连接。',
+  channel_ozon_credentials_rejected: 'Ozon 凭证无效，请联系组织 Admin 检查门店连接。',
+  channel_ozon_permission_insufficient: '当前 Ozon API Key 缺少订单读取权限，请联系组织 Admin 检查门店授权。',
+  channel_ozon_subscription_unavailable: '当前 Ozon 订阅暂不支持此订单接口，请联系组织 Admin 检查门店权限。',
   channel_ozon_access_restricted: 'Ozon 限制了此 API Key 的访问，请联系组织 Admin 检查授权设置。',
   channel_ozon_rate_limited: 'Ozon 请求频率受限，请稍后重试。',
   channel_ozon_challenge_redirect_rejected: 'Ozon 安全校验未能完成，请稍后重试；若问题持续，请联系管理员。',
   channel_ozon_redirect_rejected: 'Ozon 返回了无法安全处理的跳转，请稍后重试；若问题持续，请联系管理员。',
   channel_ozon_unavailable: '暂时无法连接 Ozon，请稍后重试。',
   channel_ozon_timeout: '连接 Ozon 超时，请稍后重试。',
-  channel_ozon_request_rejected: 'Ozon 暂时无法处理此请求，请检查店铺权限后重试。',
+  channel_ozon_request_rejected: 'Ozon 暂时无法处理此请求，请检查门店权限后重试。',
   channel_ozon_invalid_response: 'Ozon 返回的数据暂时无法读取，请稍后重试。',
   ozon_package_label_not_ready: '该订单标签尚未生成；Ozon 通常在备货后约 1 分钟内生成，请稍后再试。',
   ozon_package_label_pending: 'Ozon 正在生成标签，请稍后重试。',
@@ -298,7 +299,7 @@ const friendlyErrors: Record<string, string> = {
   ozon_package_label_size_limit_exceeded: '标签文件超过安全大小限制，请联系管理员。',
   ozon_package_label_redirect_rejected: 'Ozon 标签文件返回了不安全的跳转，已停止下载。',
   ozon_package_label_download_url_rejected: 'Ozon 标签文件来源未获授权，已停止下载。',
-  ozon_orders_sync_in_progress: '该店铺已有订单同步任务正在进行。',
+  ozon_orders_sync_in_progress: '该门店已有订单同步任务正在进行。',
   ozon_orders_interrupted: '订单同步中断，已保留此前读取的订单；请稍后重新同步。',
   ozon_orders_sync_failed: '订单同步未能完成，请稍后重试。',
   ozon_orders_detail_unavailable: '部分订单详情暂时无法读取；已保留此前保存的数据。',
@@ -359,6 +360,7 @@ function requirementRows(requirements: Record<string, unknown>) {
 }
 
 export function OzonOrdersFeature({ organizationId }: { organizationId: string }) {
+  const desktopMode = isDesktopMode()
   const [stores, setStores] = useState<Store[]>([])
   const [storeId, setStoreId] = useState('')
   const [status, setStatus] = useState('awaiting_packaging')
@@ -400,7 +402,7 @@ export function OzonOrdersFeature({ organizationId }: { organizationId: string }
   const storeIdRef = useRef(storeId)
   // 详情请求带递增序号：抽屉关闭或切换订单后，迟到的响应不得把已关闭的抽屉重新打开，也不得覆盖新订单。
   const detailRequestRef = useRef(0)
-  // 查询键变化时立即使旧请求与旧回调失效，刷新请求只能提交当前店铺和筛选条件的结果。
+  // 查询键变化时立即使旧请求与旧回调失效，刷新请求只能提交当前门店和筛选条件的结果。
   const ordersRequestGuard = useRef<LatestOrdersRequestGuard | null>(null)
   if (!ordersRequestGuard.current) ordersRequestGuard.current = new LatestOrdersRequestGuard()
   // Keep the current trigger identity so focus can follow a row button recreated by a list refresh.
@@ -810,10 +812,10 @@ export function OzonOrdersFeature({ organizationId }: { organizationId: string }
     <Button loading={syncing} disabled={syncing || !store?.credentialsConfigured} onClick={() => void startSync()} size="compact">{syncing ? '正在同步…' : '同步订单'}</Button>
   </div>
 
-  if (loading && !storesLoaded && !error) return <section className="ozon-orders-page ozon-page" data-testid="ozon-orders-workbench" aria-label="Ozon 订单管理"><h1 className="sr-only">订单管理</h1><LoadingStatus>正在读取当前组织的 Ozon 店铺…</LoadingStatus></section>
+  if (loading && !storesLoaded && !error) return <section className="ozon-orders-page ozon-page" data-testid="ozon-orders-workbench" aria-label="Ozon 订单管理"><h1 className="sr-only">订单管理</h1><LoadingStatus>正在读取当前组织的 Ozon 门店…</LoadingStatus></section>
   if (error === '当前组织未向你开放订单查看权限。') return <section className="ozon-orders-page ozon-page" data-testid="ozon-orders-workbench" aria-label="Ozon 订单管理">{ordersHeading}<section className="ozon-orders-no-access" role="alert"><h2>无权查看订单</h2><p>{error}</p></section></section>
   if (error && !stores.length) return <section className="ozon-orders-page ozon-page" data-testid="ozon-orders-workbench" aria-label="Ozon 订单管理">{ordersHeading}<div role="alert" className="ozon-orders-error"><p>{error}</p><Button variant="outline" onClick={() => void loadStores()} size="compact">重试</Button></div></section>
-  if (!stores.length) return <section className="ozon-orders-page ozon-page" data-testid="ozon-orders-workbench" aria-label="Ozon 订单管理">{ordersHeading}<section className="ozon-orders-empty"><p>当前组织尚未配置 Ozon 店铺，请由组织 Admin 前往「店铺主数据」完成配置。</p></section></section>
+  if (!stores.length) return <section className="ozon-orders-page ozon-page" data-testid="ozon-orders-workbench" aria-label="Ozon 订单管理">{ordersHeading}<section className="ozon-orders-empty"><p>尚未添加 Ozon 门店，请前往桌面设置添加门店凭据。</p></section></section>
 
   const requirements = selected?.requirements ? requirementRows(selected.requirements) : []
   const orderTableColumns = <colgroup>
@@ -839,20 +841,20 @@ export function OzonOrdersFeature({ organizationId }: { organizationId: string }
       <Tabs className="ozon-orders-tabs" value={status} onValueChange={(value) => { setStatus(value); setCursor('0') }}><div className="ozon-orders-tabs-scroll"><TabsList size="compact" aria-label="订单状态">{tabs.map(([key, label]) => <TabsTab key={key} value={key} size="compact">{label} <Badge variant="secondary" className="ml-1 min-w-[2ch] justify-center tabular-nums">{key === 'all' ? totalOrders : counts[key] ?? 0}</Badge></TabsTab>)}{(counts.unknown ?? 0) > 0 && <TabsTab key="unknown" value="unknown" size="compact">未知状态 <Badge variant="secondary" className="ml-1 min-w-[2ch] justify-center tabular-nums">{counts.unknown}</Badge></TabsTab>}</TabsList></div></Tabs>
       {ordersActions}
     </header>
-    {!store?.credentialsConfigured && <p role="status" className="ozon-orders-note">当前店铺未配置有效凭证，因此不参与自动同步；更新凭证或成功手动同步后恢复。本组织其他有效门店不受影响。</p>}
-    {store?.autoSyncPausedReason && <p role="status" className="ozon-orders-note">当前店铺自动同步已暂停（{store.autoSyncPausedReason === 'credentials_rejected' ? '凭证失效' : '连续失败'}）；更新凭证或手动同步成功后自动恢复。本组织其他有效门店不受影响。</p>}
+    {!store?.credentialsConfigured && <p role="status" className="ozon-orders-note">当前门店未配置有效凭据，请前往桌面设置更新连接信息。</p>}
+    {!desktopMode && store?.autoSyncPausedReason && <p role="status" className="ozon-orders-note">当前门店自动同步已暂停（{store.autoSyncPausedReason === 'credentials_rejected' ? '凭证失效' : '连续失败'}）；更新凭证或手动同步成功后自动恢复。</p>}
     <div className="ozon-orders-toolbar ozon-filter-row">
       <div className="ozon-orders-fields">
-        <Field><FieldLabel>门店</FieldLabel><Select items={Object.fromEntries(stores.map((item) => [item.id, item.accountName]))} value={storeId} onValueChange={(value) => { setStoreId(value); setQuery(''); setCursor('0'); setOrders([]); setCounts({}); setTotal(0); closeOrderDetail(); reconnectRun(stores.find((item) => item.id === value)) }}><SelectTrigger aria-label="门店" className="ozon-orders-store-trigger" size="compact"><SelectValue placeholder="选择店铺" /></SelectTrigger><SelectContent>{stores.map((item) => <SelectItem key={item.id} value={item.id}>{item.accountName}</SelectItem>)}</SelectContent></Select></Field>
+        <Field><FieldLabel>门店</FieldLabel><Select items={Object.fromEntries(stores.map((item) => [item.id, item.accountName]))} value={storeId} onValueChange={(value) => { setStoreId(value); setQuery(''); setCursor('0'); setOrders([]); setCounts({}); setTotal(0); closeOrderDetail(); reconnectRun(stores.find((item) => item.id === value)) }}><SelectTrigger aria-label="门店" className="ozon-orders-store-trigger" size="compact"><SelectValue placeholder="选择门店" /></SelectTrigger><SelectContent>{stores.map((item) => <SelectItem key={item.id} value={item.id}>{item.accountName}</SelectItem>)}</SelectContent></Select></Field>
         <Field><FieldLabel>搜索订单</FieldLabel><Input aria-label="搜索订单" value={query} placeholder="货件号、订单号、物流单号、货号或 SKU" onChange={(event) => { setQuery(event.target.value); setCursor('0') }} size="compact" /></Field>
         <Field className="ozon-orders-period-field"><FieldLabel>同步周期</FieldLabel><div className="ozon-orders-period-controls"><Select items={[7, 30, 90, 180, 365].map((value) => ({ value: String(value), label: `${value} 天` }))} value={String(days)} onValueChange={(value) => setDays(Number(value))}><SelectTrigger aria-label="同步周期" size="compact"><SelectValue /></SelectTrigger><SelectContent>{[7, 30, 90, 180, 365].map((value) => <SelectItem key={value} value={String(value)}>{value} 天</SelectItem>)}</SelectContent></Select><Button variant="outline" onClick={() => { setQuery(''); setStatus('awaiting_packaging'); setCursor('0') }} size="compact">清除筛选</Button></div></Field>
       </div>
-      <div className={`ozon-auto-sync-control${store.autoSyncPausedReason ? ' is-paused' : ''}`} title={!store.globalAutoSyncEnabled
+      {!desktopMode && <div className={`ozon-auto-sync-control${store.autoSyncPausedReason ? ' is-paused' : ''}`} title={!store.globalAutoSyncEnabled
         ? `平台管理员暂未开启，本组织设置（${store.orgAutoSyncEnabled ? '已开启' : '已关闭'}）已保留，平台开启后自动生效`
         : store.canManageAutoSync ? '设置作用于本组织全部活跃且有有效凭证的 Ozon 门店，不影响其他组织。' : '需组织管理员操作'}>
         <span className="ozon-auto-sync-status" role="status" aria-label={autoSyncStatus}>{autoSyncStatus}</span>
         <Switch aria-label="本组织自动同步" checked={Boolean(store.orgAutoSyncEnabled)} disabled={!store.globalAutoSyncEnabled || !store.canManageAutoSync || autoSyncSaving} onCheckedChange={(enabled) => void updateOrganizationAutoSync(enabled)} />
-      </div>
+      </div>}
     </div>
 
     {error && <div role="alert" className="ozon-orders-error"><p>{error}</p><Button variant="outline" onClick={() => void loadOrders()} size="compact">重试</Button></div>}
@@ -879,7 +881,7 @@ export function OzonOrdersFeature({ organizationId }: { organizationId: string }
               {status === 'awaiting_deliver' && order.normalizedStatus === 'awaiting_deliver' && order.rawStatus === 'awaiting_deliver' && order.rawSubstatus !== 'posting_in_carriage' && <div className="ozon-label-print-action" data-state={printedLabelKeys.has(printedLabelKey(storeId, order.postingNumber)) ? 'printed' : 'not-printed'}><span className="ozon-label-print-indicator" aria-hidden="true">{printedLabelKeys.has(printedLabelKey(storeId, order.postingNumber)) ? <CheckIcon className="ozon-label-print-check" /> : <span className="ozon-label-print-dot" />}</span><Button variant="outline" size="compact" className="ozon-label-print-button" aria-label="打印便签" loading={labelBusy && activeLabelPosting === order.postingNumber} disabled={labelBusy || !store?.credentialsConfigured} onClick={() => void printLabels([order.postingNumber], false, order.postingNumber)}>{labelBusy && activeLabelPosting === order.postingNumber ? '生成中…' : '打印便签'}</Button></div>}
               <Button ref={getOrderTriggerRef(order.postingNumber, 'detail')} className="ozon-order-action-button" variant="outline" size="compact" onClick={(event) => openOrderDetail(order, 'detail', event.currentTarget)}>查看详情</Button>
             </div></TableCell>
-          </TableRow>) : <TableRow><TableCell colSpan={7}><div className="ozon-orders-empty">{query ? '未找到匹配的订单，请调整搜索词或清除筛选。' : totalOrders === 0 ? '该店铺尚未同步订单，请选择同步时间窗口并点击「同步订单」。' : '当前状态下暂无订单。'}</div></TableCell></TableRow>}
+          </TableRow>) : <TableRow><TableCell colSpan={7}><div className="ozon-orders-empty">{query ? '未找到匹配的订单，请调整搜索词或清除筛选。' : totalOrders === 0 ? '该门店尚未同步订单，请选择同步时间窗口并点击「同步订单」。' : '当前状态下暂无订单。'}</div></TableCell></TableRow>}
             </TableBody>
           </Table>
         </div>
@@ -945,7 +947,7 @@ export function OzonOrdersFeature({ organizationId }: { organizationId: string }
       <DialogPopup className="ozon-label-dialog w-[min(720px,calc(100vw-2rem))] max-w-none rounded-[14px] max-sm:w-[calc(100vw-16px)]" closeProps={{ 'aria-label': '关闭批量打印物流便签' }}>
         <DialogHeader className="pr-14">
           <DialogTitle>批量打印物流便签</DialogTitle>
-          <DialogDescription>店铺：{store?.accountName ?? '—'} · 当前待发运 {labelTotalCount} 张</DialogDescription>
+          <DialogDescription>门店：{store?.accountName ?? '—'} · 当前待发运 {labelTotalCount} 张</DialogDescription>
         </DialogHeader>
         <div className="ozon-label-selection-toolbar">
           <div className="flex gap-2">
@@ -978,7 +980,7 @@ export function OzonOrdersFeature({ organizationId }: { organizationId: string }
                 <span className="ozon-label-candidate-copy"><strong>{candidate.postingNumber}</strong><span>{candidate.firstProductSummary ?? '—'}</span><small>备货截止 {formatDate(candidate.shipmentDate)}</small></span>
               </label>)}
             </div>
-          </> : !labelCandidatesError ? <div className="ozon-orders-empty">当前店铺没有待发运货件。</div> : null}
+          </> : !labelCandidatesError ? <div className="ozon-orders-empty">当前门店没有待发运货件。</div> : null}
         </DialogPanel>
         <DialogFooter className="ozon-label-footer max-sm:flex-col">
           <p className="ozon-label-count" aria-live="polite">已选 {selectedLabelNumbers.length} 张 / 共 {labelTotalCount} 张</p>

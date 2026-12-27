@@ -13,8 +13,7 @@ export function formatProcurementSyncTime(value: string | null | undefined): str
   if (!value) return '尚未同步'
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return '尚未同步'
-  const pad = (input: number) => String(input).padStart(2, '0')
-  return `${pad(date.getMonth() + 1)}/${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+  return new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(date).replaceAll('-', '/')
 }
 
 /** 组合右侧同步摘要：有导入记录时展示时间与“已同步”，从未导入时使用明确的空态文案。 */

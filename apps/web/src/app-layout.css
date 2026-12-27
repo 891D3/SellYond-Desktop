@@ -55,6 +55,9 @@
     .auth-form-panel { --auth-content-width: 50%; width: min(100%, 560px); min-width: 0; justify-self: center; }
     /* 标题、反馈、字段和注册说明共用较窄内容列，避免宽屏表单横向铺展。 */
     .auth-card .auth-title { width: min(100%, var(--auth-content-width)); margin: 0 auto 26px; font-size: 22px; font-weight: 650; line-height: 1.35; }
+    .dark .auth-screen::before { background-image: radial-gradient(ellipse at center, var(--background) 0%, color-mix(in srgb, var(--background) 94%, var(--color-white)) 36%, transparent 100%), radial-gradient(circle, color-mix(in srgb, var(--foreground) 12%, transparent) 1px, transparent 1.25px); }
+    .dark .auth-brand-wordmark { filter: brightness(0) invert(1); }
+    .dark :is(.auth-tagline, .auth-switch, .auth-field [data-slot="field-label"], .auth-card .form-description) { color: var(--foreground-secondary); }
     .auth-form { display: grid; justify-items: center; gap: 20px; width: 100%; }
     .auth-form .auth-field, .auth-form .auth-submit { width: min(100%, var(--auth-content-width)); justify-self: center; }
     .verification-code-inputs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }

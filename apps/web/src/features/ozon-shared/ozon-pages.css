@@ -79,6 +79,9 @@
 }
 
 .ozon-pages-table thead th {
+  position: sticky;
+  z-index: 4;
+  top: 0;
   height: auto;
   border-bottom: 1px solid var(--ozon-border);
   background: var(--ozon-surface);
@@ -91,6 +94,12 @@
   vertical-align: middle;
   white-space: nowrap;
 }
+
+/* 共享桌面端辅助横向滚动条，订单、商品和采购列表沿用同一节奏。 */
+.table-horizontal-scrollbar { position: relative; height: 8px; overflow: hidden; border-radius: 9999px; background: color-mix(in srgb, var(--border) 72%, var(--background)); touch-action: none; cursor: pointer; }
+.table-horizontal-scrollbar:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.table-horizontal-scrollbar-thumb { position: absolute; inset-block: 0; left: 0; border-radius: 9999px; background: color-mix(in srgb, var(--foreground) 52%, var(--border)); cursor: grab; }
+.table-horizontal-scrollbar:active .table-horizontal-scrollbar-thumb { cursor: grabbing; background: color-mix(in srgb, var(--foreground) 68%, var(--border)); }
 
 /* 分页栏统一为 #fafafa 底、10px 圆角与 12px 次级文字；两页保留各自三栏结构。 */
 .ozon-pagination-bar {

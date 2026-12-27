@@ -49,17 +49,17 @@ function notify(title: string, description: string, type: 'success' | 'error') {
 function errorMessage(error: unknown) {
   const code = error instanceof Error ? error.message : 'request_failed'
   const messages: Record<string, string> = {
-    channel_invalid_input: '请检查店铺名称和凭证长度。',
+    channel_invalid_input: '请检查门店名称和凭证长度。',
     channel_ozon_credentials_rejected: 'Ozon 未接受这组凭证，请检查 Client ID 和 API Key。',
     channel_ozon_rate_limited: 'Ozon 请求频率受限，请稍后重试。',
     channel_ozon_timeout: 'Ozon 响应超时，原有连接资料未更改。',
     channel_ozon_unavailable: '暂时无法连接 Ozon，原有连接资料未更改。',
     channel_ozon_invalid_response: 'Ozon 返回的数据暂时无法读取，原有连接资料未更改。',
     channel_ozon_account_conflict: '该 Ozon 卖家身份已在此组织连接。',
-    channel_credential_changed: '凭证已被其他管理员更新，请重新读取店铺状态后再试。',
+    channel_credential_changed: '凭证已被其他管理员更新，请重新读取门店状态后再试。',
     channel_credential_storage_unavailable: '凭证安全配置暂不可用，请联系管理员。',
-    not_authorized: '当前账号没有配置 Ozon 店铺的权限。',
-    service_unavailable: '店铺服务暂时不可用，请稍后重试。',
+    not_authorized: '当前账号没有配置 Ozon 门店的权限。',
+    service_unavailable: '门店服务暂时不可用，请稍后重试。',
   }
   return messages[code] ?? '操作未完成，请稍后重试。'
 }
@@ -99,7 +99,7 @@ function CredentialDialog({
   return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogPopup className="channel-dialog" aria-describedby="channel-dialog-description">
       <DialogHeader>
-        <DialogTitle>{account ? '编辑 Ozon 店铺配置' : '连接 Ozon 店铺'}</DialogTitle>
+        <DialogTitle>{account ? '编辑 Ozon 门店配置' : '连接 Ozon 门店'}</DialogTitle>
         <DialogDescription id="channel-dialog-description">
           {account ? '输入要替换的凭证；留空的字段会在服务端与现有凭证组合验证。' : '凭证只发送至 SellYond 服务端验证，不会在页面中保存或回显。'}
         </DialogDescription>
@@ -107,7 +107,7 @@ function CredentialDialog({
       <form className="channel-dialog-form" onSubmit={(event) => void submit(event)}>
         <DialogPanel className="channel-dialog-panel">
           <Field>
-            <FieldLabel htmlFor="ozon-account-name">店铺显示名称</FieldLabel>
+            <FieldLabel htmlFor="ozon-account-name">门店显示名称</FieldLabel>
             <Input id="ozon-account-name" type="text" maxLength={120} required value={draft.accountName} onChange={(event) => setDraft((current) => ({ ...current, accountName: event.target.value }))} size="compact" />
           </Field>
           <Field>
@@ -177,9 +177,9 @@ export function ChannelMasterDataFeature({ organizationId, canManage }: { organi
       setSelectedId(result.account.id)
       setDialogOpen(false)
       setEditing(null)
-      notify(isEditing ? '凭证已更新' : 'Ozon 店铺已连接', '店铺连接状态已保存。', 'success')
+      notify(isEditing ? '凭证已更新' : 'Ozon 门店已连接', '门店连接状态已保存。', 'success')
     } catch (error) {
-      notify('店铺配置未完成', errorMessage(error), 'error')
+      notify('门店配置未完成', errorMessage(error), 'error')
     } finally {
       setSaving(false)
     }
@@ -199,14 +199,14 @@ export function ChannelMasterDataFeature({ organizationId, canManage }: { organi
   return <div className="channel-workspace">
     <Card className="channel-list-card">
       <CardHeader className="channel-list-header">
-        <CardTitle>店铺列表</CardTitle>
-        {canManage && <Button type="button" size="compact" onClick={openCreate}>新增店铺</Button>}
+        <CardTitle>门店列表</CardTitle>
+        {canManage && <Button type="button" size="compact" onClick={openCreate}>新增门店</Button>}
       </CardHeader>
       <CardPanel className="channel-list-panel">
-        {loading ? <LoadingStatus>正在读取店铺…</LoadingStatus>
+        {loading ? <LoadingStatus>正在读取门店…</LoadingStatus>
           : loadError ? <div className="channel-empty" role="alert"><p>{loadError}</p><Button type="button" variant="outline" onClick={() => void load()} size="compact">重试</Button></div>
-            : accounts.length === 0 ? <div className="channel-empty"><p>{canManage ? '尚未连接 Ozon 店铺。' : '当前组织还没有可查看的店铺。'}</p>{canManage && <Button type="button" variant="outline" onClick={openCreate} size="compact">连接 Ozon 店铺</Button>}</div>
-              : <div className="channel-account-list" role="list" aria-label="Ozon 店铺">
+            : accounts.length === 0 ? <div className="channel-empty"><p>{canManage ? '尚未连接 Ozon 门店。' : '当前组织还没有可查看的门店。'}</p>{canManage && <Button type="button" variant="outline" onClick={openCreate} size="compact">连接 Ozon 门店</Button>}</div>
+              : <div className="channel-account-list" role="list" aria-label="Ozon 门店">
                 {accounts.map((account) => <Button key={account.id} type="button" variant={selected?.id === account.id ? 'secondary' : 'ghost'} className="channel-account-row" onClick={() => setSelectedId(account.id)} role="listitem" aria-current={selected?.id === account.id ? 'true' : undefined}>
                   <span className="channel-account-copy"><strong>{account.accountName}</strong><span>Ozon · {account.marketplaceCode} · {account.currency}</span></span>
                   <Badge variant={account.connectionStatus === 'connected' ? 'success' : 'warning'}>{connectionLabel(account)}</Badge>
@@ -216,14 +216,14 @@ export function ChannelMasterDataFeature({ organizationId, canManage }: { organi
     </Card>
 
     <Card className="channel-detail-card">
-      {!selected ? <CardPanel className="channel-detail-empty">选择或连接一家 Ozon 店铺以查看详情。</CardPanel> : <>
+      {!selected ? <CardPanel className="channel-detail-empty">选择或连接一家 Ozon 门店以查看详情。</CardPanel> : <>
         <CardHeader className="channel-detail-header">
           <div><CardTitle>{selected.accountName}</CardTitle><p className="channel-detail-subtitle">Ozon · {selected.marketplaceCode} · {selected.fulfillmentMode === 'seller_managed_with_platform_line' ? 'realFBS' : selected.fulfillmentMode}</p></div>
           <Badge variant={selected.connectionStatus === 'connected' ? 'success' : 'warning'}>{connectionLabel(selected)}</Badge>
         </CardHeader>
         <CardPanel className="channel-detail-panel">
           <Tabs defaultValue="overview" className="channel-tabs">
-            <TabsList variant="underline" aria-label="店铺详情" size="compact">
+            <TabsList variant="underline" aria-label="门店详情" size="compact">
               <TabsTab value="overview" size="compact">连接概览</TabsTab>
               <TabsTab value="credentials" size="compact">凭证管理</TabsTab>
             </TabsList>
@@ -236,7 +236,7 @@ export function ChannelMasterDataFeature({ organizationId, canManage }: { organi
                 <div><dt>API Key 到期</dt><dd>{dateLabel(selected.apiKeyExpiresAt)}</dd></div>
                 <div><dt>账户编码</dt><dd><code>{selected.accountCode}</code></dd></div>
               </dl>
-              {!selected.credentialsConfigured && <p className="channel-muted">此店铺尚未保存连接凭证。</p>}
+              {!selected.credentialsConfigured && <p className="channel-muted">此门店尚未保存连接凭证。</p>}
             </TabsPanel>
             <TabsPanel value="credentials" className="channel-tab-panel">
               <div className="channel-credential-summary">
@@ -244,7 +244,7 @@ export function ChannelMasterDataFeature({ organizationId, canManage }: { organi
                 {canManage && selected.credentialsConfigured && <Button type="button" variant="outline" onClick={openEdit} size="compact">替换凭证</Button>}
               </div>
               {canManage && !selected.credentialsConfigured && <Button type="button" onClick={openEdit} size="compact">配置凭证</Button>}
-              {!canManage && <p className="channel-muted">只有组织 Admin 可以配置或替换店铺凭证。</p>}
+              {!canManage && <p className="channel-muted">只有组织 Admin 可以配置或替换门店凭证。</p>}
             </TabsPanel>
           </Tabs>
         </CardPanel>
