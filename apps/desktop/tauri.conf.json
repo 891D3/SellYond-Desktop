@@ -37,7 +37,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "PLACEHOLDER_AWAITING_MINISIGN_PUBLIC_KEY",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDAzRDBFQTU5Nzc5RTAzQzAKUldUQUE1NTNXZXJRQTVObnh6eENzcHh4TFlRN3UyRVBjeGJEcXFZSGJEUHNHVWJUR1ZlR2hDQU8K",
       "endpoints": [
         "https://github.com/891D3/SellYond-Desktop/releases/latest/download/latest.json"
       ],
