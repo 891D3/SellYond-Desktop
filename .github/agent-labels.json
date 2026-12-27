@@ -1,0 +1,72 @@
+[
+  {
+    "name": "bug",
+    "color": "d73a4a",
+    "description": "Confirmed product defect awaiting or under repair"
+  },
+  {
+    "name": "source:dsh",
+    "color": "d4d4d8",
+    "description": "Created from an independent DSH deployment test"
+  },
+  {
+    "name": "severity:p0",
+    "color": "7f1d1d",
+    "description": "Critical: core service or tenant isolation is unavailable"
+  },
+  {
+    "name": "severity:p1",
+    "color": "b91c1c",
+    "description": "High: major workflow is blocked"
+  },
+  {
+    "name": "severity:p2",
+    "color": "a16207",
+    "description": "Medium: degraded workflow with a workaround"
+  },
+  {
+    "name": "severity:p3",
+    "color": "52525b",
+    "description": "Low: minor issue or polish"
+  },
+  {
+    "name": "status:needs-triage",
+    "color": "e4e4e7",
+    "description": "DSH is still evaluating the finding"
+  },
+  {
+    "name": "status:ready-for-agent",
+    "color": "171717",
+    "description": "DSH or a maintainer approved this issue for automated fixing"
+  },
+  {
+    "name": "status:agent-working",
+    "color": "2563eb",
+    "description": "One development agent owns the current fix"
+  },
+  {
+    "name": "status:agent-blocked",
+    "color": "b91c1c",
+    "description": "The development agent cannot continue without DSH or maintainer input"
+  },
+  {
+    "name": "status:pr-opened",
+    "color": "0f766e",
+    "description": "A Draft PR is waiting for CI and review"
+  },
+  {
+    "name": "status:verification-pending",
+    "color": "a16207",
+    "description": "The fix is deployed and waiting for DSH regression"
+  },
+  {
+    "name": "status:verified",
+    "color": "166534",
+    "description": "DSH verified the fix on a deployed revision"
+  },
+  {
+    "name": "automation:agent-failure",
+    "color": "7c3aed",
+    "description": "Agent, credential, workflow, or event delivery failed"
+  }
+]

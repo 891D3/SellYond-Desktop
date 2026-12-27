@@ -1,0 +1,9 @@
+{
+  "idempotency_key": "run_demostore_2026-12-27_daily_01",
+  "schema_version": "1.0.0",
+  "collector_version": "1.0.0",
+  "store_name": "DemoStore",
+  "source_type": "daily_full",
+  "snapshot_date": "2026-12-27",
+  "started_at": "2026-12-27T03:00:00Z"
+}

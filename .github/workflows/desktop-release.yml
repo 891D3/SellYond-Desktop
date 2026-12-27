@@ -1,0 +1,87 @@
+name: Desktop package and draft release
+
+on:
+  workflow_dispatch:
+    inputs:
+      draft_release:
+        description: Create a GitHub draft release when signing secrets are configured
+        required: true
+        default: true
+        type: boolean
+  push:
+    tags:
+      - 'v1.*'
+
+permissions:
+  contents: write
+
+jobs:
+  desktop:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS arm64
+            runner: macos-14
+            target: aarch64-apple-darwin
+          - name: macOS x64
+            runner: macos-15-intel
+            target: x86_64-apple-darwin
+          - name: Windows x64
+            runner: windows-latest
+            target: x86_64-pc-windows-msvc
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.6.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - run: pnpm install --frozen-lockfile
+      - name: Check signing configuration
+        id: signing
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] && [ -n "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build unsigned package check (no release)
+        if: steps.signing.outputs.configured != 'true' || (github.event_name == 'workflow_dispatch' && !inputs.draft_release)
+        working-directory: apps/desktop
+        run: |
+          cargo install tauri-cli --locked
+          cargo tauri build --ci --target ${{ matrix.target }}
+      - name: Upload unsigned package check
+        if: steps.signing.outputs.configured != 'true' || (github.event_name == 'workflow_dispatch' && !inputs.draft_release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-unsigned-${{ matrix.target }}
+          path: apps/desktop/target/${{ matrix.target }}/release/bundle/
+          if-no-files-found: error
+      - name: Build and create a draft release
+        if: steps.signing.outputs.configured == 'true' && (github.event_name != 'workflow_dispatch' || inputs.draft_release)
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: apps/desktop
+          tagName: ${{ github.ref_type == 'tag' && github.ref_name || 'v__VERSION__' }}
+          releaseName: SellYond v__VERSION__
+          releaseDraft: true
+          releaseBody: Desktop package for SellYond v__VERSION__.
+          args: --target ${{ matrix.target }}

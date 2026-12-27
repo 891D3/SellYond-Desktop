@@ -1,0 +1,426 @@
+/* 业务页面的内容布局；正式应用壳样式位于 shell/app-shell.css。 */
+    .page { width: 100%; margin: 0; padding: 0 24px 40px; }
+    .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; margin-bottom: 20px; }
+    .page-description { max-width: 600px; margin: 0; }
+    .date-label { white-space: nowrap; padding-bottom: 5px; }
+    .setup-layout { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(260px, .85fr); gap: 14px; align-items: start; }
+    .setup-card { padding: 18px 20px 16px; }
+    .card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+    .card-title { margin: 0; }
+    .card-note { margin: 3px 0 0; }
+    .progress-label { flex: none; white-space: nowrap; }
+    .progress-track { height: 4px; margin: 14px 0; overflow: hidden; }
+    .progress-fill { width: 34%; height: 100%; }
+    .step-list { display: grid; }
+    .setup-card .step-list { padding: 0 14px; }
+    .setup-step { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 11px; align-items: center; padding: 11px 0; }
+    .step-number { width: 28px; height: 28px; display: grid; place-items: center; }
+    .step-title { margin: 0; }
+    .step-detail { margin: 2px 0 0; }
+    .step-action { display: inline-flex; align-items: center; justify-content: center; gap: 7px; white-space: nowrap; }
+    .setup-foot { padding-top: 11px; }
+    .side-stack { display: grid; gap: 12px; }
+    .rule-card { padding: 17px 18px; }
+    .rule-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .rule-top h2 { margin: 0; }
+    .rule-mark { width: 30px; height: 30px; display: grid; place-items: center; }
+    .admin-count { margin: 12px 0 2px; }
+    .admin-label { margin: 0; }
+    .admin-dots { display: flex; gap: 6px; margin: 10px 0; }
+    .admin-dot { width: 30px; height: 6px; }
+    .rule-copy { margin: 0; }
+    .activity-card { padding: 16px 18px 17px; }
+    .activity-title { display: flex; align-items: center; gap: 9px; margin: 0; }
+    .activity-empty { display: flex; gap: 10px; align-items: flex-start; margin-top: 12px; padding-top: 12px; }
+    .activity-symbol { margin-top: 2px; }
+    .activity-empty strong { display: block; }
+    .activity-empty p { margin: 3px 0 0; }
+    .notice { display: flex; align-items: flex-start; gap: 10px; margin-top: 14px; padding: 10px 14px; }
+    .notice svg { flex: none; margin-top: 1px; }
+    .notice p { margin: 0; }
+    .placeholder { max-width: 690px; padding: 22px; }
+    .placeholder .placeholder-mark { width: 36px; height: 36px; display: grid; place-items: center; margin-bottom: 12px; }
+    .placeholder h2 { margin: 0 0 5px; }
+    .placeholder p { margin: 0; }
+    .loading-screen { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+    .auth-screen { position: relative; isolation: isolate; min-height: 100vh; min-height: 100svh; overflow: hidden; }
+    /* 背景点保持低对比度，中心的白色光晕让表单卡片更突出，向外逐渐显出点阵。 */
+    .auth-screen::before { position: fixed; z-index: -1; inset: 0; content: ""; pointer-events: none; background-image: radial-gradient(ellipse at center, rgb(255 255 255 / 94%) 0%, rgb(255 255 255 / 76%) 36%, rgb(255 255 255 / 0%) 100%), radial-gradient(circle, rgb(71 85 105 / 19%) 1px, transparent 1.25px); background-size: 100% 100%, 13px 13px; }
+    .auth-card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 560px); align-items: center; gap: clamp(20px, 3vw, 48px); width: min(100%, 1140px, max(1000px, 70vw)); min-height: 100vh; min-height: 100svh; margin-inline: auto; padding: clamp(40px, 4vw, 64px); }
+    .auth-brand-panel { display: grid; justify-items: center; gap: 52px; min-width: 0; }
+    .auth-brand-lockup { display: flex; align-items: center; justify-content: center; gap: 24px; min-width: 0; text-decoration: none; }
+    .auth-brand-mark { display: block; width: 72px; height: 72px; flex: none; object-fit: contain; }
+    .auth-brand-wordmark { display: block; width: auto; max-width: 230px; height: 72px; object-fit: contain; }
+    .auth-tagline { max-width: 100%; margin: 0; color: var(--muted-foreground); font-size: 17px; font-weight: 600; letter-spacing: .13em; line-height: 1.8; text-align: center; }
+    .auth-form-panel { --auth-content-width: 50%; width: min(100%, 560px); min-width: 0; justify-self: center; }
+    /* 标题、反馈、字段和注册说明共用较窄内容列，避免宽屏表单横向铺展。 */
+    .auth-card .auth-title { width: min(100%, var(--auth-content-width)); margin: 0 auto 26px; font-size: 22px; font-weight: 650; line-height: 1.35; }
+    .auth-form { display: grid; justify-items: center; gap: 20px; width: 100%; }
+    .auth-form .auth-field, .auth-form .auth-submit { width: min(100%, var(--auth-content-width)); justify-self: center; }
+    .verification-code-inputs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+    .verification-code-inputs [data-slot="input-control"] { min-width: 0; }
+    .verification-code-inputs [data-slot="input"] { text-align: center; }
+    .auth-form-captcha { display: grid; gap: 0; width: min(100%, var(--auth-content-width)); max-width: 100%; min-width: 0; justify-self: center; overflow: visible; }
+    .auth-form-captcha .captcha-trigger { width: 100%; min-width: 0; }
+    .auth-form-captcha .captcha-spinner { width: 1rem; height: 1rem; }
+    .auth-form-captcha .captcha-trigger-verified { border-color: color-mix(in srgb, var(--success) 30%, transparent); background: var(--success-bg); color: var(--success-foreground); }
+    .auth-form-captcha .captcha-error { margin: 6px 0 0; color: var(--destructive-foreground); font-size: 12px; line-height: 1.4; }
+    #sellyond-hcaptcha-element { max-width: 100%; overflow-x: auto; }
+    .honeypot-field { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; left: -10000px; }
+    .auth-field { gap: 9px; }
+    .auth-field [data-slot="field-label"] { color: var(--muted-foreground); font-size: 13px; line-height: 1.4; }
+    .auth-field-label { display: inline-flex; align-items: center; gap: 8px; }
+    .auth-field-label > i, .auth-mail-icon { width: 15px; height: 15px; flex: none; color: var(--muted-foreground); }
+    .auth-mail-icon { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.25; }
+    .auth-submit { width: 100%; margin-top: 4px; }
+    .auth-switch { display: flex; align-items: center; justify-content: center; gap: 10px; width: min(100%, 68%); margin: 26px auto 0; color: var(--muted-foreground); font-size: 13px; }
+    .auth-card .feedback { width: min(100%, var(--auth-content-width)); margin: 0 auto 18px; }
+    .auth-card .form-description { width: min(100%, var(--auth-content-width)); min-width: 0; margin: -2px 0 0; color: var(--muted-foreground); font-size: 12px; line-height: 1.5; text-align: left; overflow-wrap: anywhere; }
+    .auth-card .auth-password-description { margin-top: -12px; }
+    /* 平台管理页面沿用 Ozon 页面的三层工具栏与全宽表格帧。 */
+    #platform-app-shell .page { padding-top: 18px; }
+    #platform-app-shell .main-column, #platform-app-shell .page, #platform-app-shell .page-tabs { width: 100%; min-width: 0; }
+    .registration-admin-screen { width: 100%; min-width: 0; margin-inline: auto; padding: 0 0 36px; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; }
+    .registration-admin-screen > * { min-width: 0; }
+    .registration-admin-topbar { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+    .registration-admin-status-tabs { min-width: 0; }
+    .registration-admin-tabs-scroll { max-width: 100%; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+    .registration-admin-tabs-scroll::-webkit-scrollbar { display: none; }
+    .registration-admin-tabs-scroll [data-slot='tabs-list'] { width: max-content; flex-wrap: nowrap; }
+    .registration-admin-tabs-scroll [data-slot='tabs-tab'] { flex: 0 0 auto; white-space: nowrap; }
+    .registration-admin-tabs-scroll [data-slot='badge'] { height: 18px; min-height: 18px; min-width: 2ch; padding-inline: 5px; font-size: 11px; font-variant-numeric: tabular-nums; }
+    .registration-admin-toolbar { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 12px; }
+    .registration-admin-toolbar [data-slot='input-control'] { width: 50%; min-width: min(220px, 100%); max-width: 50%; flex: 0 0 auto; }
+    .registration-admin-toolbar [data-slot='input'] { width: 100%; min-width: 0; }
+    .registration-admin-table-frame { width: 100%; min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 10px; background: var(--card); }
+    .registration-admin-table-frame [data-slot='table-container'] { width: 100%; max-width: 100%; overflow-x: auto; }
+    .registration-admin-table { width: 100%; min-width: 820px; table-layout: fixed; border-collapse: collapse; }
+    .registration-admin-table th, .registration-admin-table td { padding: 8px 10px; text-align: left; vertical-align: middle; }
+    .registration-admin-table th:first-child, .registration-admin-table td:first-child,
+    .registration-admin-table .registration-admin-name-column,
+    .registration-admin-table .registration-admin-result-column,
+    .registration-admin-invite-table td:nth-child(5) { min-width: 0; white-space: normal; overflow-wrap: anywhere; word-break: break-word; }
+    .registration-admin-table th { height: 40px; background: var(--muted); }
+    .registration-admin-table-footer td { height: 38px; border-top: 1px solid var(--border); padding: 8px 12px; background: var(--muted); color: var(--muted-foreground); font-size: 12px; }
+    .registration-admin-table-footer td:last-child { text-align: right; }
+    .registration-admin-name-column { width: 140px; }
+    .registration-admin-verified-column { width: 132px; text-align: right !important; white-space: nowrap; }
+    .registration-admin-created-column { width: 176px; text-align: right !important; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .registration-admin-actions-column { width: 148px; text-align: right !important; white-space: nowrap; }
+    .platform-flat-panel { width: 100%; min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 10px; background: var(--card); }
+    .platform-flat-panel-header { min-height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--border); background: var(--muted); }
+    .platform-flat-panel-header h2 { margin: 0; font-size: 15px; font-weight: 600; }
+    .platform-flat-panel-header p { margin: 3px 0 0; color: var(--muted-foreground); font-size: 12px; }
+    .registration-admin-settings { display: grid; padding-inline: 16px; }
+    .registration-admin-settings > label, .platform-sync-setting-row { min-height: 66px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 12px; }
+    .registration-admin-settings > label + label, .platform-sync-setting-row { border-top: 1px solid var(--border); }
+    .registration-admin-settings label > span, .platform-sync-setting-row > span { display: grid; gap: 4px; min-width: 0; }
+    .registration-admin-settings strong, .platform-sync-setting-row strong { font-size: 13px; font-weight: 600; }
+    .registration-admin-settings small, .platform-sync-setting-row small { color: var(--muted-foreground); font-size: 12px; }
+    .platform-settings-footnote { margin: 0; padding: 10px 16px; border-top: 1px solid var(--border); background: var(--muted); color: var(--muted-foreground); font-size: 12px; }
+    .platform-sync-setting-row { padding-inline: 0; }
+    .platform-sync-interval { display: flex; flex-wrap: wrap; gap: 2px; margin: 0; border: 0; border-radius: 10px; padding: 2px; background: var(--muted); }
+    .platform-sync-interval button[role='radio'] { min-height: 32px; border: 0; display: inline-flex; align-items: center; justify-content: center; padding: 0 10px; border-radius: 8px; background: transparent; color: var(--muted-foreground); font: inherit; font-size: 12px; white-space: nowrap; cursor: pointer; }
+    .platform-sync-interval button[role='radio']:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+    .platform-sync-interval button[role='radio'][aria-checked='true'] { background: var(--background); color: var(--foreground); box-shadow: 0 1px 2px rgb(0 0 0 / 6%); }
+    .platform-sync-interval button[role='radio']:disabled { cursor: not-allowed; opacity: 0.6; }
+    .platform-flat-panel .platform-sync-notice { box-sizing: border-box; width: 100%; min-width: 0; margin: 0 0 12px; border: 1px solid var(--border) !important; border-radius: 8px; padding: 10px 14px; background: var(--muted) !important; color: var(--muted-foreground); box-shadow: none; }
+    .platform-flat-panel-footer { min-height: 58px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; border-top: 1px solid var(--border); background: var(--muted); }
+    .platform-flat-panel-footer p { margin: 0; color: var(--muted-foreground); font-size: 12px; }
+    .registration-admin-invite-create { width: 100%; min-width: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--card); }
+    .registration-admin-invite-form { display: flex; min-width: 0; align-items: end; gap: 12px; padding: 12px; }
+    .registration-admin-invite-form label { display: grid; min-width: 0; flex: 1 1 0; gap: 5px; color: var(--muted-foreground); font-size: 12px; }
+    .registration-admin-invite-form [data-slot='button'] { flex: 0 0 auto; }
+    .registration-admin-invite-table { min-width: 820px; }
+    .registration-admin-invite-code-cell { min-width: 0; display: flex; align-items: center; gap: 8px; }
+    .registration-admin-invite-code-cell code { min-width: 0; color: var(--foreground); font-family: var(--font-mono, ui-monospace, monospace); font-size: 12px; overflow-wrap: anywhere; }
+    .registration-admin-invite-code-cell [data-slot='button'] { flex: 0 0 auto; padding-inline: 8px; }
+    .registration-admin-legacy-invite { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted-foreground); font-family: var(--font-mono, ui-monospace, monospace); font-size: 12px; }
+    .registration-admin-legacy-invite small { color: var(--muted-foreground); font-family: inherit; font-size: 11px; }
+    .registration-admin-invite-table th:last-child, .registration-admin-invite-table td:last-child { text-align: right; }
+    .registration-admin-invite-table th:nth-child(2), .registration-admin-invite-table td:nth-child(2) { width: 120px; }
+    .registration-admin-invite-table th:nth-child(3), .registration-admin-invite-table td:nth-child(3) { width: 140px; }
+    .registration-admin-invite-table th:nth-child(4), .registration-admin-invite-table td:nth-child(4) { width: 140px; }
+    .platform-compact-empty { min-height: 160px; display: grid; place-items: center; }
+    .platform-compact-empty [data-slot='empty'] { padding-block: 20px; }
+    .dark .registration-admin-table-frame, .dark .platform-flat-panel, .dark .registration-admin-invite-create { background: #111111; }
+    .dark .registration-admin-table th, .dark .registration-admin-table-footer td, .dark .platform-flat-panel-header, .dark .platform-settings-footnote, .dark .platform-flat-panel-footer { background: #111111; }
+    .consent-screen { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+    .consent-card { width: min(100%, 540px); padding: 28px 30px; }
+    .consent-brand { margin-bottom: 26px; }
+    .consent-card h1 { margin: 5px 0 7px; }
+    .consent-loading { margin: 12px 0 4px; padding: 14px; }
+    .consent-summary { display: grid; gap: 10px; margin: 20px 0; padding: 14px 16px; }
+    .consent-summary div { min-width: 0; display: grid; grid-template-columns: 82px minmax(0, 1fr); gap: 12px; }
+    .consent-summary dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+    .consent-scopes { margin: 18px 0 22px; }
+    .consent-scopes h2 { margin: 0 0 7px; }
+    .consent-scopes p { margin: 0; }
+    .consent-scopes ul { display: grid; gap: 5px; margin: 0; padding-left: 20px; }
+    .consent-actions { display: flex; justify-content: flex-end; gap: 9px; padding-top: 16px; }
+    .form-stack { display: grid; gap: 16px; }
+    .feedback { margin: 0 0 16px; }
+    .content-card { max-width: 980px; padding: 23px 25px; }
+    .form-card { max-width: 760px; }
+    .empty-org { max-width: 600px; }
+    .empty-org .muted-copy { max-width: 480px; margin: -3px 0 22px; }
+    .compact-form { max-width: 420px; }
+    .section-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; margin-bottom: 24px; }
+    .section-heading h1 { margin: 2px 0 3px; }
+    .section-heading .page-description { margin: 0; }
+    .form-actions { display: flex; justify-content: flex-end; padding-top: 4px; }
+    .inline-note { margin: -7px 0 18px; }
+    .permission-state { display: flex; align-items: flex-start; gap: 11px; padding: 15px 16px; }
+    .permission-state-mark { width: 32px; height: 32px; flex: none; display: grid; place-items: center; }
+    .permission-state h2 { margin: 0 0 3px; }
+    .permission-state p { margin: 0; }
+    .table-scroll { position: relative; width: 100%; overflow-x: auto; }
+    .member-cell { display: flex; align-items: center; gap: 10px; min-width: 190px; }
+    .member-cell strong, .member-cell small { display: block; }
+    .member-cell small { margin-top: 1px; }
+    .table-actions { white-space: nowrap; }
+    /* 角色权限页只控制卡片与能力行布局，不覆盖 COSS 控件的视觉尺寸。 */
+    .roles-tabs { min-width: 0; margin-top: 4px; }
+    .roles-tabs-list { width: 100%; justify-content: flex-start; gap: 12px; border-bottom: 1px solid var(--border); }
+    .roles-tabs-list [data-slot="tabs-tab"] { min-width: 0; gap: 8px; white-space: nowrap; text-align: left; }
+    .role-tab-count { flex: none; }
+    .roles-tab-panel { min-width: 0; padding-top: 14px; }
+    .role-grid-readonly { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 18px; }
+    .role-card { min-width: 0; padding: 17px; }
+    .role-card-header { display: grid; gap: 8px; }
+    .role-card-title-line { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 12px; }
+    .role-card p { margin: 0; }
+    .role-card ul { display: grid; gap: 5px; margin: 13px 0 0; padding-left: 17px; }
+    .role-card .capability-list { gap: 0; margin-top: 10px; padding-left: 0; }
+    .capability-filter-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+    .capability-filter-bar > span { margin-left: auto; }
+    .capability-groups { display: grid; gap: 14px; margin-top: 14px; }
+    .capability-group { min-width: 0; }
+    .capability-module-heading { margin: 0; padding: 8px 12px; }
+    .capability-row { display: grid; grid-template-columns: minmax(0, 1fr) 216px; align-items: center; gap: 24px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+    .capability-row:last-child { border-bottom: 0; }
+    .capability-copy { min-width: 0; }
+    .capability-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .role-card .capability-row p { margin: 3px 0 6px; }
+    .capability-switch { display: inline-flex; min-width: 0; max-width: 100%; min-height: 44px; align-items: center; justify-self: start; gap: 10px; cursor: pointer; }
+    .capability-switch-label { flex: none; white-space: nowrap; line-height: 1.4; }
+    .capability-state { min-width: 0; justify-self: start; white-space: nowrap; }
+    .planned-capabilities { margin-top: 16px; }
+    .planned-trigger { display: flex; width: 100%; min-height: 44px; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 16px; text-align: left; }
+    .planned-trigger > span:first-child { display: grid; gap: 4px; }
+    .planned-panel { padding: 0 16px 14px; }
+    .planned-panel .capability-list { display: grid; gap: 0; margin: 0; padding-left: 0; }
+    .role-sticky-reminder { position: sticky; z-index: 10; bottom: 12px; display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 12px; margin-top: 16px; padding: 12px; }
+    .role-sticky-reminder p { min-width: 0; margin: 0 auto 0 0; }
+    .capability-save { display: grid; gap: 12px; margin-top: 18px; padding-top: 16px; }
+    .capability-save-heading h2 { margin: 0; }
+    .capability-save-heading p { margin: 4px 0 0; }
+    .capability-change-list { display: grid; gap: 4px; margin: 0; padding-left: 20px; }
+    .capability-reason-field { min-width: 0; }
+    .capability-save-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+    .role-error-summary { min-width: 0; }
+    .role-error-summary h3, .role-error-summary p { margin: 0; }
+    .role-error-summary a { display: inline-block; margin-top: 4px; }
+    .reason-count { display: inline-block; margin-left: 8px; }
+    .preference-row { display: flex; align-items: center; justify-content: space-between; gap: 15px; padding: 13px 0; }
+    .preference-row strong, .preference-row small { display: block; }
+    .preference-row small { margin-top: 2px; }
+    .activity-list { display: grid; gap: 0; margin: 12px 0 0; padding: 0; }
+    .activity-list li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; }
+    .activity-list time { flex: none; }
+    /* 桌面认证栏向组合中心靠拢，避免列内居中再次放大品牌与表单的视觉距离。 */
+    @media (min-width: 901px) {
+      .auth-brand-panel { justify-items: end; }
+      .auth-form-panel { justify-self: start; }
+      .auth-card .auth-title, .auth-card .feedback, .auth-card .form-description { margin-left: 0; margin-right: 0; }
+      .auth-form .auth-field, .auth-form .auth-submit, .auth-form .form-description { justify-self: start; }
+      .auth-form-captcha { justify-self: start; }
+      .auth-switch { width: min(100%, var(--auth-content-width)); margin-left: 0; margin-right: 0; }
+    }
+    @media (min-width: 721px) and (max-width: 900px) {
+      .auth-card { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(24px, 4vw, 36px); width: 100%; padding: clamp(32px, 6vw, 56px); }
+      .auth-form-panel { --auth-content-width: 68%; }
+    }
+    @media (max-width: 720px) {
+      .auth-card { grid-template-columns: minmax(0, 1fr); align-content: center; gap: 42px; width: 100%; min-height: 100svh; padding: 36px 24px; }
+      .auth-brand-panel { gap: 23px; }
+      .auth-brand-lockup { gap: 18px; }
+      .auth-brand-mark { width: 60px; height: 60px; }
+      .auth-brand-wordmark { height: 54px; max-width: 175px; }
+      .auth-tagline { font-size: 15px; letter-spacing: .1em; }
+      .auth-form-panel { --auth-content-width: 68%; width: 100%; justify-self: center; }
+      /* 窄屏保留表单两侧留白，并使标题、反馈与字段对齐。 */
+      .auth-card .auth-title { width: min(100%, var(--auth-content-width)); margin: 0 auto 24px; text-align: left; }
+      .auth-form { gap: 18px; }
+      .auth-form .auth-field, .auth-form .auth-submit, .auth-card .form-description { width: min(100%, var(--auth-content-width)); justify-self: center; }
+      .auth-card .feedback { width: min(100%, var(--auth-content-width)); }
+      .auth-switch { width: 68%; }
+      .consent-card { padding: 24px 20px; }
+      .content-card { padding: 19px 16px; }
+      .section-heading { gap: 10px; }
+      /* 单列同样使用 minmax(0, 1fr)，列宽不随内容 min-content 扩张（#62）。 */
+      .table-scroll { margin-inline: -4px; width: calc(100% + 8px); }
+    }
+    @media (max-width: 1120px) {
+      .setup-layout { grid-template-columns: minmax(0, 1.4fr) minmax(238px, .8fr); gap: 14px; }
+    }
+    @media (max-width: 850px) {
+      /*
+       * 移动端抽屉（#56）：关闭态把侧栏整体平移到视口左侧之外并设为 hidden，
+       * 不再遮挡汉堡按钮和主内容；inert/aria-hidden 只管焦点与可访问树，不影响绘制，
+       * 因此必须由这里负责视觉隐藏。visibility 延迟到平移动画结束后再切换，
+       * 保证关闭过程可见、结束后彻底不可见也不可命中。
+       */
+      /* 打开态：回到视口内作为浮层显示，visibility 立即生效，backdrop 由下方 .mobile-open .backdrop 显示。 */
+      /*
+       * 遮罩复用 COSS Button，其尺寸变体自带固定高度（h-9），会压过 inset: 0 的拉伸，
+       * 使遮罩只覆盖顶部 36px。这里只补布局尺寸让它铺满视口，保证点击抽屉外任意位置都能关闭（#56）。
+       */
+      .setup-layout { grid-template-columns: 1fr; }
+      .side-stack { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      /* 移动浏览器在聚焦小于 16px 的表单控件时会自动放大页面；仅放大文字字号，不改变现有边框、留白和颜色。 */
+    }
+    @media (max-width: 560px) {
+      .platform-link, .divider { display: none; }
+      /* 窄屏隐藏可见的用户名与角色后，用仅读屏可见的补充文字保留当前用户与角色，使个人菜单按钮名称仍包含身份信息（Issue #39）。 */
+      .page-head { display: block; margin-bottom: 21px; }
+      .page-description { max-width: 36ch; }
+      .date-label { margin-top: 11px; }
+      .setup-card { padding: 19px 16px 16px; }
+      .card-head { gap: 8px; }
+      .setup-step { grid-template-columns: 34px minmax(0, 1fr); gap: 10px; align-items: start; padding: 14px 0; }
+      .step-number { width: 30px; height: 30px; }
+      .step-action { grid-column: 2; justify-self: start; margin-top: 3px; }
+      .step-detail { max-width: 38ch; }
+      .side-stack { grid-template-columns: 1fr; }
+      .notice { margin-top: 16px; }
+    }
+
+#root { width:100%; max-width:none; min-height:100vh; margin:0; text-align:left; }
+
+.page { width: 100%; }
+.page-head { align-items: center; margin-bottom: 24px; }
+.section-heading { align-items: center; margin-bottom: 20px; }
+
+@media (max-width: 1023px) {
+  .section-heading { align-items: flex-start; }
+  /* 组织侧栏会压缩 900px 附近的主内容；在可读宽度足够前保持卡片单列。 */
+  .role-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (min-width: 768px) and (max-width: 1023px) {
+  .capability-row { grid-template-columns: minmax(0, 1fr) 196px; column-gap: 16px; }
+}
+@media (max-width: 767px) {
+  .capability-row { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .capability-switch, .capability-state { grid-column: 1; justify-self: start; max-width: 100%; }
+}
+.page-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  margin: 0 0 24px;
+  padding: 0 0 18px;
+}
+.page-heading-copy { min-width: 0; }
+.page-heading .eyebrow { margin: 0 0 5px; }
+.page-heading h1 { margin: 0; }
+.page-heading .page-description { margin-top: 6px; }
+.page-heading-meta { flex: none; display: flex; align-items: center; gap: 8px; }
+.page-content { max-width: 1120px; padding: 24px 26px 26px; }
+.page-content .page-heading { margin-bottom: 24px; }
+.page-form-group { min-width: 0; margin: 0; padding: 18px; }
+.page-form-group legend { padding: 0 8px; }
+.page-form-group .form-grid { display: grid; gap: 18px 20px; }
+.organization-form, .settings-form { gap: 20px; }
+.organization-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.organization-form-grid .wide { grid-column: 1 / -1; }
+.organization-form textarea { min-height: 116px; }
+.settings-form { max-width: 820px; }
+.settings-profile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.page-content > .form-actions, .page-content form > .form-actions { padding-top: 18px; }
+.member-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: -4px 0 20px; }
+.member-summary-item { min-width: 0; display: grid; gap: 6px; padding: 14px 16px; }
+.page-content .table-scroll { overflow: auto; }
+.table-scroll-hint { display: none; }
+.page-content table { min-width: 700px; }
+.role-grid { gap: 16px; }
+.role-card { padding: 20px; }
+.role-card .capability-list { margin-top: 14px; }
+.capability-row { padding: 12px 0; }
+    .setup-progress { gap: 0; margin: 8px 0 18px; }
+.capability-save { grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 12px 20px; margin-top: 20px; padding: 18px; }
+.capability-save-heading, .capability-change-list, .role-error-summary, .capability-reason-field { grid-column: 1 / -1; }
+.capability-save-actions { align-self: end; grid-column: 2; }
+.planned-capabilities { padding: 14px 16px; }
+.setup-layout { gap: 16px; }
+.setup-card { padding: 22px; }
+.setup-step { grid-template-columns: 32px minmax(0, 1fr) auto; padding: 14px 0; }
+/* 步骤尾列：操作与“已完成”状态共用独立第三列，保证各行状态右对齐、行高一致。 */
+.step-tail { min-width: 72px; display: flex; align-items: center; justify-content: flex-end; }
+.step-tail-content { display: grid; justify-items: end; gap: 5px; }
+.step-status { display: block; line-height: 20px; }
+.rule-card, .activity-card { padding: 18px; }
+
+@media (max-width: 850px) {
+  .page-content { padding: 21px 20px 22px; }
+  .setup-card { padding: 20px; }
+  .member-summary { gap: 9px; }
+  .member-summary-item { padding: 12px; }
+  .role-card { padding: 18px; }
+}
+@media (max-width: 560px) {
+  .page-heading { align-items: flex-start; gap: 12px; margin-bottom: 20px; padding-bottom: 15px; }
+  .page-heading .page-description { max-width: 32ch; }
+  .page-heading-meta { padding-top: 18px; }
+  .page-content { padding: 18px 14px 20px; }
+  .page-content .page-heading { margin-bottom: 18px; }
+  .page-form-group { padding: 14px 12px; }
+  .organization-form-grid, .settings-profile-grid { grid-template-columns: minmax(0, 1fr); }
+  .organization-form-grid .wide { grid-column: auto; }
+  .member-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin-bottom: 15px; }
+  .member-summary-item { gap: 5px; padding: 10px 9px; }
+  .setup-step { grid-template-columns: 34px minmax(0, 1fr); }
+  .step-tail { min-width: 0; grid-column: 2; justify-content: flex-start; margin-top: 3px; }
+  .step-tail-content { justify-items: start; }
+  .role-grid { gap: 12px; }
+  .role-card { padding: 15px; }
+  .role-grid-readonly { grid-template-columns: minmax(0, 1fr); }
+  .roles-tabs-list { gap: 2px; }
+  .roles-tabs-list [data-slot="tabs-tab"] { flex: 1 1 50%; justify-content: flex-start; gap: 4px; padding-inline: 4px; font-size: 0.75rem; }
+  .roles-tabs-list .role-tab-count { font-size: 0.6875rem; }
+  .capability-filter-bar { align-items: flex-start; }
+  .capability-filter-bar > span { margin-left: 0; }
+  .capability-save { grid-template-columns: minmax(0, 1fr); padding: 14px; }
+  .capability-save-actions { grid-column: 1; justify-content: flex-start; }
+  .capability-row { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .capability-switch, .capability-state { grid-column: 1; justify-self: start; max-width: 100%; }
+  .role-sticky-reminder { align-items: stretch; justify-content: flex-start; }
+  .role-sticky-reminder p { flex-basis: 100%; }
+  .page-content .table-scroll { margin-inline: -2px; width: calc(100% + 4px); }
+  .page-content .table-scroll-hint { display: block; padding: 7px 9px; }
+  /*
+   * 当前页标签（#58）：作为汉堡按钮右侧的独立文字显示，按钮本身保持 COSS icon-lg 尺寸不变。
+   * 只做布局：单行显示，空间不足时省略号截断，避免挤压右侧个人菜单或换行撑高 52px 顶栏。
+   */
+}
+
+@media (max-width: 360px) {
+  /* 极窄视口将筛选分段控件折行为两行，避免挤出角色卡片。 */
+  .capability-filter-bar [role="group"] { width: 100%; min-width: 0; max-width: 100%; flex-wrap: wrap; }
+  .capability-filter-bar [role="group"] > button { min-width: 0; flex: 1 1 7rem; white-space: normal; }
+  /* 320px 视口保留角色和计数的完整内容，通过文字换行避免横向溢出。 */
+  .roles-tabs-list [data-slot="tabs-tab"] { white-space: normal; }
+}
+
+@media (max-width: 640px) {
+  .registration-admin-toolbar [data-slot='input-control'] { width: 100%; min-width: 0; max-width: 100%; }
+  .registration-admin-invite-form { align-items: stretch; flex-wrap: wrap; }
+  .registration-admin-invite-form label { flex: 1 1 calc(50% - 6px); }
+  .registration-admin-invite-form label:nth-child(3) { flex-basis: 100%; }
+  .registration-admin-invite-form [data-slot='button'] { margin-left: auto; }
+  .platform-flat-panel-header, .platform-flat-panel-footer { align-items: flex-start; flex-wrap: wrap; }
+  .platform-sync-setting-row { align-items: flex-start; flex-direction: column; }
+  .platform-sync-interval { max-width: 100%; }
+}
+

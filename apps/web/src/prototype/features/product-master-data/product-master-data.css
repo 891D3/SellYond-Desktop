@@ -1,0 +1,158 @@
+/* 商品主数据页面、SKU 向导与详情弹层的专属布局。 */
+
+.prototype-table-frame .prototype-product-table { width: max(99rem, 100%); min-width: 99rem; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
+.prototype-column-product { width: 18rem; }
+.prototype-column-code { width: 11rem; }
+/* 商品与编码列在横向滚动时固定；单元格有不透明底色，避免滚动列文字从下方透出。 */
+.prototype-product-table thead th:nth-child(-n + 2), .prototype-product-table tbody td:nth-child(-n + 2) { position: sticky; z-index: 2; background: var(--card); }
+.prototype-product-table thead th { background: var(--muted); }
+.prototype-product-table thead th:nth-child(-n + 2) { z-index: 4; background: var(--muted); }
+.prototype-product-table thead th:first-child, .prototype-product-table tbody td:first-child { left: 0; }
+.prototype-product-table thead th:nth-child(2), .prototype-product-table tbody td:nth-child(2) { left: 18rem; box-shadow: 1px 0 var(--border); }
+.prototype-product-table tbody td { border-bottom: 1px solid var(--border); }
+.prototype-product-table tbody tr:hover td:nth-child(-n + 2) { background: color-mix(in srgb, var(--card), var(--color-black) 2%); }
+.prototype-product-table tbody tr:last-child { border-bottom: 1px solid var(--border); }
+.prototype-product-table [data-obscured-by-frozen] { color: transparent; text-shadow: none; }
+.prototype-product-cell { display: flex; min-width: 14rem; align-items: center; gap: .75rem; text-align: left; }
+.prototype-product-image { width: 3rem; height: 3rem; flex: none; border: 1px solid var(--border); border-radius: .625rem; background: #f4f4f4 url('/docs/prototypes/master-data/assets/synthetic-catalog-products.png') 0 0 / 200% 200% no-repeat; }
+.prototype-product-image.mitt { background-position: 100% 0; }
+.prototype-product-image.organizer { background-position: 0 100%; }
+.prototype-product-image.bowl { background-position: 100% 100%; }
+.prototype-product-copy { display: grid; gap: .125rem; }
+.prototype-table-number { font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* 多规格与尺寸字段常有两三行内容；增加行距，避免表格信息挤在一起。 */
+.prototype-product-table tbody td:nth-child(3) .whitespace-pre-line,
+.prototype-product-table tbody td:nth-child(4) .prototype-table-number { line-height: 1.6; }
+.prototype-variant-summary { display: block; min-width: 0; max-height: 3.2em; overflow: hidden; white-space: pre-line; line-height: 1.6; }
+
+/* 商品向导强调字段文字本身，避免彩色标签图标分散注意力。 */
+.prototype-product-dialog .prototype-field-label-icon { display: none; }
+
+/* SKU 步骤按属性编辑和组合预览分区；包装字段直接放在对应的组合行内。 */
+.prototype-sku-step { display: grid; min-width: 0; gap: 1rem; }
+.prototype-sku-editor-section, .prototype-sku-preview-section { display: grid; min-width: 0; align-content: start; gap: .75rem; }
+.prototype-sku-section-heading { align-items: center; margin-bottom: 0; }
+.prototype-sku-editor-panel, .prototype-sku-preview-panel { display: grid; min-width: 0; gap: 1rem; }
+.prototype-sku-attributes-card { min-width: 0; }
+.prototype-sku-attributes-head { display: grid; grid-template-columns: minmax(10rem, .8fr) minmax(0, 1.6fr) 2.25rem; align-items: center; gap: .75rem; }
+.prototype-sku-attribute-list { display: grid; gap: .5rem; }
+.prototype-sku-attribute-row { display: grid; grid-template-columns: minmax(10rem, .8fr) minmax(0, 1.6fr) 2.25rem; align-items: end; gap: .75rem; }
+.prototype-sku-attribute-row > .prototype-field { min-width: 0; }
+.prototype-sku-attribute-values { display: grid; min-width: 0; gap: .5rem; }
+.prototype-sku-value-list { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; }
+.prototype-sku-value-list:empty { display: none; }
+.prototype-sku-value-chip { display: inline-flex; align-items: center; gap: .25rem; }
+.prototype-sku-value-chip button { margin: -.125rem -.25rem -.125rem 0; }
+.prototype-sku-value-entry { display: flex; min-width: 0; gap: .5rem; }
+.prototype-sku-value-entry > input { min-width: 0; flex: 1; }
+.prototype-sku-value-entry > button { flex: none; }
+.prototype-sku-preview-heading { margin-top: .25rem; }
+.prototype-sku-refresh-alert { margin-top: -.5rem; }
+.prototype-sku-preview-table { width: 100%; min-width: 44rem; table-layout: fixed; }
+.prototype-sku-preview-table th:nth-child(1) { width: 12%; }
+.prototype-sku-preview-table th:nth-child(2) { width: 16%; }
+.prototype-sku-preview-table th:nth-child(3) { width: 12%; }
+.prototype-sku-preview-table th:nth-child(4) { width: 60%; }
+.prototype-sku-preview-table td { vertical-align: middle; }
+.prototype-sku-preview-table td > input { min-width: 0; }
+.prototype-sku-image-cell { position: relative; display: inline-flex; align-items: center; }
+.prototype-sku-image { display: grid; width: 3.5rem; height: 3.5rem; place-items: center; overflow: hidden; padding: .25rem; }
+.prototype-sku-image img { width: 100%; height: 100%; border-radius: calc(var(--radius-lg) - 2px); object-fit: contain; }
+.prototype-sku-image .prototype-product-image { width: 2.75rem; height: 2.75rem; }
+.prototype-sku-image-remove { position: absolute; top: -.375rem; right: -.375rem; }
+.prototype-sku-packaging-inline { display: grid; min-width: 0; gap: .375rem; }
+.prototype-sku-packaging-fields { display: grid; min-width: 0; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .375rem; }
+.prototype-sku-packaging-fields > * { min-width: 0; }
+.prototype-sku-packaging-fields input { min-width: 0; }
+.prototype-sku-empty { min-height: 0; flex: none; gap: .5rem; padding-block: 1.25rem; }
+.prototype-mobile-table-hint { display: none; margin: -.5rem 0 0; color: var(--muted-foreground); font-size: .75rem; }
+.prototype-wizard-footer { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.prototype-wizard-footer .prototype-muted { margin-right: auto; }
+.prototype-product-dialog [data-slot="dialog-footer"].prototype-dialog-footer { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.prototype-dialog-footer > .prototype-muted { margin-right: auto; text-align: left; }
+.prototype-product-dialog .prototype-dialog-footer > .prototype-muted { color: var(--muted-foreground); }
+.prototype-dialog-footer-actions { display: flex; align-items: center; gap: .5rem; }
+.prototype-info-note { display: grid; gap: .25rem; border-left: 1px solid var(--foreground); padding: .125rem 0 .125rem .75rem; color: var(--muted-foreground); }
+.prototype-info-note strong { color: var(--foreground); font-weight: 600; }
+.prototype-field-error { margin: .25rem 0 0; color: var(--destructive); }
+.prototype-supplier-step, .prototype-review-step { display: grid; align-content: start; gap: 1rem; }
+.prototype-supplier-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.prototype-supplier-heading h3, .prototype-supplier-heading p { margin: 0; }
+.prototype-supplier-heading h3 { margin-bottom: .25rem; }
+.prototype-offer-list { display: grid; gap: .75rem; }
+.prototype-offer-card { min-width: 0; }
+.prototype-offer-card-heading { display: flex; align-items: center; justify-content: space-between; padding: .75rem 1rem .25rem; }
+.prototype-offer-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; padding: .75rem 1rem 1rem; }
+.prototype-offer-fields > * { min-width: 0; }
+.prototype-offer-empty { min-height: 0; gap: .5rem; padding: 1rem; }
+.prototype-review-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+.prototype-review-summary > div { display: grid; gap: .25rem; padding: .75rem; }
+.prototype-review-summary span { color: var(--muted-foreground); }
+.prototype-review-summary strong { min-width: 0; overflow-wrap: anywhere; font-weight: 500; }
+.prototype-product-dialog { width: min(calc(54.3rem + 100px), calc(100vw - 2rem)); }
+.prototype-product-detail-dialog { width: min(68rem, calc(100vw - 2rem)); max-height: min(86dvh, 60rem); }
+.prototype-product-detail-header { border-bottom: 1px solid var(--border); }
+.prototype-product-detail-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; padding-right: 2rem; }
+.prototype-product-detail-heading [data-slot="dialog-description"] { margin-top: .25rem; }
+.prototype-product-detail-panel { display: grid; min-height: 0; gap: 1.125rem; overflow-y: auto; padding: 1rem 1.5rem 1.5rem; }
+.prototype-product-detail-overview { display: grid; grid-template-columns: 5rem minmax(10rem, 1fr) repeat(3, minmax(7rem, auto)); align-items: center; gap: 1rem; }
+.prototype-product-detail-image { width: 5rem; height: 5rem; background-size: 200% 200%; }
+.prototype-product-detail-overview-main { display: grid; min-width: 0; gap: .25rem; }
+.prototype-product-detail-overview-main > span { color: var(--muted-foreground); }
+.prototype-product-detail-stats { display: contents; }
+.prototype-product-detail-stats > div { display: grid; gap: .25rem; min-width: 0; }
+.prototype-product-detail-stats > div > span { color: var(--muted-foreground); }
+.prototype-product-detail-stats > div > strong { font-weight: 500; }
+.prototype-product-detail-section { display: grid; gap: .625rem; min-width: 0; }
+.prototype-product-detail-section > h3, .prototype-product-detail-section-heading h3 { margin: 0; }
+.prototype-product-detail-section-heading { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.prototype-product-detail-section-heading > span { color: var(--muted-foreground); }
+.prototype-product-detail-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 1rem; margin: 0; border-top: 1px solid var(--border); }
+.prototype-product-detail-fields > div { display: grid; grid-template-columns: minmax(5.25rem, .7fr) minmax(0, 1.3fr); align-items: baseline; gap: .5rem; border-bottom: 1px solid var(--border); padding: .625rem 0; }
+.prototype-product-detail-fields dt { color: var(--muted-foreground); }
+.prototype-product-detail-fields dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.prototype-product-detail-fields-wide { grid-column: 1 / -1; }
+.prototype-product-detail-variants { display: grid; gap: .5rem; }
+.prototype-product-detail-variants > div { display: flex; align-items: center; justify-content: space-between; gap: .75rem; border-bottom: 1px solid var(--border); padding: .625rem 0; }
+.prototype-product-detail-variants > div > span:last-child, .prototype-product-detail-variants > p { color: var(--muted-foreground); }
+.prototype-product-detail-variants > p { margin: 0; }
+.prototype-product-detail-supplier-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.prototype-product-detail-section .prototype-table-frame { flex: none; }
+.prototype-product-detail-section .prototype-table-frame table { min-width: 54rem; }
+.prototype-product-detail-dialog [data-slot="dialog-footer"] { border-top: 1px solid var(--border); padding-block: .75rem; }
+.prototype-product-info-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); align-items: start; gap: 1.25rem 1rem; }
+.prototype-product-code-field { grid-column: span 4; }
+.prototype-product-category-field { grid-column: span 5; }
+.prototype-product-brand-field { grid-column: span 3; }
+.prototype-product-code-row { display: flex; width: 100%; min-width: 0; align-items: center; gap: .5rem; }
+.prototype-product-code-input { min-width: 0; }
+.prototype-product-info-grid input { line-height: 1rem; }
+.prototype-product-info-grid input::placeholder { color: var(--muted-foreground); opacity: .55; font-size: .75rem; line-height: 1.5; }
+.prototype-product-dialog ::placeholder { color: var(--muted-foreground); opacity: .55; font-size: .75rem; line-height: 1.5; }
+.prototype-optional-label { margin-left: .25rem; color: var(--muted-foreground); }
+.prototype-product-name-field, .prototype-product-specs-field, .prototype-product-description-field { grid-column: 1 / -1; }
+.prototype-product-description-field [data-slot="textarea-control"] { min-height: 6rem; }
+.prototype-product-specs-heading { margin-bottom: .75rem; }
+.prototype-product-specs-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 9.5rem)); gap: .75rem; }
+.prototype-product-unit { color: var(--muted-foreground); }
+.prototype-product-specs-hint { margin: .5rem 0 0; color: var(--muted-foreground); }
+.prototype-product-images-field { grid-column: 1 / -1; min-width: 0; }
+.prototype-product-images-heading { display: flex; align-items: baseline; gap: .625rem; margin-bottom: .625rem; }
+.prototype-product-images-heading .prototype-product-specs-heading { margin-bottom: 0; }
+/* 图片数量与区块标题采用相同字号，便于用户快速辨认主图和详情图的上传进度。 */
+.prototype-product-images-layout { display: grid; grid-template-columns: 10.5rem minmax(0, 1fr); align-items: stretch; gap: .75rem; }
+.prototype-product-image-collection { min-width: 0; }
+.prototype-product-image-dropzone { min-width: 0; border: 1px dashed var(--border); border-radius: var(--radius-lg); background: var(--background); padding: .375rem .5rem; transition: border-color .15s ease, background-color .15s ease; }
+.prototype-product-image-dropzone.is-dragging { border-color: var(--primary); background: var(--accent); }
+.prototype-detail-image-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .5rem; }
+.prototype-image-upload-slot { position: relative; display: grid; min-width: 0; justify-items: center; gap: .375rem; }
+.prototype-image-upload-trigger { position: relative; display: grid; width: 100%; height: auto; min-height: 0; aspect-ratio: 1; place-items: center; overflow: hidden; border-style: dashed; padding: .25rem; }
+.prototype-image-upload-trigger img { width: 100%; height: 100%; border-radius: calc(var(--radius-lg) - 2px); object-fit: contain; }
+.prototype-image-upload-empty { display: grid; justify-items: center; gap: .25rem; color: var(--muted-foreground); line-height: 1; }
+.prototype-image-remove { position: absolute; top: .25rem; right: .25rem; z-index: 1; }
+.prototype-image-pending { position: absolute; right: .25rem; bottom: .25rem; background: var(--background); font-size: .625rem; }
+/* 主图框铺满图库与拖放区的整体高度；图片保持完整显示，空白由白底容器承接。 */
+.prototype-image-upload-slot.is-featured { height: 100%; grid-template-rows: minmax(0, 1fr); }
+.prototype-image-upload-slot.is-featured .prototype-image-upload-trigger { width: 100%; height: 100%; min-height: 0; aspect-ratio: auto; }
+.prototype-detail-upload-actions { display: flex; min-height: 2.5rem; align-items: center; justify-content: space-between; gap: .75rem; margin-top: .5rem; }
+.prototype-detail-upload-actions > div { display: flex; flex: 0 0 auto; gap: .5rem; }

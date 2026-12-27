@@ -1,0 +1,19 @@
+{
+  "idempotency_key": "run_01JGB9X2M4K8P:finish",
+  "schema_version": "1.0.0",
+  "status": "PARTIAL",
+  "finished_at": "2026-12-27T03:05:12Z",
+  "failure_code": null,
+  "error_summary": "1 SKU failed (6460388537): table load timeout",
+  "stats": {
+    "skus_discovered": 18,
+    "skus_scraped": 17,
+    "queries_scraped": 642,
+    "serp_checked": 5,
+    "chunks_sent": 20,
+    "errors_count": 1
+  },
+  "failed_skus": [
+    "6460388537"
+  ]
+}

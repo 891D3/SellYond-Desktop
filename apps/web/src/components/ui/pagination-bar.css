@@ -1,0 +1,30 @@
+/* 窄屏时分页摘要和范围各占一行，导航保留第二行居中。 */
+@media (max-width: 640px) {
+  .pagination-bar-sides {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+    gap: 8px;
+  }
+
+  .pagination-bar-sides > [data-slot="pagination-bar-start"],
+  .pagination-bar-sides > [data-slot="pagination-bar-end"] {
+    grid-column: 1;
+    width: 100%;
+    min-width: 0;
+    flex: none;
+  }
+
+  .pagination-bar-sides > [data-slot="pagination-bar-start"] {
+    grid-row: 1;
+  }
+
+  .pagination-bar-sides > [data-slot="pagination-bar-end"] {
+    grid-row: 2;
+  }
+
+  .pagination-bar-sides > [data-slot="pagination-bar-end"] {
+    justify-content: flex-start;
+    text-align: left;
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "name": "sellyond",
+  "private": true,
+  "packageManager": "pnpm@12.6.0",
+  "scripts": {
+    "dev": "pnpm --filter @sellyond/web dev",
+    "dev:server": "pnpm --filter @sellyond/server dev",
+    "dev:main": "node scripts/local-dev-stack.mjs main",
+    "dev:branch": "node scripts/local-dev-stack.mjs branch",
+    "ci:local": "node scripts/local-ci-vm.mjs",
+    "ci:github:poll": "bash ops/ci/run-github-pr-ci-poll.sh",
+    "ci:github:qa": "bash ops/ci/run-github-pr-qa-poll.sh",
+    "ci:github:post-merge-qa": "bash ops/ci/run-github-post-merge-qa-poll.sh",
+    "ci:local:guest": "node scripts/local-ci.mjs --guest",
+    "build": "pnpm -r build",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r typecheck",
+    "check:ephemeral-api": "pnpm --filter @sellyond/server exec node --env-file-if-exists=../../.env.local --import tsx ../../scripts/check-ephemeral-api.mjs",
+    "test:ozon-orders-request-guard": "node --import ./apps/server/node_modules/tsx/dist/loader.mjs --test apps/web/tests/unit/latest-orders-request-guard.test.ts",
+    "test:automation": "node --import ./apps/server/node_modules/tsx/dist/loader.mjs --test scripts/*.test.mjs ops/ci/local-test-database.test.mjs ops/ci/run-github-pr-ci-poll.test.mjs ops/ci/run-github-pr-qa-poll.test.mjs ops/ci/run-github-post-merge-qa-poll.test.mjs",
+    "test:deployed": "node ./node_modules/@playwright/test/cli.js test --config playwright.deployed.config.ts",
+    "test:e2e": "pnpm --filter @sellyond/web build && node --env-file-if-exists=.env.local ./node_modules/@playwright/test/cli.js test",
+    "test:e2e:locked": "node scripts/run-e2e-locked.mjs pnpm test:e2e",
+    "agent:next": "node scripts/local-agent-next.mjs",
+    "agent:run": "node scripts/local-agent-runner.mjs",
+    "agent:merge": "node scripts/local-agent-merge.mjs"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.4.0",
+    "@playwright/test": "^1.56.1",
+    "typescript": "~5.9.3"
+  }
+}

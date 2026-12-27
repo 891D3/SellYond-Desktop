@@ -1,0 +1,156 @@
+/* Ozon 订单管理与在线商品页共用的页面级样式基准；只补充两页样式，不改变全局 COSS 组件尺寸。 */
+.ozon-page {
+  --ozon-secondary: var(--foreground-secondary);
+  --ozon-muted: var(--foreground-muted);
+  --ozon-border: var(--border);
+  --ozon-border-soft: var(--border-soft);
+  --ozon-surface: var(--surface-subtle);
+  --ozon-radius-dialog: 14px;
+  --ozon-radius-frame: 10px;
+  --ozon-radius-control: 8px;
+  --ozon-radius-compact: 6px;
+  --ozon-radius-micro: 5px;
+  --ozon-radius-chip: 4px;
+  --ozon-row-hover: color-mix(in srgb, var(--card), var(--color-black) 2%);
+  --ozon-row-selected: color-mix(in srgb, var(--card), var(--color-black) 4%);
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  isolation: isolate;
+}
+
+/* 列表页仅通过共享 COSS compact 变体选择控件尺寸。 */
+
+.dark .ozon-page {
+  --ozon-row-hover: color-mix(in srgb, var(--card), var(--color-white) 2%);
+  --ozon-row-selected: color-mix(in srgb, var(--card), var(--color-white) 4%);
+}
+
+/* 页面工具栏共用操作按钮的布局与尺寸。 */
+.ozon-page-actions {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ozon-page-actions [data-slot="button"] {
+  border-radius: var(--ozon-radius-control);
+  font-size: 13px;
+}
+
+/* 第 2 层：紧凑左对齐筛选条。 */
+.ozon-filter-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* 第 3 层：单一表格帧与表头/行分割线视觉契约。 */
+.ozon-pages-table-frame {
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  overflow: hidden;
+  padding-bottom: 0;
+  border: 1px solid var(--ozon-border);
+  border-radius: var(--ozon-radius-frame);
+  background: var(--background);
+  box-shadow: none;
+}
+
+.ozon-pages-table-frame [data-slot="table-container"] {
+  overflow-x: auto;
+}
+
+.ozon-pages-table {
+  border-spacing: 0;
+}
+
+.ozon-pages-table thead th {
+  height: auto;
+  border-bottom: 1px solid var(--ozon-border);
+  background: var(--ozon-surface);
+  padding: 9px 12px;
+  color: var(--ozon-muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-align: left;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+/* 分页栏统一为 #fafafa 底、10px 圆角与 12px 次级文字；两页保留各自三栏结构。 */
+.ozon-pagination-bar {
+  display: grid;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 0;
+  border-top: 1px solid var(--ozon-border);
+  border-radius: 0;
+  background: var(--ozon-surface);
+  color: var(--ozon-muted);
+  font-size: 12px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 页面内语义徽标统一 20px 高、11px 字号与 5px 圆角；不改变其他页面。 */
+.ozon-page [data-slot="badge"] {
+  height: 20px;
+  min-height: 20px;
+  border-radius: var(--ozon-radius-micro);
+  padding-inline: 7px;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.ozon-page [data-slot="badge"][class~="bg-success/8"] {
+  background: var(--success-bg);
+}
+
+.ozon-page [data-slot="badge"][class~="bg-warning/8"] {
+  background: var(--warning-bg);
+}
+
+.ozon-page [data-slot="badge"][class~="bg-info/8"] {
+  background: var(--info-bg);
+}
+
+.ozon-page [data-slot="badge"][class~="bg-destructive/8"] {
+  background: var(--danger-bg);
+}
+
+/* 抽屉、画廊与标签打印弹窗共用语义 token，保留既有焦点、滚动与命中区行为。 */
+:is(.ozon-order-drawer, .ozon-mapping-drawer, .ozon-image-gallery, .ozon-label-dialog) {
+  --ozon-secondary: var(--foreground-secondary);
+  --ozon-muted: var(--foreground-muted);
+  --ozon-border: var(--border);
+  --ozon-border-soft: var(--border-soft);
+  --ozon-surface: var(--surface-subtle);
+  --ozon-radius-dialog: 14px;
+  --ozon-radius-frame: 10px;
+  --ozon-radius-control: 8px;
+  --ozon-radius-compact: 6px;
+  --ozon-radius-micro: 5px;
+  --ozon-radius-chip: 4px;
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}

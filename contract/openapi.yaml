@@ -1,0 +1,456 @@
+openapi: 3.1.0
+info:
+  title: Ozon Search Visibility Ingestion API
+  version: 1.0.0
+  description: >
+    Shared REST JSON contract between Agent 1 (Local Browser Collector) and
+    Agent 2 (Backend Ingestion + Attribution Engine + Dashboard) hosted on 127.0.0.1.
+servers:
+  - url: /api/v1
+    description: Relative API v1 base path (hosted on 127.0.0.1)
+
+security:
+  - BearerAuth: []
+
+paths:
+  /health:
+    get:
+      summary: Health check and contract version negotiation
+      security: []
+      responses:
+        "200":
+          description: Service healthy
+          headers:
+            X-Contract-Version:
+              schema: { type: string, example: "1.0.0" }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, contract_version, server_time]
+                properties:
+                  status: { type: string, enum: [ok, degraded] }
+                  contract_version: { type: string, example: "1.0.0" }
+                  server_time: { type: string, format: date-time }
+
+  /jobs/pending:
+    get:
+      summary: Fetch pending SERP check and priority SKU jobs
+      parameters:
+        - name: store_name
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 20, maximum: 100 }
+      responses:
+        "200":
+          description: Pending job queue
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [watch_skus, serp_jobs]
+                properties:
+                  watch_skus:
+                    type: array
+                    items: { type: string }
+                  serp_jobs:
+                    type: array
+                    items:
+                      type: object
+                      required: [job_id, sku, query_raw, region]
+                      properties:
+                        job_id: { type: string }
+                        sku: { type: string }
+                        query_raw: { type: string }
+                        region: { type: string, default: "Москва" }
+                        priority: { type: integer, default: 10 }
+
+  /runs:
+    post:
+      summary: Start a collection run
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RunStartRequest"
+      responses:
+        "200":
+          description: Run created or replayed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [run_id, status, server_time]
+                properties:
+                  run_id: { type: string }
+                  status: { type: string, enum: [RUNNING] }
+                  server_time: { type: string, format: date-time }
+        "409":
+          description: Idempotency key conflict with different payload
+
+  /runs/{run_id}/sku-snapshots:
+    post:
+      summary: Ingest chunk of My Products rolling 7-day SKU snapshots
+      parameters:
+        - $ref: "#/components/parameters/RunId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SkuSnapshotChunk"
+      responses:
+        "200":
+          description: All rows accepted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IngestResponse" }
+        "207":
+          description: Partial row acceptance
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IngestResponse" }
+
+  /runs/{run_id}/query-snapshots:
+    post:
+      summary: Ingest chunk of single-SKU Product Queries rows
+      parameters:
+        - $ref: "#/components/parameters/RunId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QuerySnapshotChunk"
+      responses:
+        "200":
+          description: All rows accepted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IngestResponse" }
+        "207":
+          description: Partial row acceptance
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IngestResponse" }
+
+  /runs/{run_id}/serp-checks:
+    post:
+      summary: Ingest free SERP position check from explainer page
+      parameters:
+        - $ref: "#/components/parameters/RunId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SerpCheckRequest"
+      responses:
+        "200":
+          description: SERP check accepted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IngestResponse" }
+
+  /runs/{run_id}/finish:
+    post:
+      summary: Finish collection run and trigger materialized view refresh
+      parameters:
+        - $ref: "#/components/parameters/RunId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RunFinishRequest"
+      responses:
+        "200":
+          description: Run finalized
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [run_id, status]
+                properties:
+                  run_id: { type: string }
+                  status: { type: string, enum: [SUCCEEDED, PARTIAL, FAILED] }
+                  views_refreshed: { type: boolean }
+
+  /translations/upsert:
+    post:
+      summary: Upsert Russian-to-Chinese term translations (never overwrites human_verified=true)
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [idempotency_key, schema_version, items]
+              properties:
+                idempotency_key: { type: string }
+                schema_version: { type: string, example: "1.0.0" }
+                items:
+                  type: array
+                  items:
+                    type: object
+                    required: [query_norm, query_sample_ru, zh_translation]
+                    properties:
+                      query_norm: { type: string }
+                      query_sample_ru: { type: string }
+                      token_set_norm: { type: [string, "null"] }
+                      zh_translation: { type: string }
+                      zh_intent_note: { type: [string, "null"] }
+                      human_verified: { type: boolean, default: false }
+      responses:
+        "200":
+          description: Translations upserted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IngestResponse" }
+
+  /optimization-batches:
+    post:
+      summary: Register or sync a listing keyword optimization event (D0)
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [idempotency_key, schema_version, sku, effective_at, batch_type, changed_fields]
+              properties:
+                idempotency_key: { type: string }
+                schema_version: { type: string, example: "1.0.0" }
+                batch_id: { type: [string, "null"] }
+                sku: { type: string }
+                effective_at: { type: string, format: date-time }
+                batch_type: { type: string, enum: [title, tags, description, price_promo, mixed] }
+                changed_fields:
+                  type: array
+                  items: { type: string }
+                target_keywords:
+                  type: array
+                  items: { type: string }
+                removed_keywords:
+                  type: array
+                  items: { type: string }
+                confounder_flags:
+                  type: array
+                  items: { type: string, enum: [price_change, promo_active, oos_event, ads_changed] }
+                hypothesis: { type: [string, "null"] }
+      responses:
+        "200":
+          description: Batch registered
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [batch_id, status]
+                properties:
+                  batch_id: { type: string }
+                  status: { type: string }
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+
+  parameters:
+    RunId:
+      name: run_id
+      in: path
+      required: true
+      schema: { type: string }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, minLength: 8, maxLength: 128 }
+
+  schemas:
+    FailureCode:
+      type: [string, "null"]
+      enum: [AUTH_EXPIRED, DOM_CHANGED, UPSTREAM_STALE, DATA_ANOMALY, RATE_LIMITED, CAPTCHA, NETWORK_ERROR, null]
+
+    RunStartRequest:
+      type: object
+      required: [idempotency_key, schema_version, collector_version, store_name, source_type, snapshot_date, started_at]
+      properties:
+        idempotency_key: { type: string }
+        schema_version: { type: string, example: "1.0.0" }
+        collector_version: { type: string, example: "1.0.0" }
+        store_name: { type: string, example: "DemoStore" }
+        source_type: { type: string, enum: [daily_full, sku_only, serp_only] }
+        snapshot_date: { type: string, format: date }
+        started_at: { type: string, format: date-time }
+
+    SkuSnapshotRow:
+      type: object
+      required: [sku, buyers_searched, ordered_items]
+      properties:
+        sku: { type: string }
+        offer_id: { type: [string, "null"] }
+        product_name: { type: [string, "null"] }
+        listing_status: { type: [string, "null"] }
+        buyers_searched: { type: integer, minimum: 0 }
+        buyers_seen: { type: [integer, "null"] }
+        avg_position: { type: [number, "null"] }
+        search_to_card_cvr: { type: [number, "null"] }
+        search_to_order_cvr: { type: [number, "null"] }
+        ordered_items: { type: integer, minimum: 0 }
+        ordered_items_wow_pct: { type: [number, "null"] }
+        ordered_amount_cny: { type: [number, "null"] }
+        ordered_amount_wow_pct: { type: [number, "null"] }
+
+    SkuSnapshotChunk:
+      type: object
+      required: [idempotency_key, schema_version, chunk_index, period_days, window_start, window_end, captured_at, rows]
+      properties:
+        idempotency_key: { type: string }
+        schema_version: { type: string, example: "1.0.0" }
+        chunk_index: { type: integer, minimum: 0 }
+        total_chunks: { type: integer, minimum: 1 }
+        period_days: { type: integer, default: 7 }
+        window_start: { type: string, format: date }
+        window_end: { type: string, format: date }
+        window_label_raw: { type: [string, "null"] }
+        captured_at: { type: string, format: date-time }
+        rows:
+          type: array
+          maxItems: 200
+          items: { $ref: "#/components/schemas/SkuSnapshotRow" }
+
+    QuerySnapshotRow:
+      type: object
+      required: [is_summary_row, rank_in_table, query_raw, buyers_searched, ordered_items]
+      properties:
+        is_summary_row: { type: boolean }
+        rank_in_table: { type: integer, minimum: 0 }
+        query_raw: { type: string }
+        buyers_searched: { type: integer, minimum: 0 }
+        buyers_seen: { type: [integer, "null"] }
+        avg_position: { type: [number, "null"] }
+        search_to_card_cvr: { type: [number, "null"] }
+        search_to_order_cvr: { type: [number, "null"] }
+        ordered_items: { type: integer, minimum: 0 }
+        ordered_items_wow_pct: { type: [number, "null"] }
+        ordered_amount_cny: { type: [number, "null"] }
+
+    QuerySnapshotChunk:
+      type: object
+      required: [idempotency_key, schema_version, sku, chunk_index, period_days, window_start, window_end, captured_at, rows]
+      properties:
+        idempotency_key: { type: string }
+        schema_version: { type: string, example: "1.0.0" }
+        sku: { type: string }
+        chunk_index: { type: integer, minimum: 0 }
+        total_chunks: { type: integer, minimum: 1 }
+        period_days: { type: integer, default: 7 }
+        window_start: { type: string, format: date }
+        window_end: { type: string, format: date }
+        platform_filter: { type: string, default: "all" }
+        sort_coverage:
+          type: array
+          items: { type: string }
+        captured_at: { type: string, format: date-time }
+        rows:
+          type: array
+          maxItems: 200
+          items: { $ref: "#/components/schemas/QuerySnapshotRow" }
+
+    SerpCheckRequest:
+      type: object
+      required: [idempotency_key, schema_version, target_sku, query_raw, region, platform, checked_at, own_result, competitors_top10]
+      properties:
+        idempotency_key: { type: string }
+        schema_version: { type: string, example: "1.0.0" }
+        job_id: { type: [string, "null"] }
+        target_sku: { type: string }
+        query_raw: { type: string }
+        region: { type: string, default: "Москва" }
+        platform: { type: string, default: "main" }
+        checked_at: { type: string, format: date-time }
+        own_result:
+          type: object
+          required: [found_in_top_n]
+          properties:
+            found_in_top_n: { type: boolean }
+            rank_pos: { type: [integer, "null"] }
+            has_warning: { type: boolean, default: false }
+            warning_text: { type: [string, "null"] }
+            relevance_score: { type: [number, "null"] }
+            ad_status: { type: [string, "null"] }
+            cpc_bid_cny: { type: [number, "null"] }
+            price_cny: { type: [number, "null"] }
+            rating: { type: [number, "null"] }
+            review_count: { type: [integer, "null"] }
+        competitors_top10:
+          type: array
+          items:
+            type: object
+            required: [rank_pos, sku]
+            properties:
+              rank_pos: { type: integer }
+              sku: { type: string }
+              seller_name: { type: [string, "null"] }
+              ad_status: { type: [string, "null"] }
+              cpc_bid_cny: { type: [number, "null"] }
+              relevance_score: { type: [number, "null"] }
+              price_cny: { type: [number, "null"] }
+              rating: { type: [number, "null"] }
+              review_count: { type: [integer, "null"] }
+
+    RunFinishRequest:
+      type: object
+      required: [idempotency_key, schema_version, status, finished_at, stats]
+      properties:
+        idempotency_key: { type: string }
+        schema_version: { type: string, example: "1.0.0" }
+        status: { type: string, enum: [SUCCEEDED, PARTIAL, FAILED] }
+        finished_at: { type: string, format: date-time }
+        failure_code: { $ref: "#/components/schemas/FailureCode" }
+        error_summary: { type: [string, "null"] }
+        stats:
+          type: object
+          required: [skus_discovered, skus_scraped, queries_scraped, serp_checked, chunks_sent, errors_count]
+          properties:
+            skus_discovered: { type: integer }
+            skus_scraped: { type: integer }
+            queries_scraped: { type: integer }
+            serp_checked: { type: integer }
+            chunks_sent: { type: integer }
+            errors_count: { type: integer }
+        failed_skus:
+          type: array
+          items: { type: string }
+
+    IngestResponse:
+      type: object
+      required: [accepted_count, deduped_count, rejected_count, errors]
+      properties:
+        accepted_count: { type: integer }
+        deduped_count: { type: integer }
+        rejected_count: { type: integer }
+        errors:
+          type: array
+          items:
+            type: object
+            required: [row_index, field, reason]
+            properties:
+              row_index: { type: integer }
+              field: { type: string }
+              reason: { type: string }

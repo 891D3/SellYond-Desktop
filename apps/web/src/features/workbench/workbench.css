@@ -1,0 +1,181 @@
+.workbench-workbench {
+  --wb-blue: oklch(62.3% .214 259.815);
+  --wb-violet: oklch(60.6% .25 292.717);
+  --wb-emerald: oklch(69.6% .17 162.48);
+  --wb-amber: oklch(76.9% .188 70.08);
+  --wb-rose: oklch(64.5% .246 16.439);
+  display: grid; min-height: 0; flex: 1; align-content: start; gap: 3rem; overflow: visible; padding-bottom: 1.5rem;
+}
+.workbench-workbench-section { display: grid; gap: 1.25rem; }
+.workbench-workbench-section-heading { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.workbench-workbench-section-heading h2 { margin: 0; font-size: 1rem; font-weight: 600; line-height: 1.4; }
+.workbench-workbench-section-heading p { flex-basis: 100%; margin: 0; color: var(--muted-foreground); font-size: .75rem; }
+.workbench-workbench-subheading { display: flex; align-items: center; gap: .5rem; margin-top: .25rem; }
+.workbench-workbench-subheading h2 { margin: 0; font-size: .9375rem; font-weight: 600; }
+.workbench-workbench i[class^='fi-rr-'] { display: inline-flex; line-height: 1; }
+
+/* 图标色块：浅色底 + 同色图标；data-solid 为渐变实心版，用于区块标题、指标卡和任务列头。 */
+.workbench-icon-chip { display: inline-grid; flex: none; width: 2.25rem; height: 2.25rem; place-items: center; border-radius: .75rem; background: color-mix(in oklab, var(--c) 14%, transparent); color: var(--c); font-size: 1rem; }
+.workbench-icon-chip[data-size='sm'] { width: 1.75rem; height: 1.75rem; border-radius: .5625rem; font-size: .8125rem; }
+.workbench-icon-chip[data-size='lg'] { width: 2.5rem; height: 2.5rem; border-radius: .875rem; font-size: 1.125rem; }
+.workbench-icon-chip[data-solid='true'] { background: linear-gradient(135deg, var(--c), var(--c2)); color: white; box-shadow: 0 6px 14px -6px color-mix(in oklab, var(--c) 70%, transparent); }
+/* 卡片标题前带图标色块时，图标与文字水平排列、垂直居中。 */
+.workbench-card-title { display: flex; align-items: center; gap: .5rem; }
+.workbench-complete-name { display: inline-flex; align-items: center; gap: .5rem; }
+
+/* 环形进度：SVG 从 12 点方向开始绘制，描边为渐变；数值变化时平滑过渡。 */
+.workbench-ring { position: relative; display: grid; flex: none; width: 7.5rem; height: 7.5rem; place-items: center; }
+.workbench-ring[data-size='sm'] { width: 4.75rem; height: 4.75rem; }
+.workbench-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.workbench-ring circle { fill: none; stroke-width: 9; }
+.workbench-ring-track { stroke: color-mix(in oklab, var(--foreground) 8%, transparent); }
+.workbench-ring-value { stroke-linecap: round; transition: stroke-dashoffset .6s ease; }
+.workbench-ring-label { position: relative; display: grid; justify-items: center; line-height: 1.1; }
+.workbench-ring-label strong { font-size: 1.5rem; font-weight: 650; letter-spacing: -.02em; }
+.workbench-ring[data-size='sm'] .workbench-ring-label strong { font-size: 1rem; }
+.workbench-ring-label span { color: var(--muted-foreground); font-size: .6875rem; }
+.workbench-ring[data-size='sm'] .workbench-ring-label span { display: none; }
+
+/* 初始化引导：左侧渐变欢迎区 + 进度环，右侧步骤时间线；窄屏上下堆叠。 */
+.workbench-setup-card { display: grid; grid-template-columns: minmax(17rem, 22rem) minmax(0, 1fr); overflow: hidden; }
+.workbench-setup-hero {
+  position: relative; display: flex; flex-direction: column; gap: 1.25rem; padding: 1.75rem;
+  background:
+    radial-gradient(120% 80% at 0% 0%, color-mix(in oklab, var(--wb-blue) 22%, transparent), transparent 60%),
+    radial-gradient(90% 70% at 100% 100%, color-mix(in oklab, var(--wb-violet) 20%, transparent), transparent 65%),
+    var(--card);
+  border-right: 1px solid var(--border);
+}
+.workbench-setup-eyebrow { width: fit-content; border: 1px solid color-mix(in oklab, var(--wb-blue) 30%, transparent); border-radius: 999px; background: color-mix(in oklab, var(--card) 70%, transparent); padding: .125rem .625rem; color: var(--wb-blue); font-size: .6875rem; font-weight: 600; letter-spacing: .04em; }
+.workbench-setup-hero-copy h3 { margin: 0; font-size: 1.375rem; font-weight: 650; letter-spacing: -.02em; }
+.workbench-setup-hero-copy p { margin: .375rem 0 0; color: var(--muted-foreground); font-size: .8125rem; line-height: 1.6; }
+.workbench-setup-hero-progress { display: flex; align-items: center; gap: 1rem; }
+.workbench-setup-hero-progress > div { display: grid; gap: .25rem; }
+.workbench-setup-count { font-size: .9375rem; font-weight: 600; }
+.workbench-setup-hero-progress span { color: var(--muted-foreground); font-size: .75rem; line-height: 1.5; }
+.workbench-setup-tools { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: auto; }
+.workbench-setup-note { color: var(--muted-foreground); font-size: .75rem; line-height: 1.5; }
+.workbench-setup-timeline { display: grid; margin: 0; padding: 1rem 1.25rem; list-style: none; }
+.workbench-setup-item { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 1rem; border-radius: 1rem; padding: .875rem; transition: background-color .2s ease; }
+.workbench-setup-item[data-state='current'] { background: color-mix(in oklab, var(--wb-blue) 7%, transparent); }
+/* 步骤之间的连线：已完成步骤后为实线，其余为虚线。 */
+.workbench-setup-item:not(:last-child)::before { content: ''; position: absolute; top: calc(.875rem + 2.5rem); bottom: -.875rem; left: calc(.875rem + 1.25rem - .5px); border-left: 1px dashed var(--border); }
+.workbench-setup-item[data-state='done']:not(:last-child)::before { border-left: 1.5px solid var(--foreground); }
+.workbench-setup-node { position: relative; z-index: 1; display: grid; width: 2.5rem; height: 2.5rem; place-items: center; border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--muted-foreground); font-size: 1rem; }
+.workbench-setup-item[data-state='done'] .workbench-setup-node { border-color: var(--foreground); background: var(--foreground); color: var(--background); }
+.workbench-setup-item[data-state='current'] .workbench-setup-node { border-color: var(--wb-blue); color: var(--wb-blue); box-shadow: 0 0 0 4px color-mix(in oklab, var(--wb-blue) 16%, transparent); }
+/* 每一步使用自己的强调色：未开始为浅色图标块，当前步骤为同色渐变实心 + 外发光，已完成为绿色实心对勾。 */
+.workbench-setup-item[data-state='todo'] .workbench-setup-node { border-color: transparent; background: color-mix(in oklab, var(--step) 13%, var(--card)); color: var(--step); }
+.workbench-setup-item[data-state='current'] { background: color-mix(in oklab, var(--step) 8%, transparent); }
+.workbench-setup-item[data-state='current'] .workbench-setup-node { border-color: transparent; background: linear-gradient(135deg, var(--step), color-mix(in oklab, var(--step) 60%, var(--wb-violet))); color: white; box-shadow: 0 0 0 4px color-mix(in oklab, var(--step) 18%, transparent); }
+.workbench-setup-item[data-state='done'] .workbench-setup-node { border-color: transparent; background: var(--wb-emerald); color: white; }
+.workbench-setup-item[data-state='done']:not(:last-child)::before { border-left: 1.5px solid var(--wb-emerald); }
+.workbench-setup-item-step { display: inline-flex; align-items: center; gap: .375rem; }
+.workbench-setup-item-step i { font-size: .625rem; }
+.workbench-setup-eyebrow { display: inline-flex; align-items: center; gap: .375rem; }
+.workbench-setup-item-copy { display: grid; min-width: 0; gap: .125rem; }
+.workbench-setup-item-step { color: var(--muted-foreground); font-size: .6875rem; }
+.workbench-setup-item-copy strong { font-size: .9375rem; font-weight: 600; }
+.workbench-setup-item-copy p { margin: 0; color: var(--muted-foreground); font-size: .8125rem; }
+.workbench-setup-item-action { display: flex; align-items: center; gap: .5rem; }
+
+/* 逻辑说明：沿用提示信息样式，文字前一条黑色细竖线，竖线高度随文字行数。 */
+.workbench-logic-notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem 1.5rem; }
+.workbench-logic-group { display: grid; align-content: start; gap: .375rem; border-left: 1px solid var(--foreground); padding: .125rem 0 .125rem .75rem; color: var(--muted-foreground); font-size: .75rem; line-height: 1.6; }
+.workbench-logic-group h3 { margin: 0; color: var(--foreground); font-size: .8125rem; font-weight: 600; }
+.workbench-logic-group ul { display: grid; gap: .25rem; margin: 0; padding-left: 1rem; list-style: disc; }
+
+/* 数据看板：彩色指标卡（带迷你走势）、维护趋势柱状图与完整度。 */
+.workbench-board { display: grid; gap: 1rem; }
+.workbench-kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
+.workbench-kpi { gap: .75rem; overflow: hidden; padding: 1.25rem; background: linear-gradient(160deg, color-mix(in oklab, var(--kpi-color) 11%, var(--card)) 0%, var(--card) 55%); }
+.workbench-kpi-head { display: flex; align-items: center; justify-content: space-between; }
+.workbench-kpi-label { color: var(--muted-foreground); font-size: .8125rem; font-weight: 500; }
+.workbench-kpi-icon { display: grid; width: 2.25rem; height: 2.25rem; place-items: center; border-radius: .75rem; background: color-mix(in oklab, var(--kpi-color) 15%, transparent); color: var(--kpi-color); font-size: 1rem; }
+.workbench-kpi-value { display: flex; align-items: baseline; gap: .5rem; }
+.workbench-kpi-value strong { font-size: 2rem; font-weight: 650; line-height: 1; letter-spacing: -.03em; }
+.workbench-kpi-delta { border-radius: 999px; background: color-mix(in oklab, var(--kpi-color) 14%, transparent); padding: .0625rem .5rem; color: color-mix(in oklab, var(--kpi-color) 80%, var(--foreground)); font-size: .6875rem; font-weight: 600; }
+/* 变化胶囊按好坏着色：正向为绿色，负向为红色；箭头方向只表示增减。 */
+.workbench-kpi-delta { display: inline-flex; align-items: center; gap: .25rem; }
+.workbench-kpi-delta[data-good='true'] { background: color-mix(in oklab, var(--wb-emerald) 14%, transparent); color: color-mix(in oklab, var(--wb-emerald) 75%, var(--foreground)); }
+.workbench-kpi-delta[data-good='false'] { background: color-mix(in oklab, var(--wb-rose) 14%, transparent); color: color-mix(in oklab, var(--wb-rose) 75%, var(--foreground)); }
+.workbench-kpi-foot { display: flex; align-items: flex-end; justify-content: space-between; gap: .75rem; color: var(--muted-foreground); font-size: .75rem; }
+.workbench-sparkline { flex: none; width: 6.5rem; height: 2.25rem; overflow: visible; }
+.workbench-sparkline-line { fill: none; stroke: var(--kpi-color); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.workbench-kpi-breakdown { display: flex; flex-wrap: wrap; gap: .375rem .75rem; color: var(--muted-foreground); font-size: .6875rem; }
+.workbench-kpi-breakdown > span { display: inline-flex; align-items: center; gap: .25rem; white-space: nowrap; }
+.workbench-kpi-breakdown i { width: .4375rem; height: .4375rem; border-radius: 50%; background: var(--status-color); }
+.workbench-board-row { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 1rem; }
+.workbench-chart-legend { display: flex; flex-wrap: wrap; gap: .75rem; color: var(--muted-foreground); font-size: .75rem; }
+.workbench-chart-legend > span { display: inline-flex; align-items: center; gap: .375rem; }
+.workbench-legend-dot { width: .5rem; height: .5rem; border-radius: 999px; background: var(--dot); }
+.workbench-legend-line { width: .875rem; border-top: 2px dashed var(--dot); }
+.workbench-monthly-chart-wrap { width: 100%; overflow-x: auto; }
+.workbench-monthly-chart { display: block; width: 100%; min-width: 34rem; height: 14rem; overflow: visible; }
+.workbench-monthly-gridline { stroke: var(--border); stroke-width: 1; opacity: .7; }
+.workbench-monthly-line { fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.workbench-monthly-orders { stroke: var(--wb-blue); }
+.workbench-monthly-sales { stroke: var(--wb-violet); stroke-dasharray: 6 5; }
+.workbench-monthly-point { stroke: var(--card); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.workbench-monthly-point-orders { fill: var(--wb-blue); }
+.workbench-monthly-point-sales { fill: var(--wb-violet); }
+.workbench-monthly-label { fill: var(--muted-foreground); font-size: 11px; }
+.workbench-bar-chart { display: grid; gap: .5rem; }
+.workbench-bar-plot { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); align-items: end; gap: .75rem; height: 12rem; background: repeating-linear-gradient(to top, color-mix(in oklab, var(--foreground) 7%, transparent) 0 1px, transparent 1px 25%); }
+.workbench-bar-col { display: flex; height: 100%; flex-direction: column; align-items: center; justify-content: flex-end; gap: .375rem; }
+.workbench-bar-total { color: var(--muted-foreground); font-size: .6875rem; font-variant-numeric: tabular-nums; }
+.workbench-bar-stack { display: flex; width: min(1.125rem, 38%); height: var(--h); flex-direction: column-reverse; gap: 2px; overflow: hidden; border-radius: .375rem .375rem .25rem .25rem; transition: height .4s ease; }
+.workbench-bar-stack > span { flex-basis: 0; min-height: 3px; }
+.workbench-bar-axis { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .75rem; color: var(--muted-foreground); font-size: .6875rem; text-align: center; }
+.workbench-complete-summary { display: flex; align-items: center; gap: 1rem; margin-bottom: 1.25rem; }
+.workbench-complete-summary > div { display: grid; gap: .125rem; }
+.workbench-complete-summary strong { font-size: 1.125rem; font-weight: 650; }
+.workbench-complete-summary span { color: var(--muted-foreground); font-size: .75rem; }
+.workbench-complete-list { display: grid; gap: .875rem; margin: 0; padding: 0; list-style: none; }
+.workbench-complete-list li { display: grid; gap: .375rem; }
+.workbench-complete-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.workbench-complete-row > span { color: var(--muted-foreground); font-size: .75rem; font-variant-numeric: tabular-nums; }
+/* 彩色条形进度：底色为强调色浅色，填充为同色渐变。 */
+.workbench-meter { height: .5rem; overflow: hidden; border-radius: 999px; background: color-mix(in oklab, var(--c) 14%, transparent); }
+.workbench-meter > span { display: block; width: var(--w); height: 100%; border-radius: inherit; background: linear-gradient(90deg, color-mix(in oklab, var(--c) 55%, white), var(--c)); transition: width .4s ease; }
+
+/* 任务看板：三列看板 + 右侧近期动态时间线；列底色带一点该列状态色。 */
+.workbench-task-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(17rem, 21rem); align-items: start; gap: 1rem; }
+.workbench-task-board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: 1rem; }
+.workbench-task-column { display: grid; align-content: start; gap: .625rem; border-radius: 1.125rem; background: color-mix(in oklab, var(--col) 6%, var(--muted)); padding: .75rem; }
+.workbench-task-column-head { display: flex; align-items: center; gap: .5rem; padding: .25rem .25rem .375rem; font-size: .8125rem; font-weight: 600; }
+.workbench-task-column-dot { width: .5rem; height: .5rem; border-radius: 999px; background: var(--col); box-shadow: 0 0 0 3px color-mix(in oklab, var(--col) 22%, transparent); }
+.workbench-task-count { margin-left: auto; border-radius: 999px; background: var(--card); padding: 0 .5rem; color: var(--muted-foreground); font-size: .75rem; font-weight: 500; }
+.workbench-task-card { display: grid; gap: .625rem; border: 1px solid var(--border); border-radius: .875rem; background: var(--card); padding: .875rem; box-shadow: 0 1px 2px rgb(0 0 0 / 4%); transition: transform .15s ease, box-shadow .15s ease; }
+.workbench-task-card:hover { transform: translateY(-1px); box-shadow: 0 6px 16px -6px rgb(0 0 0 / 14%); }
+.workbench-task-card strong { font-size: .8125rem; font-weight: 600; line-height: 1.45; }
+.workbench-task-card[data-done='true'] strong { color: var(--muted-foreground); }
+.workbench-task-tag { width: fit-content; border-radius: 999px; background: color-mix(in oklab, var(--tag) 13%, transparent); padding: .0625rem .5rem; color: color-mix(in oklab, var(--tag) 85%, var(--foreground)); font-size: .6875rem; font-weight: 600; }
+.workbench-task-tag { display: inline-flex; align-items: center; gap: .25rem; }
+.workbench-task-due[data-done='true'] { color: color-mix(in oklab, var(--wb-emerald) 80%, var(--foreground)); }
+.workbench-task-progress { display: flex; align-items: center; gap: .5rem; color: var(--muted-foreground); font-size: .6875rem; }
+.workbench-task-progress .workbench-meter { flex: 1; height: .375rem; }
+.workbench-task-foot { display: flex; align-items: center; justify-content: space-between; gap: .5rem; color: var(--muted-foreground); font-size: .75rem; }
+.workbench-task-owner { display: inline-flex; align-items: center; gap: .375rem; }
+.workbench-task-avatar { display: grid; width: 1.375rem; height: 1.375rem; place-items: center; border-radius: 999px; background: var(--av); color: white; font-size: .625rem; font-style: normal; font-weight: 600; }
+.workbench-task-due { display: inline-flex; align-items: center; gap: .25rem; font-variant-numeric: tabular-nums; }
+.workbench-activity { display: grid; gap: 1.125rem; margin: 0; padding: 0; list-style: none; }
+.workbench-activity li { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .75rem; }
+.workbench-activity li:not(:last-child)::before { content: ''; position: absolute; top: 2.25rem; bottom: -1.125rem; left: calc(1rem - .5px); border-left: 1px solid var(--border); }
+.workbench-activity-icon { display: grid; width: 2rem; height: 2rem; place-items: center; border-radius: 999px; background: color-mix(in oklab, var(--c) 14%, transparent); color: var(--c); font-size: .875rem; }
+.workbench-activity p { margin: 0; font-size: .8125rem; line-height: 1.5; }
+.workbench-activity span { color: var(--muted-foreground); font-size: .75rem; }
+@media (max-width: 1280px) {
+  .workbench-task-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 1024px) {
+  .workbench-setup-card { grid-template-columns: minmax(0, 1fr); }
+  .workbench-setup-hero { border-right: 0; border-bottom: 1px solid var(--border); }
+  .workbench-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .workbench-board-row { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .workbench-setup-item { grid-template-columns: auto minmax(0, 1fr); }
+  .workbench-setup-item-action { grid-column: 2; }
+  .workbench-kpi-grid, .workbench-task-board { grid-template-columns: minmax(0, 1fr); }
+}

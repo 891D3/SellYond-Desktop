@@ -1,0 +1,17 @@
+{
+  "idempotency_key": "run_01JGB9X2M4K9Q:finish",
+  "schema_version": "1.0.0",
+  "status": "FAILED",
+  "finished_at": "2026-12-27T03:00:08Z",
+  "failure_code": "AUTH_EXPIRED",
+  "error_summary": "Lotmi session redirected to login page; halted immediately to avoid retries.",
+  "stats": {
+    "skus_discovered": 0,
+    "skus_scraped": 0,
+    "queries_scraped": 0,
+    "serp_checked": 0,
+    "chunks_sent": 0,
+    "errors_count": 1
+  },
+  "failed_skus": []
+}

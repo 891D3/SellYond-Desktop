@@ -1,0 +1,113 @@
+/* 正式应用壳的布局样式与业务页面布局分开维护；控件外观仍由 COSS 默认样式提供。 */
+.skip-link { position: fixed; z-index: 100; top: 8px; left: 8px; }
+.app { --sidebar-width: 222px; position: relative; width: 100%; height: 100vh; min-height: 100vh; display: grid; grid-template-columns: var(--sidebar-width) minmax(0, 1fr); overflow: hidden; }
+.sidebar { position: relative; top: auto; height: 100vh; min-height: 0; display: flex; flex-direction: column; padding: 20px 14px 14px; }
+.sidebar-toggle { position: absolute; z-index: 6; top: 10px; left: calc(var(--sidebar-width) - 18px); width: 32px; height: 32px; }
+.brand { display: flex; align-items: center; gap: 10px; padding: 2px 8px 8px; }
+.brand-mark { width: 44px; height: 44px; flex: none; object-fit: contain; }
+.brand-lockup { min-width: 0; display: flex; flex-direction: column; align-items: center; }
+.brand-wordmark { display: block; width: 80px; height: auto; }
+.brand-caption { display: block; margin-top: -2px; color: var(--muted-foreground); font-size: .625rem; line-height: 1.2; text-align: center; white-space: nowrap; }
+.nav-icon { display: inline-block; flex: none; line-height: 1; }
+.ozon-brand-icon { width: 16px; height: 16px; object-fit: contain; }
+.nav { display: grid; align-content: start; gap: 4px; margin-top: 21px; }
+.app-sidebar-context { display: contents; }
+.nav-link { position: relative; display: flex; gap: 9px; align-items: center; }
+.nav-link[aria-current="page"]::before { display: none; }
+.nav-group { display: grid; gap: 2px; }
+.platform-nav-heading { margin: 8px 8px 3px; color: var(--muted-foreground); font-size: .6875rem; font-weight: 600; letter-spacing: .04em; }
+.nav-group-toggle { width: 100%; }
+.nav-group-toggle .nav-chevron { width: 10px; height: 10px; margin-left: auto; font-size: 10px; }
+.nav-submenu { display: grid; gap: 1px; margin: 0 0 4px 15px; border-left: 1px solid var(--sidebar-border); padding-left: 8px; }
+.nav-submenu[hidden] { display: none; }
+.app:not(.sidebar-collapsed) .nav-link-sub > i { display: none; }
+.sidebar-footer { margin-top: auto; min-width: 0; }
+.sidebar-version { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 5px 8px; margin-top: 0; padding: 10px 2px; border-top: 1px solid var(--sidebar-border); }
+.sidebar-version a { text-underline-offset: 2px; }
+.sidebar-version-short { display: none; }
+.sidebar-bottom { min-width: 0; padding: 4px 0 0; }
+.sidebar-organization { display: flex; min-width: 0; align-items: center; gap: 9px; padding: 6px 2px 0; }
+.sidebar-organization > span:last-child { display: grid; min-width: 0; gap: 0; line-height: 1.2; }
+.sidebar-organization strong { overflow: hidden; font-size: .75rem; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+.sidebar-organization small { color: var(--muted-foreground); font-size: .6875rem; line-height: 1.2; }
+.sidebar-collapsed { --sidebar-width: 72px; }
+.sidebar-collapsed .sidebar { padding-inline: 8px; }
+.sidebar-collapsed .brand { justify-content: center; padding-inline: 0; }
+.sidebar-collapsed .nav-link > span,
+.sidebar-collapsed .platform-nav-heading,
+.sidebar-collapsed .nav-group-toggle .nav-chevron,
+.sidebar-collapsed .sidebar-version-full { display: none; }
+/* 折叠态只保留图形标识，字标与副标题不参与压缩，防止溢出 72px 侧栏。 */
+.sidebar-collapsed .brand-lockup { display: none; }
+.sidebar-collapsed .brand-mark { width: 40px; height: 40px; }
+/* 40px 图形标识占 x=16–56；折叠按钮从 x=56 开始，避免遮挡品牌图形。 */
+.sidebar-collapsed .sidebar-toggle { left: calc(var(--sidebar-width) - 16px); }
+.sidebar-collapsed .sidebar-version a { display: none; }
+.sidebar-collapsed .nav-link { justify-content: center; gap: 0; padding-inline: 0; }
+.sidebar-collapsed .nav-submenu { margin-left: 0; border: 0; padding-left: 0; }
+.sidebar-collapsed .sidebar-version { padding-inline: 0; text-align: center; }
+.sidebar-collapsed .sidebar-version-short { display: inline; }
+.sidebar-collapsed .sidebar-organization { justify-content: center; }
+.sidebar-collapsed .sidebar-organization > span:last-child { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
+.main-column { min-width: 0; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+.main-column::-webkit-scrollbar, .page-tabs-list::-webkit-scrollbar { display: none; }
+.topbar { position: sticky; z-index: 5; top: 0; height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--border); background: var(--background); padding: 0 clamp(18px, 2vw, 32px); }
+.topbar-left { min-width: 0; flex: 1; display: flex; align-items: center; gap: 14px; }
+.crumb { min-width: 0; display: flex; align-items: center; gap: .5rem; color: var(--muted-foreground); font-size: .8125rem; }
+.crumb > span:first-child { min-width: 0; max-width: min(36vw, 420px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crumb > span:not(:first-child), .crumb strong { flex-shrink: 0; white-space: nowrap; }
+.crumb strong { color: var(--foreground); font-weight: 600; }
+.top-actions { min-width: 0; display: flex; align-items: center; gap: 12px; }
+.user-button { min-width: 0; max-width: 100%; display: flex; align-items: center; gap: 9px; margin-right: -5px; }
+.user-button > [data-slot="avatar"], .user-chevron { flex-shrink: 0; }
+.user-meta { min-width: 0; width: max-content; flex-shrink: 0; max-width: min(28vw, 240px); font-size: .75rem; font-weight: 400; line-height: 1.2; text-align: left; }
+.user-name, .user-role { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.user-name { font-weight: 600; }
+.user-role { color: var(--muted-foreground); }
+.user-meta-sr { display: none; }
+.user-chevron { width: 10px; height: 10px; font-size: 10px; line-height: 1; }
+.mobile-menu { display: none; }
+.page { width: 100%; margin: 0; padding: 0 24px 40px; }
+.backdrop { display: none; }
+.nav-chevron { transition: transform 150ms ease; }
+.nav-chevron-collapsed { transform: rotate(-90deg); }
+.mobile-current-page { display: none; }
+.page-tabs { min-width: 0; }
+.page-tabs-list { width: 100%; justify-content: flex-start; overflow-x: auto; border-bottom: 1px solid var(--border); padding-top: 4px; scrollbar-width: none; }
+.page-tab-item { display: inline-flex; flex: none; align-items: center; }
+.page-tab-close { flex: none; }
+.page-tab-panel { min-width: 0; padding-top: 4px; }
+.mobile-open .backdrop { display: block; }
+
+@media (max-width: 1120px) {
+  .sidebar { padding-inline: 12px; }
+  .topbar { padding-inline: 22px; }
+  .page { padding-inline: 22px; }
+}
+
+@media (max-width: 850px) {
+  .app { display: block; width: 100%; height: 100vh; min-height: 100vh; overflow: visible; }
+  .sidebar-toggle { display: none; }
+  .main-column { height: 100%; overflow-y: auto; }
+  .sidebar { position: fixed; z-index: 30; left: 0; top: 0; width: min(292px, 84vw); height: 100vh; transform: translateX(calc(-100% - 20px)); visibility: hidden; transition: transform 180ms ease, visibility 0s linear 180ms; }
+  .mobile-open .sidebar { transform: none; visibility: visible; transition: transform 180ms ease, visibility 0s linear 0s; }
+  .backdrop { position: fixed; z-index: 25; inset: 0; width: 100%; height: 100%; }
+  .mobile-menu { display: grid; }
+  .user-button { margin-right: 0; }
+  .topbar { height: 52px; padding: 0 18px; gap: 12px; }
+  .topbar-left { display: flex; align-items: center; gap: 12px; }
+  .page { padding: 29px 20px 42px; }
+}
+
+@media (max-width: 560px) {
+  .app { height: 100dvh; min-height: 100vh; }
+  .sidebar { left: 0; top: 0; width: min(292px, 84vw); height: 100dvh; }
+  .topbar { padding-inline: 14px; }
+  .crumb { display: none; }
+  .top-actions { margin-left: auto; }
+  .user-meta { display: none; }
+  .user-meta-sr { display: block; position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
+  .page { padding: 25px 16px 38px; }
+  .page-tabs-list { margin-inline: -2px; width: calc(100% + 4px); }
+  .mobile-current-page { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}

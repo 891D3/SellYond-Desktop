@@ -1,0 +1,70 @@
+{
+  "idempotency_key": "chunk_01JGB9X2M4K8P_q_6753400672_0",
+  "schema_version": "1.0.0",
+  "sku": "6753400672",
+  "chunk_index": 0,
+  "total_chunks": 1,
+  "period_days": 7,
+  "window_start": "2026-12-19",
+  "window_end": "2026-12-25",
+  "platform_filter": "all",
+  "sort_coverage": [
+    "buyers_searched_desc",
+    "ordered_items_desc"
+  ],
+  "captured_at": "2026-12-27T03:01:25Z",
+  "rows": [
+    {
+      "is_summary_row": true,
+      "rank_in_table": 0,
+      "query_raw": "总计和平均值",
+      "buyers_searched": 27522,
+      "buyers_seen": null,
+      "avg_position": null,
+      "search_to_card_cvr": null,
+      "search_to_order_cvr": null,
+      "ordered_items": 0,
+      "ordered_items_wow_pct": null,
+      "ordered_amount_cny": 0.0
+    },
+    {
+      "is_summary_row": false,
+      "rank_in_table": 1,
+      "query_raw": "скатерть на стол",
+      "buyers_searched": 20768,
+      "buyers_seen": null,
+      "avg_position": null,
+      "search_to_card_cvr": null,
+      "search_to_order_cvr": null,
+      "ordered_items": 0,
+      "ordered_items_wow_pct": null,
+      "ordered_amount_cny": 0.0
+    },
+    {
+      "is_summary_row": false,
+      "rank_in_table": 2,
+      "query_raw": "салфетки на стол сервировочные",
+      "buyers_searched": 2229,
+      "buyers_seen": null,
+      "avg_position": null,
+      "search_to_card_cvr": null,
+      "search_to_order_cvr": null,
+      "ordered_items": 0,
+      "ordered_items_wow_pct": null,
+      "ordered_amount_cny": 0.0
+    },
+    {
+      "is_summary_row": false,
+      "rank_in_table": 8,
+      "query_raw": "плейсматы из китая",
+      "buyers_searched": 1,
+      "buyers_seen": null,
+      "avg_position": null,
+      "search_to_card_cvr": null,
+      "search_to_order_cvr": null,
+      "ordered_items": 0,
+      "ordered_items_wow_pct": null,
+      "ordered_amount_cny": 0.0
+    }
+  ]
+}

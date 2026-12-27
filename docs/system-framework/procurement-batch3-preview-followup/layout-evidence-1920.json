@@ -1,0 +1,155 @@
+{
+  "viewport": "1920x1080",
+  "filterControls": [
+    {
+      "left": 315,
+      "right": 473,
+      "top": 224.1875,
+      "bottom": 258.1875,
+      "width": 158,
+      "height": 34,
+      "textAlign": "start"
+    },
+    {
+      "left": 551,
+      "right": 709,
+      "top": 224.1875,
+      "bottom": 258.1875,
+      "width": 158,
+      "height": 34,
+      "textAlign": "start"
+    },
+    {
+      "left": 719,
+      "right": 985.796875,
+      "top": 224.1875,
+      "bottom": 258.1875,
+      "width": 266.796875,
+      "height": 34,
+      "textAlign": "start"
+    },
+    {
+      "left": 994.796875,
+      "right": 1122.796875,
+      "top": 223.1875,
+      "bottom": 259.1875,
+      "width": 128,
+      "height": 36,
+      "textAlign": "left"
+    },
+    {
+      "left": 1130.796875,
+      "right": 1258.796875,
+      "top": 223.1875,
+      "bottom": 259.1875,
+      "width": 128,
+      "height": 36,
+      "textAlign": "left"
+    },
+    {
+      "left": 1266.796875,
+      "right": 1394.796875,
+      "top": 223.1875,
+      "bottom": 259.1875,
+      "width": 128,
+      "height": 36,
+      "textAlign": "left"
+    },
+    {
+      "left": 1402.796875,
+      "right": 1530.796875,
+      "top": 223.1875,
+      "bottom": 259.1875,
+      "width": 128,
+      "height": 36,
+      "textAlign": "left"
+    }
+  ],
+  "controlOrder": [
+    "下单日期起",
+    "下单日期止",
+    "关键词",
+    "供应商筛选",
+    "物流状态筛选",
+    "采购来源筛选",
+    "SKU 关联状态"
+  ],
+  "controlTops": [
+    224.1875,
+    224.1875,
+    224.1875,
+    223.1875,
+    223.1875,
+    223.1875,
+    223.1875
+  ],
+  "filterRow": {
+    "left": 246,
+    "right": 1896,
+    "top": 223.1875,
+    "bottom": 259.1875,
+    "width": 1650,
+    "height": 36,
+    "textAlign": "left",
+    "scrollWidth": 1650,
+    "clientWidth": 1650
+  },
+  "bulkBar": {
+    "left": 246,
+    "right": 1896,
+    "top": 273.1875,
+    "bottom": 335.1875,
+    "width": 1650,
+    "height": 62,
+    "textAlign": "left"
+  },
+  "selectionSummary": {
+    "left": 259,
+    "right": 529.734375,
+    "top": 293.6875,
+    "bottom": 314.6875,
+    "width": 270.734375,
+    "height": 21,
+    "textAlign": "left"
+  },
+  "actionButtons": {
+    "left": 1387,
+    "right": 1883,
+    "top": 286.1875,
+    "bottom": 322.1875,
+    "width": 496,
+    "height": 36,
+    "textAlign": "left"
+  },
+  "selectedText": "已选 0 行（跨 0 笔订单 · 每次最多 100 行）",
+  "disabledActions": true,
+  "columns": {
+    "product": {
+      "left": 291,
+      "right": 851.3125,
+      "top": 350.1875,
+      "bottom": 390.1875,
+      "width": 560.3125,
+      "height": 40,
+      "textAlign": "left"
+    },
+    "sku": {
+      "left": 1483.015625,
+      "right": 1713.734375,
+      "top": 350.1875,
+      "bottom": 390.1875,
+      "width": 230.71875,
+      "height": 40,
+      "textAlign": "left"
+    },
+    "fulfillment": {
+      "left": 1713.734375,
+      "right": 1895,
+      "top": 350.1875,
+      "bottom": 390.1875,
+      "width": 181.265625,
+      "height": 40,
+      "textAlign": "right"
+    }
+  }
+}

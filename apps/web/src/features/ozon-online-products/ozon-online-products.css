@@ -1,0 +1,1307 @@
+/* Ozon 在线商品页样式：共用基准在 ozon-shared/ozon-pages.css，本文件只承载商品列宽、与订单列表对齐的行高、冻结列与指标/画廊结构。 */
+
+.ozon-toolbar {
+  min-width: 0;
+}
+
+.ozon-products-topbar {
+  min-width: 0;
+}
+
+.ozon-toolbar-fields {
+  display: flex;
+  min-width: 0;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ozon-toolbar-field {
+  display: flex;
+  width: max-content;
+  max-width: 100%;
+  min-width: 0;
+  flex: 0 0 auto;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+.ozon-toolbar-field > [data-slot='field-label'] {
+  flex: none;
+  color: var(--ozon-secondary);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+/* 紧凑筛选条沿用既有门店/关联/状态控件宽度，关键词桌面基准为 260px。 */
+.ozon-toolbar-field:nth-child(1) > [data-slot='select-trigger'] { width: 7.5rem; min-width: 0; flex: 0 0 auto; }
+.ozon-toolbar-field:nth-child(2) > [data-slot='input-control'] { width: 16.25rem; min-width: 0; flex: 0 0 auto; }
+.ozon-toolbar-field:nth-child(3) > [data-slot='select-trigger'] { width: 8rem; min-width: 0; flex: 0 0 auto; }
+.ozon-toolbar-field:nth-child(4) > [data-slot='select-trigger'] { width: 7.5rem; min-width: 0; flex: 0 0 auto; }
+
+.ozon-toolbar-actions {
+  margin-left: auto;
+  justify-content: flex-end;
+}
+
+/* 分页栏三栏语义与订单管理保持一致，保留原有统计文案与子元素结构。 */
+.ozon-pagination-start {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ozon-page-size-control {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.ozon-page-size-label {
+  flex: none;
+  color: var(--ozon-muted);
+  font-size: 12px;
+}
+
+.ozon-page-size-select {
+  width: 6.25rem;
+  min-width: 6.25rem;
+  gap: 4px;
+  padding-inline: 8px;
+  border-radius: var(--ozon-radius-compact);
+  font-size: 12px;
+}
+
+.ozon-page-size-select [data-slot='select-icon'] svg {
+  width: 14px;
+  height: 14px;
+}
+
+.ozon-pagination-summary,
+.ozon-pagination-range {
+  color: var(--ozon-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.ozon-pagination-summary strong {
+  color: var(--foreground);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ozon-pagination-range {
+  color: var(--foreground);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ozon-pagination-controls {
+  justify-self: center;
+}
+
+.ozon-pagination-controls [data-slot='pagination-content'] {
+  gap: 2px;
+}
+
+.ozon-pagination-controls [data-slot='pagination-link'] {
+  width: 32px;
+  min-width: 32px;
+  padding: 0;
+  border-radius: var(--ozon-radius-compact);
+  font-size: 12px;
+}
+
+.ozon-pagination-end {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 12px;
+  text-align: right;
+}
+
+.ozon-sync-status {
+  color: var(--ozon-muted);
+  font-size: 12px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.ozon-sync-progress {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow-wrap: anywhere;
+  color: var(--ozon-muted);
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: right;
+}
+
+.ozon-table-loading-overlay {
+  position: absolute;
+  z-index: 25;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--card) 82%, transparent);
+}
+
+.ozon-products-error {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 0;
+  color: var(--destructive-foreground);
+  font-size: 13px;
+}
+
+.ozon-sync-note {
+  margin: 0;
+  color: var(--ozon-muted);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.ozon-products-table,
+.ozon-products-table-header {
+  width: max(100%, 1706px);
+  min-width: 1706px;
+  table-layout: fixed;
+  font-size: 13px;
+}
+
+.ozon-table-frame {
+  overflow: clip;
+  border-radius: 10px;
+  container-type: inline-size;
+  container-name: ozon-products-frame;
+  isolation: isolate;
+}
+
+/* 商品表头独立吸顶，正文只负责滚动；帧裁切圆角但不创建 sticky 的滚动祖先。 */
+.dark .ozon-products-page {
+  --ozon-surface: #111111;
+}
+
+.ozon-products-table-region {
+  min-width: 0;
+}
+
+.ozon-products-table-sticky-header {
+  position: sticky;
+  z-index: 20;
+  top: 56px;
+  overflow: hidden;
+  background: var(--ozon-surface);
+}
+
+.ozon-products-table-sticky-header [data-slot='table-container'] {
+  overflow: hidden;
+  background: var(--ozon-surface);
+  scrollbar-width: none;
+}
+
+.ozon-products-table-sticky-header [data-slot='table-container']::-webkit-scrollbar {
+  display: none;
+}
+
+.ozon-products-table-body-scroll {
+  min-width: 0;
+}
+
+.ozon-products-table-body-scroll [data-slot='table-container'] {
+  overflow-x: auto;
+  overflow-y: visible;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--foreground) 28%, transparent) var(--surface-subtle);
+}
+
+.ozon-products-table-body-scroll [data-slot='table-container']::-webkit-scrollbar { height: 8px; }
+.ozon-products-table-body-scroll [data-slot='table-container']::-webkit-scrollbar-track { background: var(--surface-subtle); }
+.ozon-products-table-body-scroll [data-slot='table-container']::-webkit-scrollbar-thumb {
+  border: 2px solid var(--surface-subtle);
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--foreground) 28%, transparent);
+}
+.ozon-products-table-body-scroll [data-slot='table-container']::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--foreground) 42%, transparent);
+}
+.ozon-products-table-body-scroll [data-slot='table-container']:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.table-horizontal-scrollbar {
+  position: relative;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--border) 72%, var(--background));
+  touch-action: none;
+  cursor: pointer;
+}
+.table-horizontal-scrollbar:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.table-horizontal-scrollbar-thumb {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--foreground) 52%, var(--border));
+  cursor: grab;
+}
+.table-horizontal-scrollbar:active .table-horizontal-scrollbar-thumb { cursor: grabbing; background: color-mix(in srgb, var(--foreground) 68%, var(--border)); }
+.ozon-products-table-body-scroll [data-slot='table-container']::-webkit-scrollbar { display: none; }
+.ozon-products-table-body-scroll [data-slot='table-container'] { scrollbar-width: none; }
+
+.ozon-products-table-body-scroll :is(button, a, input, select, [tabindex]) {
+  scroll-margin-top: 104px;
+}
+
+@media (max-width: 850px) {
+  .ozon-products-table-sticky-header {
+    top: 52px;
+  }
+
+  .ozon-products-table-body-scroll :is(button, a, input, select, [tabindex]) {
+    scroll-margin-top: 100px;
+  }
+}
+
+.ozon-products-table .ozon-column-name,
+.ozon-products-table-header .ozon-column-name { width: 280px; }
+.ozon-products-table .ozon-column-code,
+.ozon-products-table-header .ozon-column-code { width: 185px; }
+.ozon-products-table .ozon-column-status,
+.ozon-products-table-header .ozon-column-status { width: 84px; }
+.ozon-products-table .ozon-column-linked-sku,
+.ozon-products-table-header .ozon-column-linked-sku { width: 180px; }
+.ozon-products-table .ozon-column-price,
+.ozon-products-table-header .ozon-column-price { width: 240px; }
+.ozon-products-table .ozon-column-rfbs-stock,
+.ozon-products-table-header .ozon-column-rfbs-stock { width: 120px; }
+.ozon-products-table .ozon-column-reviews,
+.ozon-products-table .ozon-column-rating,
+.ozon-products-table-header .ozon-column-reviews,
+.ozon-products-table-header .ozon-column-rating { width: 80px; }
+.ozon-products-table .ozon-column-content-rating,
+.ozon-products-table-header .ozon-column-content-rating { width: 100px; }
+.ozon-products-table .ozon-column-volume-weight,
+.ozon-products-table-header .ozon-column-volume-weight { width: 110px; }
+.ozon-products-table .ozon-column-created-at,
+.ozon-products-table-header .ozon-column-created-at { width: 127px; }
+.ozon-products-table .ozon-column-actions,
+.ozon-products-table-header .ozon-column-actions { width: max(120px, calc(100% - 1586px)); }
+
+.ozon-products-table [data-slot='table-cell'] {
+  height: 88px;
+  border-bottom: 1px solid var(--ozon-border-soft);
+  padding: 6px 12px;
+  font-size: 13px;
+  line-height: 1.35;
+  vertical-align: middle;
+}
+
+.ozon-products-table tbody [data-slot='table-cell']:not(.ozon-sticky-name):not(.ozon-sticky-code):not(.ozon-sticky-status) {
+  position: relative;
+  z-index: 0;
+}
+
+.ozon-products-table [data-slot='table-body'] [data-slot='table-row'].ozon-product-row:last-child,
+.ozon-products-table [data-slot='table-body'] [data-slot='table-row'].ozon-product-row:last-child [data-slot='table-cell'] {
+  border-bottom: 1px solid var(--ozon-border);
+}
+
+.ozon-products-table [data-slot='table-body'] [data-slot='table-row']:has(.ozon-products-empty) [data-slot='table-cell'] {
+  border-bottom: 0;
+}
+
+.ozon-products-empty {
+  padding: 2.5rem 1rem;
+  color: var(--ozon-muted);
+  text-align: center;
+}
+
+/* 冻结前三列：偏移与冻结宽度不变，表头 z-index 4、正文 z-index 1。 */
+.ozon-sticky-name,
+.ozon-sticky-code,
+.ozon-sticky-status {
+  position: sticky;
+  z-index: 1;
+  background: var(--background);
+}
+
+.ozon-products-table-header thead .ozon-sticky-name,
+.ozon-products-table-header thead .ozon-sticky-code,
+.ozon-products-table-header thead .ozon-sticky-status {
+  z-index: 4;
+  background: var(--ozon-surface);
+}
+
+.ozon-products-table-sticky-header th:not(.ozon-sticky-name):not(.ozon-sticky-code):not(.ozon-sticky-status) {
+  position: relative;
+  z-index: 1;
+  background: var(--ozon-surface);
+}
+
+.ozon-sticky-name { left: 0; }
+.ozon-sticky-code { left: 280px; }
+.ozon-sticky-status {
+  left: 465px;
+  box-shadow: inset -1px 0 0 var(--ozon-border), 4px 0 8px -2px rgb(0 0 0 / 6%);
+}
+.dark .ozon-products-table-header .ozon-sticky-status,
+.dark .ozon-products-table .ozon-sticky-status {
+  box-shadow: inset -1px 0 0 var(--ozon-border), 4px 0 8px -2px rgb(0 0 0 / 24%);
+}
+
+@container ozon-products-frame (max-width: 720px) {
+  .ozon-products-table-header .ozon-sticky-status,
+  .ozon-products-table .ozon-sticky-status,
+  .dark .ozon-products-table-header .ozon-sticky-status,
+  .dark .ozon-products-table .ozon-sticky-status {
+    box-shadow: none;
+  }
+}
+
+.ozon-products-table tbody .ozon-product-row:hover > [data-slot='table-cell'] {
+  background-color: var(--ozon-row-hover);
+}
+
+.ozon-products-table tbody .ozon-sticky-name { padding: 6px 12px; }
+
+.ozon-product-name-cell {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.ozon-image-button,
+.ozon-image-placeholder {
+  display: grid;
+  width: 48px;
+  height: 64px;
+  aspect-ratio: 3 / 4;
+  flex: none;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--ozon-border);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--muted) 82%, var(--background));
+}
+
+.ozon-image-button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.ozon-image-button img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  object-fit: contain;
+}
+
+.ozon-product-name-trigger-label {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.ozon-product-name-trigger {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  flex: 0 1 auto;
+  overflow: visible;
+  border: 0;
+  border-radius: var(--ozon-radius-control);
+  margin: -2px -4px;
+  padding: 2px 4px;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition: color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+}
+
+.ozon-product-name-trigger:hover {
+  background: var(--accent);
+  color: var(--ozon-muted);
+}
+
+.ozon-product-name-trigger:active {
+  background: var(--accent);
+  color: var(--foreground);
+}
+
+.ozon-product-name-trigger:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.ozon-created-date-cell {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.ozon-code-cell {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  color: var(--ozon-muted);
+  font-size: 12px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 外部货号可能是不含分隔符的超长文本；允许在第二列内逐字换行并保持完整可见。 */
+.ozon-code-cell > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.ozon-subline {
+  display: block;
+  margin-top: 4px;
+  color: var(--ozon-muted);
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.ozon-status-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.ozon-action-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ozon-metric-cell {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.ozon-metric-value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ozon-metric-cell[data-metric-source='rfbsStock'],
+.ozon-centered-metric-cell {
+  justify-content: center;
+}
+
+.ozon-metric-stock-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.ozon-products-table-header thead th:nth-child(5),
+.ozon-products-table-header thead th:nth-child(6),
+.ozon-products-table-header thead th:nth-child(7),
+.ozon-products-table-header thead th:nth-child(8),
+.ozon-products-table-header thead th:nth-child(9) {
+  text-align: center;
+}
+
+.ozon-price-metrics {
+  display: grid;
+  width: max-content;
+  max-width: 100%;
+  min-width: 0;
+  margin-inline: auto;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 6px;
+  row-gap: 2px;
+}
+
+/* 三行价格共享标签与金额列轨道，窄列内金额可换行且仍与标签相邻。 */
+.ozon-price-metric {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+}
+
+.ozon-price-metric > span:first-child {
+  min-width: 0;
+  color: var(--ozon-muted);
+  font-size: 12px;
+  line-height: 1.3;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.ozon-price-metric .ozon-metric-cell {
+  min-width: 0;
+  justify-content: flex-start;
+  font-size: 12px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+
+.ozon-price-metric .ozon-metric-value {
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.ozon-metric-warning-trigger {
+  display: inline-flex;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--warning-foreground);
+  cursor: pointer;
+}
+
+.ozon-metric-warning-trigger:hover {
+  background: var(--accent);
+}
+
+.ozon-metric-warning-trigger:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.ozon-metric-error-popover {
+  width: min(24rem, calc(100vw - 1rem));
+  max-width: calc(100vw - 1rem);
+}
+
+.ozon-metric-error-content {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+
+.ozon-metric-error-header {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ozon-metric-error-title {
+  min-width: 0;
+  flex: 1 1 auto;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.ozon-metric-error-description {
+  max-height: min(50vh, 18rem);
+  overflow: auto;
+  margin: 0;
+  color: var(--ozon-muted);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.ozon-metric-error-copy {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  flex: 0 0 32px;
+  padding: 0;
+}
+
+.ozon-metric-error-content .ozon-metric-error-copy::after {
+  min-width: 32px;
+  min-height: 32px;
+}
+
+.ozon-empty-state {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding-block: 3rem;
+  text-align: center;
+}
+
+.ozon-empty-state h2,
+.ozon-empty-state p {
+  margin: 0;
+}
+
+/* SKU 关联抽屉：保留 34rem 宽度、三段结构与窄屏命中区。 */
+.ozon-mapping-drawer {
+  width: min(34rem, calc(100vw - 3rem));
+  max-width: 34rem;
+  max-height: 100dvh;
+  border-start-start-radius: var(--ozon-radius-dialog);
+  border-end-start-radius: var(--ozon-radius-dialog);
+}
+
+.ozon-mapping-drawer::before {
+  border-start-start-radius: calc(var(--ozon-radius-dialog) - 1px);
+  border-end-start-radius: calc(var(--ozon-radius-dialog) - 1px);
+}
+
+.ozon-mapping-drawer > div:has(> [data-slot='scroll-area-viewport']) {
+  flex: 1 1 0;
+  height: 0;
+  min-height: 0;
+}
+
+.ozon-mapping-header {
+  gap: 4px;
+  border-bottom: 1px solid var(--ozon-border-soft);
+  padding: 20px 56px 12px 20px;
+}
+
+.ozon-mapping-drawer [data-slot='drawer-title'] {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.ozon-mapping-drawer [data-slot='drawer-description'] {
+  color: var(--ozon-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.ozon-mapping-panel {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 16px;
+  padding: 8px 20px 16px;
+}
+
+.ozon-mapping-footer {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  border-top: 1px solid var(--ozon-border-soft);
+  background: var(--ozon-surface);
+  padding: 12px 16px;
+}
+
+.ozon-mapping-footer > button {
+  min-height: 44px;
+}
+
+.ozon-drawer-content {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+}
+
+.ozon-drawer-summary {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--ozon-border-soft);
+  border-radius: var(--ozon-radius-frame);
+  background: var(--ozon-surface);
+}
+
+.ozon-drawer-summary-title,
+.ozon-drawer-summary-grid > div {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.ozon-drawer-summary-title > span,
+.ozon-drawer-summary-grid dt {
+  color: var(--ozon-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.ozon-drawer-summary-title > strong {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.ozon-drawer-summary-grid {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+  margin: 0;
+}
+
+.ozon-drawer-summary-grid dt {
+  margin: 0;
+}
+
+.ozon-drawer-summary-grid dd {
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.ozon-drawer-summary-current {
+  grid-column: 1 / -1;
+}
+
+.ozon-sku-results {
+  min-width: 0;
+}
+
+.ozon-sku-results-status,
+.ozon-sku-results-empty,
+.ozon-sku-results-error {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--ozon-border-soft);
+  border-radius: var(--ozon-radius-frame);
+  background: var(--background);
+}
+
+.ozon-sku-results-status {
+  color: var(--ozon-muted);
+}
+
+.ozon-sku-results-empty p,
+.ozon-sku-results-error p {
+  margin: 0;
+  color: var(--ozon-muted);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.ozon-sku-results-error {
+  border-color: var(--destructive);
+}
+
+.ozon-sku-results-error [data-slot='button'],
+.ozon-sku-results-empty [data-slot='button'] {
+  min-height: 44px;
+  justify-self: start;
+}
+
+.ozon-sku-options {
+  display: grid;
+  max-height: min(48vh, 34rem);
+  gap: 6px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 2px;
+}
+
+.ozon-sku-option {
+  display: flex;
+  min-width: 0;
+  min-height: 60px;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--ozon-border-soft);
+  border-radius: var(--ozon-radius-control);
+  background: var(--background);
+  cursor: pointer;
+}
+
+.ozon-sku-option:hover {
+  background: var(--muted);
+}
+
+.ozon-sku-option:has(input:checked) {
+  border-color: var(--ring);
+  background: var(--accent);
+}
+
+.ozon-sku-option:focus-within {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.ozon-sku-option input {
+  width: 1rem;
+  height: 1rem;
+  flex: 0 0 1rem;
+  margin: 0.125rem 0 0;
+  accent-color: var(--primary);
+}
+
+.ozon-sku-option > span {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.ozon-sku-option strong {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.ozon-sku-option small {
+  display: block;
+  color: var(--ozon-muted);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+/* 画廊弹窗保留 3:4 舞台与右侧缩略图布局，仅统一 14px 圆角与 16px 标题。 */
+.ozon-image-gallery[data-slot='dialog-popup'] {
+  width: min(1120px, 92vw);
+  max-width: min(1120px, 92vw);
+  height: min(88dvh, 880px);
+  max-height: 90dvh;
+  overflow: hidden;
+  border-radius: var(--ozon-radius-dialog);
+}
+
+.ozon-image-gallery[data-slot='dialog-popup']::before {
+  border-radius: calc(var(--ozon-radius-dialog) - 1px);
+}
+
+.ozon-gallery-header {
+  min-width: 0;
+  border-bottom: 1px solid var(--ozon-border-soft);
+  padding-inline-end: 3.5rem;
+}
+
+.ozon-image-gallery [data-slot='dialog-title'] {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.ozon-gallery-meta {
+  margin: 0;
+  color: var(--ozon-muted);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.ozon-image-gallery > div:has(.ozon-gallery-panel) {
+  height: auto;
+  min-height: 0;
+  flex: 1 1 0;
+}
+
+.ozon-image-gallery > div:has(.ozon-gallery-panel) [data-slot='scroll-area-viewport'] {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.ozon-image-gallery > div:has(.ozon-gallery-panel) [data-slot='scroll-area-content'] {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.ozon-gallery-panel {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 0;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.ozon-gallery-layout {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 0;
+  grid-template-columns: minmax(0, 1fr) 288px;
+  grid-template-rows: minmax(0, 1fr);
+  align-items: stretch;
+  gap: 16px;
+}
+
+.ozon-gallery-viewer {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr) auto;
+  justify-items: center;
+  gap: 8px;
+}
+
+.ozon-gallery-stage {
+  position: relative;
+  display: grid;
+  width: auto;
+  height: 100%;
+  max-width: 100%;
+  aspect-ratio: 3 / 4;
+  min-width: 0;
+  min-height: 0;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--ozon-border);
+  border-radius: var(--ozon-radius-frame);
+  background: color-mix(in srgb, var(--muted) 82%, var(--background));
+}
+
+.ozon-gallery-stage > img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.ozon-gallery-empty {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  color: var(--ozon-muted);
+}
+
+.ozon-gallery-previous,
+.ozon-gallery-next {
+  position: absolute;
+  top: 50%;
+  min-width: 44px;
+  min-height: 44px;
+  transform: translateY(-50%);
+}
+
+.ozon-gallery-previous { left: 12px; }
+.ozon-gallery-next { right: 12px; }
+
+.ozon-gallery-counter {
+  margin: 0;
+  color: var(--ozon-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ozon-gallery-thumbnails {
+  display: grid;
+  height: 100%;
+  min-width: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: max-content;
+  align-content: start;
+  gap: 8px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.ozon-gallery-thumbnails.has-many {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.ozon-gallery-thumbnail {
+  position: relative;
+  display: grid;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  min-width: 0;
+  overflow: hidden;
+  place-items: center;
+  border: 1px solid var(--ozon-border);
+  border-radius: var(--radius);
+  padding: 0;
+  background: color-mix(in srgb, var(--muted) 82%, var(--background));
+  cursor: pointer;
+}
+
+.ozon-gallery-thumbnail img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.ozon-gallery-thumbnail.is-selected {
+  border: 2px solid var(--primary);
+}
+
+.ozon-gallery-thumbnail:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.ozon-gallery-thumbnail > span {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  border-radius: 4px;
+  background: var(--background);
+  padding: 2px 4px;
+  color: var(--foreground);
+  font-size: 10px;
+}
+
+@media (max-width: 1100px) {
+  .ozon-toolbar-fields {
+    width: auto;
+  }
+
+  .ozon-toolbar-actions {
+    justify-content: flex-end;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 1380px) {
+  .ozon-toolbar-field:nth-child(2) > [data-slot='input-control'] {
+    width: 12rem;
+    flex-basis: auto;
+  }
+}
+
+@media (min-width: 1101px) and (max-width: 1380px) {
+  .ozon-toolbar {
+    flex-wrap: nowrap;
+    align-items: flex-end;
+    gap: 6px;
+  }
+
+  .ozon-toolbar-fields {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .ozon-toolbar-field {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+
+  .ozon-toolbar-actions {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 1100px) {
+  .ozon-toolbar {
+    align-items: flex-start;
+  }
+
+  .ozon-toolbar-fields,
+  .ozon-toolbar-actions {
+    width: 100%;
+    flex: 1 1 100%;
+  }
+
+  .ozon-toolbar-actions {
+    justify-content: flex-end;
+  }
+}
+
+@media (max-width: 640px) {
+  /* 窄屏表格视口小于三列冻结宽度，取消冻结以免遮住横向滚动后的指标操作。 */
+  .ozon-sticky-name,
+  .ozon-sticky-code,
+  .ozon-sticky-status {
+    position: static;
+  }
+
+  /* 窄屏移除水平冻结边缘阴影；暗色规则保持足够优先级，不影响独立表头的纵向吸顶。 */
+  .ozon-products-table-header .ozon-sticky-status,
+  .ozon-products-table .ozon-sticky-status,
+  .dark .ozon-products-table-header .ozon-sticky-status,
+  .dark .ozon-products-table .ozon-sticky-status {
+    box-shadow: none;
+  }
+
+  .ozon-drawer-summary-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ozon-drawer-summary-current {
+    grid-column: auto;
+  }
+
+  .ozon-mapping-footer {
+    justify-content: stretch;
+  }
+
+  .ozon-mapping-footer > button:first-child,
+  .ozon-mapping-footer > button:nth-child(2) {
+    flex: 1 1 40%;
+  }
+
+  .ozon-mapping-footer > button:last-child {
+    flex: 1 1 100%;
+  }
+
+  .ozon-sync-status,
+  .ozon-pagination-range {
+    white-space: normal;
+    text-align: left;
+  }
+
+  .ozon-page-size-control {
+    flex-wrap: wrap;
+  }
+
+  .ozon-image-gallery[data-slot='dialog-popup'] {
+    width: 100vw;
+    max-width: 100vw;
+    height: auto;
+    max-height: 90dvh;
+    overflow: auto;
+    border-radius: var(--ozon-radius-dialog) var(--ozon-radius-dialog) 0 0;
+  }
+
+  .ozon-image-gallery > div:has(.ozon-gallery-panel) {
+    height: auto;
+    min-height: 0;
+    flex: 0 1 auto;
+  }
+
+  .ozon-image-gallery > div:has(.ozon-gallery-panel) [data-slot='scroll-area-viewport'],
+  .ozon-image-gallery > div:has(.ozon-gallery-panel) [data-slot='scroll-area-content'] {
+    display: block;
+    height: auto;
+    overflow: visible;
+  }
+
+  .ozon-gallery-panel {
+    display: block;
+    height: auto;
+    min-height: 0;
+    flex: 0 1 auto;
+    overflow: visible;
+  }
+
+  .ozon-gallery-layout {
+    height: auto;
+    min-height: 0;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    gap: 12px;
+  }
+
+  .ozon-gallery-viewer {
+    grid-template-rows: auto auto;
+  }
+
+  .ozon-gallery-stage {
+    width: min(100%, 26rem);
+    height: auto;
+    max-height: 52dvh;
+  }
+
+  .ozon-gallery-thumbnails,
+  .ozon-gallery-thumbnails.has-many {
+    display: flex;
+    height: auto;
+    overflow-x: auto;
+    overflow-y: hidden;
+    gap: 8px;
+  }
+
+  .ozon-gallery-thumbnail {
+    width: 4.5rem;
+    flex: 0 0 4.5rem;
+  }
+}
+
+@media (max-width: 639px) {
+  .ozon-toolbar-fields {
+    align-items: flex-start;
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .ozon-toolbar-field {
+    width: 100%;
+    max-width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+
+  .ozon-toolbar-field:nth-child(1) > [data-slot='select-trigger'],
+  .ozon-toolbar-field:nth-child(2) > [data-slot='input-control'],
+  .ozon-toolbar-field:nth-child(3) > [data-slot='select-trigger'],
+  .ozon-toolbar-field:nth-child(4) > [data-slot='select-trigger'] {
+    width: 100%;
+    min-width: 0;
+    flex: 0 0 auto;
+  }
+
+  .ozon-toolbar-actions {
+    width: 100%;
+  }
+
+  .ozon-toolbar-actions > button {
+    flex: 1;
+  }
+}
+
+@media (max-width: 720px) {
+  .ozon-products-table-header .ozon-sticky-status,
+  .ozon-products-table .ozon-sticky-status,
+  .dark .ozon-products-table-header .ozon-sticky-status,
+  .dark .ozon-products-table .ozon-sticky-status {
+    box-shadow: none;
+  }
+}
