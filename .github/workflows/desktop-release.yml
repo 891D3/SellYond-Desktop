@@ -24,7 +24,7 @@ jobs:
       matrix:
         include:
           - name: macOS arm64
-            runner: macos-14
+            runner: macos-15
             target: aarch64-apple-darwin
           - name: macOS x64
             runner: macos-15-intel
@@ -53,7 +53,10 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
-          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] && [ -n "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" ]; then
+          # Passwordless minisign keys are supported: only require the key secret.
+          # If the key is actually encrypted, the signing step fails loudly instead
+          # of silently falling back to an unsigned build.
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
             echo "configured=true" >> "$GITHUB_OUTPUT"
           else
             echo "configured=false" >> "$GITHUB_OUTPUT"
