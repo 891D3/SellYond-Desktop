@@ -733,6 +733,7 @@ export function OzonOrdersFeature({ organizationId, onOpenDesktopSettings }: { o
       if (response.run.status !== 'running') {
         setSyncing(false)
         await loadOrders()
+        await loadStores()
       }
     } catch (syncError) {
       setSyncing(false)

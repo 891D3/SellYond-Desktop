@@ -230,7 +230,7 @@ export function AppShell({
       <ActionButton variant="ghost" className="backdrop" type="button" aria-label="关闭导航菜单" onClick={() => closeMobileDrawer()}/>
       <div className="main-column">
         <header className="topbar"><div className="topbar-left"><ActionButton ref={mobileMenuButtonRef} variant="outline" size="icon-lg" className="mobile-menu" type="button" aria-label={mobileDrawerOpen ? '关闭导航菜单' : '打开导航菜单'} aria-expanded={mobileDrawerOpen} aria-controls="sidebar" onClick={() => mobileDrawerOpen ? closeMobileDrawer() : setMobileOpen(true)}><AppIcon name="menu"/></ActionButton><span className="mobile-current-page font-medium" data-testid="mobile-current-page">{platform ? platformLabels[platform.page][0] : pageLabels[page]}</span><div className="crumb" data-testid="breadcrumb"><span title={platform ? '平台控制台' : organization?.name ?? '组织空间'}>{platform ? '平台控制台' : organization?.name ?? '组织空间'}</span><span className="crumb-sep">/</span><span>{platform ? platformLabels[platform.page][1] : pageSections[page]}</span><span className="crumb-sep">/</span><strong>{platform ? platformLabels[platform.page][0] : pageLabels[page]}</strong></div></div>
-          <div className="top-actions"><Menu open={profileOpen} onOpenChange={setProfileOpen}>
+          <div className="top-actions">{!desktopRuntime && <Menu open={profileOpen} onOpenChange={setProfileOpen}>
             <MenuTrigger render={<ActionButton className="user-button" variant="ghost" data-testid="profile-menu-trigger"/> }>
               <Avatar aria-hidden="true"><AvatarFallback>{(profile?.display_name ?? user.email).slice(0, 1)}</AvatarFallback></Avatar>
               <span className="user-meta"><span className="user-name" title={platform ? platform.userEmail : profile?.display_name || user.email}>{platform ? platform.userEmail : profile?.display_name || user.email}</span><span className="user-role">{platform ? '系统管理员' : desktopRuntime ? '桌面应用' : organization?.role === 'admin' ? '组织管理员' : '个人账户'}</span></span>
@@ -246,7 +246,7 @@ export function AppShell({
                 {!desktopRuntime && <MenuItem disabled={busy} onClick={onSignOut}><AppIcon name="logout"/><span>退出登录</span></MenuItem>}
               </MenuGroup>
             </MenuPopup>
-          </Menu></div>
+          </Menu>}</div>
         </header>
         <main className="page" id="main" tabIndex={-1}>
           <Tabs value={page} onValueChange={(value) => { if (value in pageLabels) onNavigate(value as AppPage) }} className="page-tabs">

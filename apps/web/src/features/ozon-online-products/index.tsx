@@ -855,9 +855,9 @@ export function OzonOnlineProductsFeature({ organizationId, onOpenDesktopSetting
                   <div className="ozon-price-metric" data-testid="ozon-price-product-price"><span>商品价格：</span><OzonMetricCell product={item} source="productPrice" value={priceMetricLabel(item.priceMetrics.price)} /></div>
                 </div></TableCell>
                 <TableCell className="num"><OzonMetricCell product={item} source="rfbsStock" value={item.rfbsStock !== null ? integerQuantityLabel(item.rfbsStock) : '—'} /></TableCell>
-                <TableCell><div className="ozon-metric-cell ozon-centered-metric-cell"><span>—</span></div></TableCell>
-                <TableCell><div className="ozon-metric-cell ozon-centered-metric-cell"><span>—</span></div></TableCell>
-                <TableCell><div className="ozon-metric-cell ozon-centered-metric-cell"><span>—</span></div></TableCell>
+                <TableCell><div className="ozon-metric-cell ozon-centered-metric-cell"><span>{item.reviewCount !== null ? integerQuantityLabel(String(item.reviewCount)) : '—'}</span></div></TableCell>
+                <TableCell><div className="ozon-metric-cell ozon-centered-metric-cell"><span>{item.rating ?? '—'}</span></div></TableCell>
+                <TableCell><div className="ozon-metric-cell ozon-centered-metric-cell"><span>{item.contentRating ?? '—'}</span></div></TableCell>
                 <TableCell><OzonMetricCell product={item} source="volumeWeight" value={item.volumeWeightValue !== null && item.volumeWeightUnit ? `${exactDecimalLabel(item.volumeWeightValue)} ${item.volumeWeightUnit}` : '—'} /></TableCell>
                 <TableCell className="ozon-created-date-cell">{dateLabel(item.sourceCreatedAt)}</TableCell><TableCell><div className="ozon-action-cell"><Button type="button" variant="outline" size="compact" onClick={() => { setSelected(item); setSkuId(item.linkedSku?.id ?? ''); setSkuQuery('') }}>{item.linkedSku ? '查看/修改' : '关联 SKU'}</Button></div></TableCell>
                   </TableRow>)}

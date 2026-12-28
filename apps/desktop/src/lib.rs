@@ -12,6 +12,7 @@ pub mod tray;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{path::PathBuf, sync::{Arc, Mutex}};
+use rusqlite::OptionalExtension;
 use tauri::{Emitter, Manager, State};
 
 struct DesktopState { paths: storage::StoragePaths, database: Arc<db::Database>, config_lock: Mutex<()>, http: Mutex<Option<mcp::HttpHandle>> }
@@ -120,12 +121,17 @@ fn mcp_set_http_enabled(state: State<'_, DesktopState>, enabled: bool) -> Result
 struct DesktopSettingsSnapshot { stores: Vec<DesktopStore>, http_enabled: bool, http_port: u16, close_action: String, version: String, updater_status: String }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct DesktopStore { id: String, name: String, client_id: String, client_secret_masked: String, environment: String }
+struct DesktopStore { id: String, name: String, client_id: String, client_secret_masked: String, environment: String, last_synced_at: Option<String>, last_sync_status: Option<String> }
 #[tauri::command]
 fn config_get_desktop_settings(state: State<'_, DesktopState>) -> Result<DesktopSettingsSnapshot, String> {
     let config = config::AppConfig::load(&state.paths.config).map_err(|_| "无法读取本地配置".to_owned())?;
+    // 最近一次同步状态供「最近同步」展示；无记录时保持 null（从未同步）。
+    let (last_synced_at, last_sync_status) = state.database.with_connection(|c| {
+        let row = c.query_row("SELECT last_success_at,status FROM sync_state WHERE organization_id='local' ORDER BY COALESCE(finished_at,started_at) DESC LIMIT 1", [], |r| Ok((r.get::<_,Option<String>>(0)?,r.get::<_,String>(1)?))).optional()?;
+        Ok(row.unwrap_or((None, "idle".to_owned())))
+    }).map_err(|_: rusqlite::Error| "无法读取本地同步状态".to_owned())?;
     let stores = match (&config.ozon_store_name, &config.ozon_client_id, &config.ozon_api_key) {
-        (Some(name), Some(client_id), Some(api_key)) => vec![DesktopStore { id: "ozon".into(), name: name.clone(), client_id: mask_secret(client_id), client_secret_masked: mask_secret(api_key), environment: config.ozon_environment.clone().unwrap_or_else(|| "production".into()) }],
+        (Some(name), Some(client_id), Some(api_key)) => vec![DesktopStore { id: "ozon".into(), name: name.clone(), client_id: mask_secret(client_id), client_secret_masked: mask_secret(api_key), environment: config.ozon_environment.clone().unwrap_or_else(|| "production".into()), last_synced_at, last_sync_status: Some(last_sync_status) }],
         _ => Vec::new(),
     };
     Ok(DesktopSettingsSnapshot { stores, http_enabled: config.mcp.http_enabled, http_port: config.mcp.port, close_action: match config.ui.close_action { config::CloseAction::Tray => "tray", config::CloseAction::Quit => "quit" }.into(), version: env!("CARGO_PKG_VERSION").into(), updater_status: "尚未检查更新".into() })
@@ -149,7 +155,11 @@ fn config_save_desktop_store(state: State<'_, DesktopState>, input: DesktopStore
     config.ozon_api_key = Some(secret.clone());
     config.ozon_environment = Some(input.environment.clone().unwrap_or_else(|| "production".into()));
     config.save(&state.paths.config).map_err(|_| "无法保存本地配置".to_owned())?;
-    Ok(DesktopStore { id: "ozon".into(), name: input.name.trim().into(), client_id: mask_secret(&client_id), client_secret_masked: mask_secret(&secret), environment: config.ozon_environment.unwrap_or_else(|| "production".into()) })
+    let (last_synced_at, last_sync_status) = state.database.with_connection(|c| {
+        let row = c.query_row("SELECT last_success_at,status FROM sync_state WHERE organization_id='local' ORDER BY COALESCE(finished_at,started_at) DESC LIMIT 1", [], |r| Ok((r.get::<_,Option<String>>(0)?,r.get::<_,String>(1)?))).optional()?;
+        Ok(row.unwrap_or((None, "idle".to_owned())))
+    }).map_err(|_: rusqlite::Error| "无法读取本地同步状态".to_owned())?;
+    Ok(DesktopStore { id: "ozon".into(), name: input.name.trim().into(), client_id: mask_secret(&client_id), client_secret_masked: mask_secret(&secret), environment: config.ozon_environment.unwrap_or_else(|| "production".into()), last_synced_at, last_sync_status: Some(last_sync_status) })
 }
 
 /// 删除唯一的本机 Ozon 连接并清除对应凭据。
@@ -231,12 +241,15 @@ fn desktop_set_close_action(state: State<'_, DesktopState>, action: String) -> R
 }
 
 #[tauri::command]
-fn backup_export_zip(state: State<'_, DesktopState>) -> Result<BackupReport, String> {
-    let directory = state.paths.root.join("backups");
-    std::fs::create_dir_all(&directory).map_err(|_| "无法创建本地备份目录".to_owned())?;
-    let path = directory.join(format!("sellyond-{}.zip", chrono::Utc::now().format("%Y%m%d-%H%M%S")));
-    backup::backup_export(&state.paths.database, &state.paths.media_products, &state.paths.imports, &state.paths.config, &path, false).map_err(|_| "无法创建本地备份".to_owned())?;
-    Ok(BackupReport { path: path.to_string_lossy().into_owned(), file_name: path.file_name().and_then(|name| name.to_str()).unwrap_or_default().into() })
+async fn backup_export_zip(state: State<'_, DesktopState>) -> Result<BackupReport, String> {
+    let paths = state.paths.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let directory = paths.root.join("backups");
+        std::fs::create_dir_all(&directory).map_err(|_| "无法创建本地备份目录".to_owned())?;
+        let path = directory.join(format!("sellyond-{}.zip", chrono::Utc::now().format("%Y%m%d-%H%M%S")));
+        backup::backup_export(&paths.database, &paths.media_products, &paths.imports, &paths.config, &path, false).map_err(|_| "无法创建本地备份".to_owned())?;
+        Ok(BackupReport { path: path.to_string_lossy().into_owned(), file_name: path.file_name().and_then(|name| name.to_str()).unwrap_or_default().into() })
+    }).await.map_err(|error| format!("备份任务执行失败: {error}"))?
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -249,13 +262,14 @@ fn backup_restore_zip(state: State<'_, DesktopState>, path: String) -> Result<Ba
 }
 
 #[tauri::command]
-fn import_bundle(state: State<'_, DesktopState>, path: String) -> Result<import_bundle::ImportReport, String> {
-    let requested_root = PathBuf::from(path);
+async fn import_bundle(state: State<'_, DesktopState>, path: String) -> Result<import_bundle::ImportReport, String> {
+    let requested_root = PathBuf::from(&path);
     if !requested_root.is_dir() { return Err("Bundle 目录不存在".into()); }
     let root = requested_root.canonicalize().map_err(|_| "无法访问 Bundle 目录".to_owned())?;
     let imports_root = state.paths.imports.canonicalize().map_err(|_| "本地导入目录不可用".to_owned())?;
     if !root.starts_with(imports_root) { return Err("Bundle 必须位于应用本地 imports 目录".into()); }
-    state.database.with_connection_mut(|connection| import_bundle::import_bundle(connection, &root))
+    let database = state.database.clone();
+    tauri::async_runtime::spawn_blocking(move || database.with_connection_mut(|connection| import_bundle::import_bundle(connection, &root))).await.map_err(|error| format!("Bundle 导入任务执行失败: {error}"))?
 }
 
 #[tauri::command]
@@ -305,11 +319,19 @@ async fn updater_install_available(app: tauri::AppHandle) -> Result<(), String> 
 struct UpdaterReport { status: String, latest_version: Option<String>, message: Option<String> }
 
 #[tauri::command]
-fn sync_now(app: tauri::AppHandle, state: State<'_, DesktopState>) -> Result<(), String> {
+async fn sync_now(app: tauri::AppHandle, state: State<'_, DesktopState>) -> Result<(), String> {
     app.emit("sync-requested", ()).map_err(|_| "无法发送同步请求".to_owned())?;
-    let mut value = config::AppConfig::load(&state.paths.config).map_err(|_| "无法读取本地配置".to_owned())?;
-    match ozon::sync(&state.database, &value, &state.paths.media_ozon, None) {
-        Ok(_) => { value.sync.last_successful_sync = Some(chrono::Utc::now().timestamp()); value.save(&state.paths.config).map_err(|_| "同步已完成，但无法保存本地时间戳".to_owned())?; let _ = app.emit("sync-completed", ()); Ok(()) },
+    // 网络 + SQLite 写入移出 macOS 主线程，避免同步期间窗口彩虹菊花卡死。
+    let database = state.database.clone();
+    let paths = state.paths.clone();
+    let mut value = tauri::async_runtime::spawn_blocking(move || {
+        let mut value = config::AppConfig::load(&paths.config).map_err(|_| "无法读取本地配置".to_owned())?;
+        let result = ozon::sync(&database, &value, &paths.media_ozon, None);
+        if result.is_ok() { value.sync.last_successful_sync = Some(chrono::Utc::now().timestamp()); value.save(&paths.config).map_err(|_| "同步已完成，但无法保存本地时间戳".to_owned())?; }
+        Ok::<_, String>((value, result))
+    }).await.map_err(|error| format!("同步任务执行失败: {error}"))??;
+    match value.1 {
+        Ok(_) => { let _ = app.emit("sync-completed", ()); Ok(()) },
         Err(error) => { let _ = app.emit("sync-failed", ()); Err(error) }
     }
 }
