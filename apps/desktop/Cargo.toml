@@ -6,6 +6,10 @@ authors = ["SellYond"]
 edition = "2021"
 rust-version = "1.77.2"
 
+[features]
+default = []
+dev-build = []
+
 [lib]
 name = "sellyond_desktop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]

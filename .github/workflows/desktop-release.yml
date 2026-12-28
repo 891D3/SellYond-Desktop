@@ -8,6 +8,20 @@ on:
         required: true
         default: true
         type: boolean
+      platform_scope:
+        description: Platforms to build (tag pushes always build all platforms)
+        required: true
+        default: macos_arm64_only
+        type: choice
+        options:
+          - macos_arm64_only
+          - macos_only
+          - all
+      dev_build:
+        description: Build an unsigned package with the isolated Dev config (arm64 only, no draft release)
+        required: true
+        default: false
+        type: boolean
   push:
     tags:
       - 'v1.*'
@@ -18,6 +32,10 @@ permissions:
 jobs:
   desktop:
     name: ${{ matrix.name }}
+    if: >-
+      github.event_name == 'push' || inputs.platform_scope == 'all' ||
+      (inputs.platform_scope == 'macos_only' && contains(matrix.target, 'apple-darwin')) ||
+      (inputs.platform_scope == 'macos_arm64_only' && matrix.target == 'aarch64-apple-darwin')
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -46,6 +64,18 @@ jobs:
         with:
           targets: ${{ matrix.target }}
       - run: pnpm install --frozen-lockfile
+      - name: Validate build selection
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          DRAFT_RELEASE: ${{ inputs.draft_release }}
+          PLATFORM_SCOPE: ${{ inputs.platform_scope }}
+          DEV_BUILD: ${{ inputs.dev_build }}
+        run: |
+          if [ "$DEV_BUILD" = "true" ] && { [ "$EVENT_NAME" != "workflow_dispatch" ] || [ "$DRAFT_RELEASE" = "true" ] || [ "$PLATFORM_SCOPE" != "macos_arm64_only" ]; }; then
+            echo "Dev builds require workflow_dispatch, draft_release=false, and platform_scope=macos_arm64_only." >&2
+            exit 1
+          fi
       - name: Check signing configuration
         id: signing
         shell: bash
@@ -54,23 +84,37 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           GITHUB_EVENT_NAME: ${{ github.event_name }}
           DRAFT_RELEASE: ${{ inputs.draft_release }}
+          DEV_BUILD: ${{ inputs.dev_build }}
         run: |
           if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
             echo "configured=true" >> "$GITHUB_OUTPUT"
-          elif [ "$GITHUB_EVENT_NAME" = "push" ] || { [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ "$DRAFT_RELEASE" = "true" ]; }; then
+          elif [ "$GITHUB_EVENT_NAME" = "push" ] || { [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ "$DRAFT_RELEASE" = "true" ] && [ "$DEV_BUILD" != "true" ]; }; then
             echo "TAURI_SIGNING_PRIVATE_KEY is required for tagged releases and draft releases." >&2
             exit 1
           else
             echo "configured=false" >> "$GITHUB_OUTPUT"
           fi
+      - name: Build unsigned Dev package
+        if: github.event_name == 'workflow_dispatch' && inputs.dev_build
+        working-directory: apps/desktop
+        run: |
+          cargo install tauri-cli --locked
+          cargo tauri build --ci --target ${{ matrix.target }} --config tauri.dev.conf.json --features dev-build
+      - name: Upload unsigned Dev package
+        if: github.event_name == 'workflow_dispatch' && inputs.dev_build
+        uses: actions/upload-artifact@v4
+        with:
+          name: sellyond-desktop-dev-${{ matrix.target }}
+          path: apps/desktop/target/${{ matrix.target }}/release/bundle/
+          if-no-files-found: error
       - name: Build unsigned package check (no release)
-        if: github.event_name == 'workflow_dispatch' && !inputs.draft_release
+        if: github.event_name == 'workflow_dispatch' && !inputs.draft_release && !inputs.dev_build
         working-directory: apps/desktop
         run: |
           cargo install tauri-cli --locked
           cargo tauri build --ci --target ${{ matrix.target }}
       - name: Upload unsigned package check
-        if: github.event_name == 'workflow_dispatch' && !inputs.draft_release
+        if: github.event_name == 'workflow_dispatch' && !inputs.draft_release && !inputs.dev_build
         uses: actions/upload-artifact@v4
         with:
           name: desktop-unsigned-${{ matrix.target }}
