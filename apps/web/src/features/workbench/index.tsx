@@ -365,11 +365,12 @@ function DesktopWorkbench({ status, onOpenPage }: { status: NonNullable<Paramete
     { title: '查看在线商品', kpiLabel: '在线商品', description: '同步后查看保存在本机的在线商品记录。', page: 'ozon-online-products', count: status.onlineProducts, icon: ShoppingBag, accent: 'rose', action: '去查看' },
     { title: '查看订单', kpiLabel: 'Ozon 订单', description: '同步后查看保存在本机的订单记录。', page: 'ozon-orders', count: status.orders, icon: ClipboardList, accent: 'blue', action: '去查看' },
   ]
+  const setupSteps = status.stores === 0 ? steps.slice(0, 1) : steps
   if (!status.available) return <div className="workbench-workbench" data-testid="workbench-status-unavailable"><Empty><EmptyHeader><EmptyTitle>本机状态暂时无法读取</EmptyTitle><EmptyDescription>桌面 IPC 请求失败，请检查应用状态后重试。</EmptyDescription></EmptyHeader><Button type="button" variant="outline" onClick={() => onOpenPage('desktop-settings')}>打开桌面设置</Button></Empty></div>
   if (!status.initialized) return <div className="workbench-workbench" data-testid="workbench-setup">
     <section className="workbench-workbench-section" aria-labelledby="desktop-workbench-setup-title">
       <div className="workbench-workbench-section-heading"><IconChip icon="rocket" accent="blue" to="violet" solid size="lg"/><h2 id="desktop-workbench-setup-title">本机初始化</h2><Badge variant="outline">尚无本地业务数据</Badge><p>先连接店铺或录入主数据。工作台会在本机出现真实记录后显示实际统计。</p></div>
-      <ol className="workbench-setup-timeline" aria-label="本机初始化步骤">{steps.map((step, index) => { const StepIcon = step.icon; return <li key={step.title} className="workbench-setup-item" data-testid="desktop-setup-step" data-state={index === 0 ? 'current' : 'todo'} style={cssVars({ '--step': accentVar(step.accent) })}>
+      <ol className="workbench-setup-timeline" aria-label="本机初始化步骤">{setupSteps.map((step, index) => { const StepIcon = step.icon; return <li key={step.title} className="workbench-setup-item" data-testid="desktop-setup-step" data-state={index === 0 ? 'current' : 'todo'} style={cssVars({ '--step': accentVar(step.accent) })}>
         <span className="workbench-setup-node" aria-hidden="true"><StepIcon size={18} strokeWidth={2}/></span>
         <div className="workbench-setup-item-copy"><span className="workbench-setup-item-step">第 {index + 1} 步</span><strong>{step.title}</strong><p>{step.description}</p></div>
         <div className="workbench-setup-item-action"><Badge variant="secondary">{step.count} 条记录</Badge><Button type="button" variant={index === 0 ? 'default' : 'outline'} size="compact" onClick={() => onOpenPage(step.page)}>{step.action}</Button></div>
@@ -380,9 +381,16 @@ function DesktopWorkbench({ status, onOpenPage }: { status: NonNullable<Paramete
   return <div className="workbench-workbench" data-testid="workbench-dashboard">
     <section className="workbench-workbench-section" aria-labelledby="desktop-workbench-dashboard-title">
       <div className="workbench-workbench-section-heading"><IconChip icon="dashboard" accent="emerald" to="blue" solid size="lg"/><h2 id="desktop-workbench-dashboard-title">本机数据概览</h2><Badge variant="outline">真实本地记录</Badge><p>统计来自此设备保存的数据；没有记录的类别显示为 0。</p></div>
-      <div className="workbench-kpi-grid workbench-desktop-kpi-grid" data-testid="desktop-workbench-kpis">{steps.map((step) => <Card key={step.kpiLabel} className="workbench-desktop-kpi"><CardPanel><Button type="button" variant="ghost" onClick={() => onOpenPage(step.page)}>{step.kpiLabel}</Button><strong>{step.count}</strong><small>本机记录</small></CardPanel></Card>)}</div>
-      <div className="workbench-workbench-subheading"><IconChip icon="list-check" accent="amber" size="sm"/><h2>数据页面</h2></div>
-      <div className="workbench-desktop-links">{steps.map((step) => <Button key={step.title} type="button" variant="outline" onClick={() => onOpenPage(step.page)}>{step.title}（{step.count}）</Button>)}</div>
+      <div className="workbench-kpi-grid workbench-desktop-kpi-grid" data-testid="desktop-workbench-kpis">{[
+        { label: 'Ozon 订单', count: status.orders, page: 'ozon-orders' as const },
+        { label: '在线商品', count: status.onlineProducts, page: 'ozon-online-products' as const },
+        { label: '商品主数据', count: status.products, page: 'catalog' as const },
+        { label: '供应商', count: status.suppliers, page: 'suppliers' as const },
+      ].map((metric) => <Card key={metric.label} className="workbench-desktop-kpi"><CardPanel><Button type="button" variant="ghost" onClick={() => onOpenPage(metric.page)}>{metric.label}</Button><strong>{metric.count}</strong><small>本机记录</small></CardPanel></Card>)}</div>
+      <div className="workbench-board-row">
+        <Card><CardHeader><CardTitle>近期趋势</CardTitle><CardDescription>本地目前没有可展示的历史汇总。</CardDescription></CardHeader><CardPanel><Empty><EmptyHeader><EmptyTitle>暂无趋势数据</EmptyTitle><EmptyDescription>保存或同步实际业务记录后，这里会显示趋势。</EmptyDescription></EmptyHeader></Empty></CardPanel></Card>
+        <Card><CardHeader><CardTitle>待办事项</CardTitle><CardDescription>只显示本机实际保存的任务。</CardDescription></CardHeader><CardPanel><Empty><EmptyHeader><EmptyTitle>暂无待办事项</EmptyTitle><EmptyDescription>当前没有可展示的本地任务。</EmptyDescription></EmptyHeader></Empty></CardPanel></Card>
+      </div>
     </section>
   </div>
 }

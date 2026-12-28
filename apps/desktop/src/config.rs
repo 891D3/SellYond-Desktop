@@ -4,7 +4,7 @@ use std::{fs::{self, OpenOptions}, io::{self, Write}, path::Path};
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
-pub struct AppConfig { pub ozon_store_name: Option<String>, pub ozon_client_id: Option<String>, pub ozon_api_key: Option<String>, pub mcp_token_hash: Option<String>, pub mcp_token_suffix: Option<String>, pub mcp: McpConfig, pub ui: UiConfig, pub sync: SyncConfig }
+pub struct AppConfig { pub ozon_store_name: Option<String>, pub ozon_client_id: Option<String>, pub ozon_api_key: Option<String>, pub ozon_environment: Option<String>, pub mcp_token_hash: Option<String>, pub mcp_token_suffix: Option<String>, pub mcp: McpConfig, pub ui: UiConfig, pub sync: SyncConfig }
 
 /// 桌面窗口关闭策略；缺省时保留托盘进程。
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]

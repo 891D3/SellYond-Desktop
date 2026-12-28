@@ -13,13 +13,19 @@ pub struct OzonClient { client: Client, root: Url, client_id: String, api_key: S
 
 impl OzonClient {
     pub fn from_config(config: &AppConfig) -> Result<Self, String> {
+        if config.ozon_environment.as_deref().is_some_and(|environment| environment != "production") {
+            return Err("当前仅配置了 Ozon 正式 API；测试环境同步已禁用，避免请求误发到正式环境".into());
+        }
         Self::new(API_ROOT, config.ozon_client_id.as_deref().unwrap_or_default(), config.ozon_api_key.as_deref().unwrap_or_default())
     }
     fn new(root: &str, client_id: &str, api_key: &str) -> Result<Self, String> {
+        Self::new_with_timeout(root, client_id, api_key, Duration::from_secs(20))
+    }
+    fn new_with_timeout(root: &str, client_id: &str, api_key: &str, timeout: Duration) -> Result<Self, String> {
         if client_id.trim().is_empty() || api_key.trim().is_empty() { return Err("Ozon 店铺凭证尚未配置".into()); }
         let root = Url::parse(root).map_err(|_| "Ozon API 地址无效")?;
         if !matches!(root.scheme(), "http" | "https") || root.host_str().is_none() { return Err("Ozon API 地址无效".into()); }
-        let client = Client::builder().timeout(Duration::from_secs(20)).build().map_err(|_| "无法初始化 Ozon 网络客户端")?;
+        let client = Client::builder().timeout(timeout).build().map_err(|_| "无法初始化 Ozon 网络客户端")?;
         Ok(Self { client, root, client_id: client_id.into(), api_key: api_key.into() })
     }
     fn post(&self, path: &str, body: &Value) -> Result<Value, String> {
@@ -28,13 +34,19 @@ impl OzonClient {
             let result = self.client.post(url.clone()).header("Client-Id", &self.client_id).header("Api-Key", &self.api_key).header(header::CONTENT_TYPE, "application/json").json(body).send();
             match result {
                 Ok(response) if response.status() == StatusCode::TOO_MANY_REQUESTS || response.status().is_server_error() => {
-                    if attempt == 3 { return Err("Ozon API 暂时不可用".into()); }
+                    let status = response.status();
+                    let diagnostic = upstream_error(response, &self.client_id, &self.api_key);
+                    if status.is_client_error() { return Err(diagnostic); }
+                    if attempt == 3 { return Err(diagnostic); }
                     std::thread::sleep(Duration::from_millis(250 * (1_u64 << attempt)));
                 }
-                Ok(response) if !response.status().is_success() => return Err("Ozon API 请求失败".into()),
+                Ok(response) if !response.status().is_success() => return Err(upstream_error(response, &self.client_id, &self.api_key)),
                 Ok(response) => return response.json::<Value>().map_err(|_| "Ozon API 响应格式无效".into()),
-                Err(_) if attempt < 3 => std::thread::sleep(Duration::from_millis(250 * (1_u64 << attempt))),
-                Err(_) => return Err("Ozon API 连接失败".into()),
+                Err(error) if attempt < 3 => {
+                    if error.is_timeout() { return Err("Ozon API 请求超时（20 秒）".into()); }
+                    std::thread::sleep(Duration::from_millis(250 * (1_u64 << attempt)));
+                }
+                Err(error) => return Err(if error.is_timeout() { "Ozon API 请求超时（20 秒）".into() } else if error.is_connect() { "Ozon API 连接失败，请检查网络或 TLS 证书".into() } else { "Ozon API 网络请求失败".into() }),
             }
         }
         Err("Ozon API 暂时不可用".into())
@@ -72,6 +84,57 @@ impl OzonClient {
         }
         Ok(result)
     }
+}
+
+/// 只从 Ozon 错误 JSON 中提取受限 code/message，并确保店铺凭据不会进入 IPC 错误。
+fn upstream_error(response: reqwest::blocking::Response, client_id: &str, api_key: &str) -> String {
+    let status = response.status().as_u16();
+    let body = response.text().unwrap_or_default();
+    let parsed = serde_json::from_str::<Value>(&body).unwrap_or(Value::Null);
+    let code = parsed.get("code").or_else(|| parsed.get("error_code")).or_else(|| parsed.get("error"))
+        .and_then(|value| value.as_str().map(str::to_owned).or_else(|| value.as_i64().map(|number| number.to_string())))
+        .map(|value| safe_error_code(&value)).filter(|value| !value.is_empty());
+    let message = parsed.get("message").or_else(|| parsed.get("error_description")).or_else(|| parsed.get("error").and_then(|error| error.get("message")))
+        .and_then(Value::as_str).map(|value| safe_error_message(value, client_id, api_key));
+    let mut details = format!("Ozon API HTTP {status}");
+    if let Some(code) = code { details.push_str(&format!(" · code {code}")); }
+    if let Some(message) = message.filter(|value| !value.is_empty()) { details.push_str(&format!(" · {message}")); }
+    details
+}
+
+/// 错误码只允许常见标识字符，避免把响应中的原始凭据或长文本透传。
+fn safe_error_code(value: &str) -> String {
+    value.chars().filter(|character| character.is_ascii_alphanumeric() || matches!(character, '_' | '-' | '.')).take(64).collect()
+}
+
+/// 限制错误文案长度并移除本次请求凭据；上游可能会把请求头回显在错误正文中。
+fn safe_error_message(value: &str, client_id: &str, api_key: &str) -> String {
+    let mut safe = value.chars().filter(|character| !character.is_control()).take(320).collect::<String>();
+    // 先遮蔽标准授权头及 Bearer 值，再处理配置中的凭证原文。
+    for header in ["Authorization:", "Api-Key:", "Client-Id:"] {
+        while let Some(start) = find_ascii_case_insensitive(&safe, header) {
+            let value_start = start + header.len();
+            let next_header = ["Authorization:", "Api-Key:", "Client-Id:"]
+                .iter().filter_map(|next| find_ascii_case_insensitive(&safe[value_start..], next).map(|index| value_start + index)).min();
+            let value_end = next_header.unwrap_or(safe.len());
+            safe.replace_range(start..value_end, "[已隐藏] ");
+        }
+    }
+    while let Some(start) = find_ascii_case_insensitive(&safe, "Bearer ") {
+        let token_start = start + "Bearer ".len();
+        let token_end = safe[token_start..].find(char::is_whitespace).map(|index| token_start + index).unwrap_or(safe.len());
+        safe.replace_range(token_start..token_end, "[已隐藏]");
+    }
+    for secret in [client_id, api_key].into_iter().filter(|secret| !secret.is_empty()) {
+        safe = safe.replace(secret, "[已隐藏]");
+        safe = safe.replace(&secret.to_ascii_lowercase(), "[已隐藏]");
+    }
+    safe
+}
+
+/// 按 ASCII 大小写不敏感查找协议头标记；返回值仍是 UTF-8 字符边界。
+fn find_ascii_case_insensitive(value: &str, needle: &str) -> Option<usize> {
+    value.as_bytes().windows(needle.len()).position(|window| window.eq_ignore_ascii_case(needle.as_bytes()))
 }
 
 pub fn sync(db: &Database, config: &AppConfig, media_root: &Path, base_url: Option<&str>) -> Result<Value, String> {
@@ -259,6 +322,65 @@ fn download_image_test_local_host(source: &str, media_root: &Path, product_id: &
             assert_eq!(items.len(), expected_requests);
             server.join().unwrap();
         }
+    }
+
+    #[test]
+    fn upstream_failures_keep_sanitized_status_code_and_message() {
+        for (status, expected_requests) in [("401 Unauthorized", 1), ("403 Forbidden", 1), ("500 Internal Server Error", 4)] {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let address = listener.local_addr().unwrap();
+            let status = status.to_owned();
+            let response_status = status.clone();
+            let server = std::thread::spawn(move || {
+                for _ in 0..expected_requests {
+                    let (mut stream, _) = listener.accept().unwrap();
+                    stream.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+                    let mut request = [0_u8; 2048];
+                    let _ = stream.read(&mut request);
+                    let body = r#"{"code":"AUTH_DENIED","message":"key local-secret for client local-client"}"#;
+                    write!(stream, "HTTP/1.1 {response_status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+                }
+            });
+            let client = OzonClient::new(&format!("http://{address}"), "local-client", "local-secret").unwrap();
+            let error = client.post("/v3/product/list", &json!({})).unwrap_err();
+            assert!(error.contains(&status[..3]), "{error}");
+            assert!(error.contains("AUTH_DENIED"), "{error}");
+            assert!(error.contains("key [已隐藏] for client [已隐藏]"), "{error}");
+            assert!(!error.contains("local-secret"));
+            assert!(!error.contains("local-client"));
+            server.join().unwrap();
+        }
+    }
+
+    #[test]
+    fn request_timeout_is_reported_without_transport_details() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream.set_read_timeout(Some(Duration::from_secs(1))).unwrap();
+            let mut request = [0_u8; 1024];
+            let _ = stream.read(&mut request);
+            std::thread::sleep(Duration::from_millis(100));
+        });
+        let client = OzonClient::new_with_timeout(&format!("http://{address}"), "client", "secret", Duration::from_millis(20)).unwrap();
+        assert_eq!(client.post("/v3/product/list", &json!({})).unwrap_err(), "Ozon API 请求超时（20 秒）");
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn error_message_redacts_case_insensitive_authorization_headers_and_configured_credentials() {
+        let message = "Authorization: Bearer secret Api-Key secret Client-Id secret bearer secret CLIENT-42 api-secret";
+        let safe = safe_error_message(message, "client-42", "api-secret");
+        assert!(!safe.to_ascii_lowercase().contains("secret"), "{safe}");
+        assert!(!safe.to_ascii_lowercase().contains("client-42"), "{safe}");
+        assert!(!safe.to_ascii_lowercase().contains("api-secret"), "{safe}");
+    }
+
+    #[test]
+    fn testing_environment_never_falls_back_to_the_production_origin() {
+        let config = AppConfig { ozon_environment: Some("testing".into()), ozon_client_id: Some("client".into()), ozon_api_key: Some("key".into()), ..AppConfig::default() };
+        assert!(OzonClient::from_config(&config).err().unwrap().contains("测试环境同步已禁用"));
     }
 
     #[test]

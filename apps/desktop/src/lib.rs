@@ -125,7 +125,7 @@ struct DesktopStore { id: String, name: String, client_id: String, client_secret
 fn config_get_desktop_settings(state: State<'_, DesktopState>) -> Result<DesktopSettingsSnapshot, String> {
     let config = config::AppConfig::load(&state.paths.config).map_err(|_| "无法读取本地配置".to_owned())?;
     let stores = match (&config.ozon_store_name, &config.ozon_client_id, &config.ozon_api_key) {
-        (Some(name), Some(client_id), Some(api_key)) => vec![DesktopStore { id: "ozon".into(), name: name.clone(), client_id: mask_secret(client_id), client_secret_masked: mask_secret(api_key), environment: "production".into() }],
+        (Some(name), Some(client_id), Some(api_key)) => vec![DesktopStore { id: "ozon".into(), name: name.clone(), client_id: mask_secret(client_id), client_secret_masked: mask_secret(api_key), environment: config.ozon_environment.clone().unwrap_or_else(|| "production".into()) }],
         _ => Vec::new(),
     };
     Ok(DesktopSettingsSnapshot { stores, http_enabled: config.mcp.http_enabled, http_port: config.mcp.port, close_action: match config.ui.close_action { config::CloseAction::Tray => "tray", config::CloseAction::Quit => "quit" }.into(), version: env!("CARGO_PKG_VERSION").into(), updater_status: "尚未检查更新".into() })
@@ -147,8 +147,9 @@ fn config_save_desktop_store(state: State<'_, DesktopState>, input: DesktopStore
     config.ozon_store_name = Some(input.name.trim().to_owned());
     config.ozon_client_id = Some(client_id.clone());
     config.ozon_api_key = Some(secret.clone());
+    config.ozon_environment = Some(input.environment.clone().unwrap_or_else(|| "production".into()));
     config.save(&state.paths.config).map_err(|_| "无法保存本地配置".to_owned())?;
-    Ok(DesktopStore { id: "ozon".into(), name: input.name.trim().into(), client_id: mask_secret(&client_id), client_secret_masked: mask_secret(&secret), environment: input.environment.unwrap_or_else(|| "production".into()) })
+    Ok(DesktopStore { id: "ozon".into(), name: input.name.trim().into(), client_id: mask_secret(&client_id), client_secret_masked: mask_secret(&secret), environment: config.ozon_environment.unwrap_or_else(|| "production".into()) })
 }
 
 /// 删除唯一的本机 Ozon 连接并清除对应凭据。
@@ -160,6 +161,7 @@ fn config_remove_desktop_store(state: State<'_, DesktopState>, id: String) -> Re
     config.ozon_store_name = None;
     config.ozon_client_id = None;
     config.ozon_api_key = None;
+    config.ozon_environment = None;
     config.save(&state.paths.config).map_err(|_| "无法保存本地配置".to_owned())
 }
 

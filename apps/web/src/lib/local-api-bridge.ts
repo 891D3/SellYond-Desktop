@@ -3,11 +3,16 @@ import { desktopAssetUrl, invoke, isDesktopRuntime } from './ipc-client'
 type JsonObject = Record<string, unknown>
 type LocalStore = { id: string; name: string; clientId: string; clientSecretMasked: string; environment: string }
 
-const previewStore: LocalStore = { id: 'preview-ozon', name: '演示 Ozon 门店', clientId: '****8421', clientSecretMasked: '****7K2M', environment: 'testing' }
-
 /** JSON 响应统一由本地桥接创建，避免任何浏览器或桌面 WebView 请求到远程 API。 */
 function response(value: unknown, status = 200): Response {
   return new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json; charset=utf-8' } })
+}
+
+/** IPC 失败统一给前端稳定错误码；Rust 上游错误正文已遮蔽凭证，桥接再截断控制字符和长度。 */
+function desktopError(error: unknown): Response {
+  const message = error instanceof Error ? error.message : '桌面请求失败。'
+  const safeMessage = [...message].filter((character) => !/[\u0000-\u001f\u007f]/.test(character)).slice(0, 320).join('')
+  return response({ error: 'desktop_upstream_error', message: safeMessage }, 500)
 }
 
 /** 从 FormData 或 JSON 请求体取得导入字段；其余请求不读取 body。 */
@@ -24,9 +29,9 @@ async function bodyObject(init?: RequestInit): Promise<JsonObject> {
   return {}
 }
 
-/** 读取本机脱敏配置；浏览器预览只返回虚构门店，不提供任何可写凭据。 */
+/** 读取本机脱敏配置；浏览器预览不伪造已连接门店。 */
 async function stores(): Promise<LocalStore[]> {
-  const result = await invoke<{ stores: LocalStore[] }>('config_get_desktop_settings', undefined, isDesktopRuntime() ? undefined : { stores: [previewStore] })
+  const result = await invoke<{ stores: LocalStore[] }>('config_get_desktop_settings', undefined, { stores: [] })
   if (result.ok === false) throw new Error(result.message)
   return result.data.stores
 }
@@ -162,7 +167,7 @@ async function localApi(url: URL, init?: RequestInit): Promise<Response> {
   if (/^\/api\/organizations\/[^/]+\/channel-accounts\/ozon$/.test(path) || /^\/api\/organizations\/[^/]+\/channel-accounts\/[^/]+\/ozon-credentials$/.test(path)) {
     if (!isDesktopRuntime()) return readOnly()
     const input = await bodyObject(init)
-    const result = await command<LocalStore>('config_save_desktop_store', { input: { name: input.accountName ?? input.name ?? 'Ozon 门店', clientId: input.clientId ?? '', clientSecret: input.apiKey ?? input.clientSecret ?? '', environment: 'production' } }, previewStore)
+    const result = await command<LocalStore>('config_save_desktop_store', { input: { name: input.accountName ?? input.name ?? 'Ozon 门店', clientId: input.clientId ?? '', clientSecret: input.apiKey ?? input.clientSecret ?? '', environment: 'production' } }, { id: 'ozon', name: 'Ozon 门店', clientId: '', clientSecretMasked: '', environment: 'production' })
     const account = { id: result.id, organizationId: 'local', platform: 'ozon', accountName: result.name, timezone: 'Europe/Moscow', fulfillmentMode: 'fbs', platformAccountName: null, platformCountry: null, accountStatus: 'active', connectionStatus: 'connected', credentialsConfigured: true, lastVerifiedAt: null, apiKeyExpiresAt: null }
     return response({ account })
   }
@@ -224,18 +229,18 @@ async function localApi(url: URL, init?: RequestInit): Promise<Response> {
   if (/^\/api\/organizations\/[^/]+\/procurement\//.test(path)) return method === 'GET' ? response({ items: [], lines: [], candidates: [], memories: [], changedCount: 0 }) : readOnly()
 
   if (path.endsWith('/keyword-analysis/stores')) return response({ stores: webStores })
-  if (path.endsWith('/keyword-analysis/overview')) return keywordOverview(configuredStores[0], query.get('storeId') ?? previewStore.id, query.get('sku'), query.get('from'), query.get('to'))
-  if (path.endsWith('/keyword-analysis/attribution')) return keywordAttribution(query.get('storeId') ?? previewStore.id, query.get('sku') ?? '')
+  if (path.endsWith('/keyword-analysis/overview')) return keywordOverview(configuredStores[0], query.get('storeId') ?? configuredStores[0]?.id ?? 'ozon', query.get('sku'), query.get('from'), query.get('to'))
+  if (path.endsWith('/keyword-analysis/attribution')) return keywordAttribution(query.get('storeId') ?? configuredStores[0]?.id ?? 'ozon', query.get('sku') ?? '')
   if (path.endsWith('/keyword-analysis/translations') && method === 'GET') {
-    const result = await command<{ items: JsonObject[] }>('keyword_translation_view', { storeId: query.get('storeId') ?? previewStore.id, sku: null }, { items: [] })
+    const result = await command<{ items: JsonObject[] }>('keyword_translation_view', { storeId: query.get('storeId') ?? configuredStores[0]?.id ?? 'ozon', sku: null }, { items: [] })
     return response({ translations: result.items.map((item) => ({ queryNorm: item.query_norm, queryRu: item.query_sample_ru, translation: item.zh_translation, intent: item.zh_intent_note, humanVerified: item.human_verified === 1 })) })
   }
   if (path.endsWith('/keyword-analysis/translations') && method === 'PUT') {
     if (!isDesktopRuntime()) return readOnly()
     const input = await bodyObject(init)
-    return response(await command('keyword_review_write', { input: { storeId: query.get('storeId') ?? previewStore.id, sku: query.get('sku'), queryNorm: input.queryNorm, note: input.intent ?? input.translation ?? '' } }, { saved: true }))
+    return response(await command('keyword_review_write', { input: { storeId: query.get('storeId') ?? configuredStores[0]?.id ?? 'ozon', sku: query.get('sku'), queryNorm: input.queryNorm, note: input.intent ?? input.translation ?? '' } }, { saved: true }))
   }
-  if (path.endsWith('/keyword-analysis/trajectory') && method === 'GET') return keywordTrajectory(query.get('storeId') ?? previewStore.id, query.get('queryNorm') ?? '', query.get('sku'))
+  if (path.endsWith('/keyword-analysis/trajectory') && method === 'GET') return keywordTrajectory(query.get('storeId') ?? configuredStores[0]?.id ?? 'ozon', query.get('queryNorm') ?? '', query.get('sku'))
   if (path.endsWith('/keyword-analysis/batches') && method === 'GET') return keywordBatches(query)
   if (path.endsWith('/keyword-analysis/ops/runs') && method === 'GET') return keywordRuns(query)
   if (path.endsWith('/keyword-analysis/ops/jobs') && method === 'GET') return keywordJobs(query)
@@ -295,7 +300,7 @@ async function keywordOverview(store: LocalStore | undefined, storeId: string, s
     window.orderedItems += row.orderedItems
     trendByWindow.set(key, window)
   }
-  return response({ store: { id: store?.id ?? storeId, name: store?.name ?? previewStore.name }, alert: serpView.items.some((item) => item.has_warning) ? 'UPSTREAM_STALE' : null, kpis: { watchedSkus: skuRows.size, queryCount: rows.length, buyersSearched: rows.reduce((sum, row) => sum + Number(row.buyersSearched), 0), orderedItems: rows.reduce((sum, row) => sum + Number(row.orderedItems), 0), s2oProxy: null }, rows, trend: [...trendByWindow.values()].sort((a, b) => a.start.localeCompare(b.start)), optimizationMarkers: [], skuRanking: [...skuRows].map(([itemSku, metrics]) => ({ sku: itemSku, ...metrics, s2oProxy: null })) , orderedTerms: [...orderTerms] })
+  return response({ store: { id: store?.id ?? storeId, name: store?.name ?? 'Ozon 门店' }, alert: serpView.items.some((item) => item.has_warning) ? 'UPSTREAM_STALE' : null, kpis: { watchedSkus: skuRows.size, queryCount: rows.length, buyersSearched: rows.reduce((sum, row) => sum + Number(row.buyersSearched), 0), orderedItems: rows.reduce((sum, row) => sum + Number(row.orderedItems), 0), s2oProxy: null }, rows, trend: [...trendByWindow.values()].sort((a, b) => a.start.localeCompare(b.start)), optimizationMarkers: [], skuRanking: [...skuRows].map(([itemSku, metrics]) => ({ sku: itemSku, ...metrics, s2oProxy: null })) , orderedTerms: [...orderTerms] })
 }
 
 async function keywordAttribution(storeId: string, sku: string): Promise<Response> {
@@ -338,7 +343,7 @@ async function keywordTrajectory(storeId: string, rawQueryNorm: string, sku: str
 }
 
 async function keywordBatches(query: URLSearchParams): Promise<Response> {
-  const result = await command<{ items: JsonObject[] }>('keyword_batch_view', { storeId: query.get('storeId') ?? previewStore.id }, { items: [] })
+  const result = await command<{ items: JsonObject[] }>('keyword_batch_view', { storeId: query.get('storeId') ?? 'ozon' }, { items: [] })
   const from = query.get('from') ?? ''
   const to = query.get('to') ?? ''
   const type = query.get('type') ?? ''
@@ -354,7 +359,7 @@ async function keywordBatches(query: URLSearchParams): Promise<Response> {
 }
 
 async function keywordRuns(query: URLSearchParams): Promise<Response> {
-  const result = await command<{ items: JsonObject[] }>('keyword_run_view', { storeId: query.get('storeId') ?? previewStore.id }, { items: [] })
+  const result = await command<{ items: JsonObject[] }>('keyword_run_view', { storeId: query.get('storeId') ?? 'ozon' }, { items: [] })
   const rows = result.items.map((item) => {
     const startedAt = String(item.started_at ?? '')
     const finishedAt = typeof item.finished_at === 'string' ? item.finished_at : null
@@ -365,7 +370,7 @@ async function keywordRuns(query: URLSearchParams): Promise<Response> {
 }
 
 async function keywordJobs(query: URLSearchParams): Promise<Response> {
-  const result = await command<{ items: JsonObject[] }>('keyword_job_view', { storeId: query.get('storeId') ?? previewStore.id }, { items: [] })
+  const result = await command<{ items: JsonObject[] }>('keyword_job_view', { storeId: query.get('storeId') ?? 'ozon' }, { items: [] })
   return paged(result.items.map((item) => ({ jobId: String(item.job_id), sku: String(item.sku), queryRaw: String(item.query_raw), region: String(item.region), status: String(item.status), priority: Number(item.priority ?? 0), scheduledFor: String(item.scheduled_for) })), query)
 }
 
@@ -417,6 +422,6 @@ export function installLocalApiBridge(): void {
     const requestUrl = input instanceof Request ? input.url : String(input)
     const url = new URL(requestUrl, window.location.href)
     if (!url.pathname.startsWith('/api/')) return nativeFetch(input, init)
-    try { return await localApi(url, init) } catch (error) { return response({ error: error instanceof Error ? error.message : 'desktop_ipc_failed' }, 500) }
+    try { return await localApi(url, init) } catch (error) { return desktopError(error) }
   }
 }

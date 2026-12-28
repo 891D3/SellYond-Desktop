@@ -91,7 +91,7 @@
 .workbench-desktop-kpi [data-slot='card-panel'] { display: grid; justify-items: start; gap: .5rem; }
 .workbench-desktop-kpi strong { font-size: 2rem; font-variant-numeric: tabular-nums; }
 .workbench-desktop-kpi small { color: var(--muted-foreground); }
-.workbench-desktop-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.workbench-desktop-kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .workbench-desktop-links { display: flex; flex-wrap: wrap; gap: .5rem; }
 .workbench-kpi { gap: .75rem; overflow: hidden; padding: 1.25rem; background: linear-gradient(160deg, color-mix(in oklab, var(--kpi-color) 11%, var(--card)) 0%, var(--card) 55%); }
 .workbench-kpi-head { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: .75rem; }

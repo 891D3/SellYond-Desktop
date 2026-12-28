@@ -1,4 +1,4 @@
-import { ChevronLeftIcon, ChevronRightIcon, LockKeyholeIcon } from 'lucide-react'
+import { ChevronLeftIcon, ChevronRightIcon, LockKeyholeIcon, RefreshCw } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -73,6 +73,8 @@ export function OzonKeywordsFeature({ organizationId, canEdit }: { organizationI
   const [attribution, setAttribution] = useState<Attribution | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
+  const [refreshVersion, setRefreshVersion] = useState(0)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
   const [rankingPage, setRankingPage] = useState(1)
@@ -115,9 +117,9 @@ export function OzonKeywordsFeature({ organizationId, canEdit }: { organizationI
     void request<Overview>(`/api/ozon/keyword-analysis/overview?${query}`)
       .then((result) => { if (current) setOverview(result) })
       .catch((failure: unknown) => { if (current) setError(failure instanceof Error ? failure.message : '读取关键词数据失败') })
-      .finally(() => { if (current) setLoading(false) })
+      .finally(() => { if (current) { setLoading(false); if (view === 'overview') setRefreshing(false) } })
     return () => { current = false }
-  }, [organizationId, storeId, sku, term, periodDays, onlyOrderTerms, onlyEmbeddedTerms])
+  }, [organizationId, storeId, sku, term, periodDays, onlyOrderTerms, onlyEmbeddedTerms, refreshVersion])
 
   useEffect(() => {
     if (!storeId || !sku || view !== 'attribution') return
@@ -128,9 +130,9 @@ export function OzonKeywordsFeature({ organizationId, canEdit }: { organizationI
     void request<Attribution>(`/api/ozon/keyword-analysis/attribution?${query}`)
       .then((result) => { if (current) setAttribution(result) })
       .catch((failure: unknown) => { if (current) setError(failure instanceof Error ? failure.message : '读取归因数据失败') })
-      .finally(() => { if (current) setLoading(false) })
+      .finally(() => { if (current) { setLoading(false); setRefreshing(false) } })
     return () => { current = false }
-  }, [organizationId, storeId, sku, batchId, view])
+  }, [organizationId, storeId, sku, batchId, view, refreshVersion])
 
   const chartRows = useMemo(() => overview?.trend.slice(-12) ?? [], [overview])
   const buyersMax = Math.max(1, ...chartRows.map((item) => item.buyersSearched))
@@ -158,6 +160,7 @@ export function OzonKeywordsFeature({ organizationId, canEdit }: { organizationI
   const changeView = (next: string) => { const value = next as View; setView(value); setRoute({ view: value }) }
   const openSku = (nextSku: string) => { setSku(nextSku); setBatchId(''); setView('attribution'); setRoute({ view: 'attribution', sku: nextSku, batchId: '' }) }
   const startEdit = (value: Term) => { setEditingTerm(value.queryNorm); setTranslationDraft(value.translation); setIntentDraft(value.intent ?? '') }
+  const refreshCurrentView = () => { if (!storeId || refreshing) return; setRefreshing(true); setRefreshVersion((version) => version + 1) }
   async function saveTranslation(value: Term) {
     if (!storeId || !canEdit) return
     setSaving(true); setError('')
@@ -174,7 +177,7 @@ export function OzonKeywordsFeature({ organizationId, canEdit }: { organizationI
   }
 
   return <main className="ozon-page ozon-keywords" data-testid="ozon-keywords">
-    <Tabs value={view} onValueChange={changeView} className="ozon-keywords-tabs"><div className="ozon-keywords-nav-lists"><label className="ozon-keywords-store"><span>门店</span><Select value={storeId} onValueChange={(value) => setStoreId(value ?? '')}><SelectTrigger size="compact" aria-label="选择 Ozon 门店"><SelectValue placeholder="选择门店">{stores.find((store) => store.id === storeId)?.accountName ?? '选择门店'}</SelectValue></SelectTrigger><SelectContent>{stores.map((store) => <SelectItem key={store.id} value={store.id}>{store.accountName || store.id}</SelectItem>)}</SelectContent></Select></label><div className="ozon-keywords-tabs-scroll"><TabsList size="compact" aria-label="关键词分析概览" data-testid="keyword-tabs-primary">{(['overview', 'attribution'] as const).map((item) => <TabsTab key={item} value={item} data-testid={`keyword-view-${item}`} aria-label={labels[item]}>{labels[item]}</TabsTab>)}</TabsList><TabsList size="compact" aria-label="关键词管理与采集" data-testid="keyword-tabs-secondary">{(['keyword', 'batches', 'ops'] as const).map((item) => <TabsTab key={item} value={item} data-testid={`keyword-view-${item}`} aria-label={labels[item]}>{labels[item]}</TabsTab>)}</TabsList></div></div></Tabs>
+    <Tabs value={view} onValueChange={changeView} className="ozon-keywords-tabs"><div className="ozon-keywords-nav-lists"><label className="ozon-keywords-store"><span>门店</span><Select value={storeId} onValueChange={(value) => setStoreId(value ?? '')}><SelectTrigger size="compact" aria-label="选择 Ozon 门店"><SelectValue placeholder="选择门店">{stores.find((store) => store.id === storeId)?.accountName ?? '选择门店'}</SelectValue></SelectTrigger><SelectContent>{stores.map((store) => <SelectItem key={store.id} value={store.id}>{store.accountName || store.id}</SelectItem>)}</SelectContent></Select></label><div className="ozon-keywords-tabs-scroll"><TabsList size="compact" aria-label="关键词分析概览" data-testid="keyword-tabs-primary">{(['overview', 'attribution'] as const).map((item) => <TabsTab key={item} value={item} data-testid={`keyword-view-${item}`} aria-label={labels[item]}>{labels[item]}</TabsTab>)}</TabsList><TabsList size="compact" aria-label="关键词管理与采集" data-testid="keyword-tabs-secondary">{(['keyword', 'batches', 'ops'] as const).map((item) => <TabsTab key={item} value={item} data-testid={`keyword-view-${item}`} aria-label={labels[item]}>{labels[item]}</TabsTab>)}</TabsList></div><Button size="compact" variant="outline" className="ozon-keywords-refresh" disabled={!storeId || refreshing} onClick={refreshCurrentView}><RefreshCw className={refreshing ? 'ozon-keywords-refresh-icon is-loading' : 'ozon-keywords-refresh-icon'}/>刷新数据</Button></div></Tabs>
     {error && <Alert variant="error"><AlertDescription>{error}</AlertDescription></Alert>}
     {view === 'overview' && <>
       {overview?.alert && <Alert variant={overview.alert === 'AUTH_EXPIRED' || overview.alert === 'DOM_CHANGED' ? 'error' : 'warning'} data-testid="keyword-alert"><AlertDescription>{overview.alert === 'AUTH_EXPIRED' ? 'Ozon 授权已过期，请更新门店授权。' : overview.alert === 'DOM_CHANGED' ? '采集页面结构已变化，请检查采集器版本。' : overview.alert === 'UPSTREAM_STALE' ? '上游数据暂未更新，当前指标可能滞后。' : '采集数据存在异常，请检查本次运行记录。'}</AlertDescription></Alert>}
@@ -189,7 +192,7 @@ export function OzonKeywordsFeature({ organizationId, canEdit }: { organizationI
       <section className="ozon-keywords-panel"><h2>SKU 排名</h2><div id="keyword-ranking-table-frame" className="ozon-keywords-table-frame table-frame"><div className="ozon-keywords-table-wrap"><Table className="ozon-pages-table" aria-label="SKU 排名"><TableHeader><TableRow><TableHead>SKU / 商品</TableHead><TableHead className="num is-numeric">买家搜索量</TableHead><TableHead className="num is-numeric">订单商品</TableHead><TableHead className="num is-numeric">S2O 代理值</TableHead><TableHead>操作</TableHead></TableRow></TableHeader><TableBody>{rankingRows.map((row) => <TableRow key={row.sku}><TableCell><div className="ozon-keywords-sku-cell"><SkuThumb sku={row.sku} imageUrl={row.productImageUrl}/><div><strong>{row.sku}</strong>{row.productName && <small className="ozon-keywords-inline-translation">{row.productName}</small>}</div></div></TableCell><TableCell className="num is-numeric">{metricLabel(row.buyersSearched)}</TableCell><TableCell className="num is-numeric">{metricLabel(row.orderedItems)}</TableCell><TableCell className="num is-numeric">{row.s2oProxy === null ? '—' : `${(row.s2oProxy * 100).toFixed(1)}%`}</TableCell><TableCell><Button size="compact" variant="outline" onClick={() => openSku(row.sku)}>查看归因</Button></TableCell></TableRow>)}{!overview?.skuRanking.length && <TableRow><TableCell className="ozon-keywords-empty-cell" colSpan={5}>暂无 SKU 排名数据。</TableCell></TableRow>}</TableBody></Table></div><TableScrollbar rootSelector="#keyword-ranking-table-frame" label="SKU 排名表横向滚动"/><PaginationBar aria-label="SKU 排名分页" className="ozon-keywords-pagination-bar" pageSize={<label className="ozon-keywords-page-size">每页 <Select value={String(rankingPageSize)} onValueChange={(value) => { setRankingPageSize(Number(value ?? '10')); setRankingPage(1) }}><SelectTrigger size="compact" aria-label="SKU 排名每页行数"><SelectValue /></SelectTrigger><SelectContent>{[10, 20, 50].map((size) => <SelectItem key={size} value={String(size)}>{size} 行</SelectItem>)}</SelectContent></Select>共 {overview?.skuRanking.length ?? 0} 条</label>} controls={<Pagination><PaginationContent><PaginationItem><Button size="compact" variant="outline" aria-label="SKU 排名上一页" disabled={rankingPage <= 1} onClick={() => setRankingPage(Math.max(1, rankingPage - 1))}><ChevronLeftIcon size={16}/></Button></PaginationItem>{rankingPageButtons.map((value) => <PaginationItem key={value}><Button size="compact" variant={rankingPage === value ? 'outline' : 'ghost'} aria-current={rankingPage === value ? 'page' : undefined} onClick={() => setRankingPage(value)}>{value}</Button></PaginationItem>)}<PaginationItem><Button size="compact" variant="outline" aria-label="SKU 排名下一页" disabled={rankingPage >= rankingTotalPages} onClick={() => setRankingPage(Math.min(rankingTotalPages, rankingPage + 1))}><ChevronRightIcon size={16}/></Button></PaginationItem></PaginationContent></Pagination>} range={`第 ${(rankingPage - 1) * rankingPageSize + (rankingRows.length ? 1 : 0)}-${(rankingPage - 1) * rankingPageSize + rankingRows.length} 条，共 ${overview?.skuRanking.length ?? 0} 条`}/></div></section>
     </>}
     {view === 'attribution' && <AttributionView data={attribution} sku={sku} imageUrl={overview?.skuRanking.find((item) => item.sku === sku)?.productImageUrl} onSkuChange={(value) => { setSku(value); setRoute({ sku: value }) }} onBatchChange={(value) => { setBatchId(value); setRoute({ batchId: value }) }} onEdit={startEdit} editingTerm={editingTerm} translationDraft={translationDraft} intentDraft={intentDraft} setTranslationDraft={setTranslationDraft} setIntentDraft={setIntentDraft} canEdit={canEdit} saving={saving} onSave={saveTranslation} onCancel={() => setEditingTerm(null)}/>}
-    {(view === 'keyword' || view === 'batches' || view === 'ops') && <KeywordM3View view={view} organizationId={organizationId} storeId={storeId} stores={stores} sku={sku} term={term} batchId={batchId} canEdit={canEdit} markers={overview?.optimizationMarkers ?? []} onTermChange={(value) => { setTerm(value); setRoute({ term: value }) }} onBatchOpen={(id, nextSku) => { setSku(nextSku); setBatchId(id); setView('attribution'); setRoute({ view: 'attribution', sku: nextSku, batchId: id }) }}/ >}
+    {(view === 'keyword' || view === 'batches' || view === 'ops') && <KeywordM3View view={view} organizationId={organizationId} storeId={storeId} stores={stores} sku={sku} term={term} batchId={batchId} canEdit={canEdit} markers={overview?.optimizationMarkers ?? []} refreshVersion={refreshVersion} onRefreshComplete={() => setRefreshing(false)} onTermChange={(value) => { setTerm(value); setRoute({ term: value }) }} onBatchOpen={(id, nextSku) => { setSku(nextSku); setBatchId(id); setView('attribution'); setRoute({ view: 'attribution', sku: nextSku, batchId: id }) }}/ >}
     {!stores.length && !loading && <section className="ozon-keywords-panel ozon-keywords-empty-state"><h2>没有可用的 Ozon 门店</h2><p>请先连接一个活跃的 Ozon 门店。</p></section>}
   </main>
 }

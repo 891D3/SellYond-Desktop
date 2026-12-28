@@ -12,6 +12,10 @@
 .ozon-keywords-soon { margin-left: 4px; border-radius: 4px; padding: 1px 4px; background: var(--muted); color: var(--muted-foreground); font-size: 9px; }
 .ozon-keywords-tab-short { display: none; }
 .ozon-keywords-nav-lists { display: flex; min-width: 0; flex-wrap: nowrap; align-items: center; gap: 10px; }
+.ozon-keywords-refresh { flex: none; margin-left: auto; border-radius: 8px; }
+.ozon-keywords-refresh-icon { width: 16px; height: 16px; }
+.ozon-keywords-refresh-icon.is-loading { animation: ozon-keywords-refresh-spin .8s linear infinite; }
+@keyframes ozon-keywords-refresh-spin { to { transform: rotate(360deg); } }
 .ozon-keywords-nav-lists [data-slot='tabs-list'] { width: fit-content; max-width: 100%; }
 .ozon-keywords-nav-lists [data-slot='tabs-tab'] { min-width: 0; }
 .ozon-keywords-nav-lists > .ozon-keywords-store { display: flex; flex: 0 0 auto; flex-direction: row; align-items: center; gap: 8px; color: var(--foreground); white-space: nowrap; }
@@ -57,6 +61,8 @@
 .ozon-keywords-chart-empty { display: grid; min-height: 180px; place-items: center; color: var(--muted-foreground); text-align: center; }
 .ozon-keywords-table-wrap :is([aria-label='关键词表现表'],[aria-label='SKU 排名']) th { vertical-align: middle; }
 .ozon-keywords-table-wrap thead { position: sticky; z-index: 4; top: 0; }
+.ozon-keywords-table-wrap table.ozon-pages-table[data-slot='table']:is([aria-label='关键词表现表'],[aria-label='SKU 排名']) thead tr { border-bottom: 1px solid var(--ozon-border); }
+.ozon-keywords-table-wrap table.ozon-pages-table[data-slot='table']:is([aria-label='关键词表现表'],[aria-label='SKU 排名']) thead th { border-bottom: 0; }
 .ozon-keywords-table-wrap [data-slot='table-row']:hover { background: var(--muted); }
 .ozon-keywords-table-wrap .num { text-align: right !important; font-variant-numeric: tabular-nums; }
 .ozon-keywords-table-wrap .is-numeric { font-variant-numeric: tabular-nums; }
