@@ -48,10 +48,8 @@
 .ozon-keywords-dot.is-orders { width: 16px; height: 0; border-top: 2px dashed var(--chart-2); border-radius: 0; background: transparent; }
 .ozon-keywords-dot.is-marker { width: 8px; height: 8px; border: 2px solid var(--warning); background: transparent; }
 .ozon-keywords-table-wrap { min-width: 0; overflow-x: auto; }
-.ozon-keywords-table-wrap { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--foreground) 28%, transparent) var(--surface-subtle); }
-.ozon-keywords-table-wrap::-webkit-scrollbar { height: 8px; }
-.ozon-keywords-table-wrap::-webkit-scrollbar-track { background: var(--surface-subtle); }
-.ozon-keywords-table-wrap::-webkit-scrollbar-thumb { border-radius: 999px; background: color-mix(in srgb, var(--foreground) 35%, var(--border)); }
+:is(.ozon-keywords-table-frame,.ozon-keywords-m3-table-frame):has(> .table-horizontal-scrollbar) .ozon-keywords-table-wrap [data-slot="table-container"] { scrollbar-width: none; }
+:is(.ozon-keywords-table-frame,.ozon-keywords-m3-table-frame):has(> .table-horizontal-scrollbar) .ozon-keywords-table-wrap [data-slot="table-container"]::-webkit-scrollbar { display: none; }
 .ozon-keywords-table-frame { min-width: 0; overflow: hidden; border-radius: 10px; }
 .ozon-keywords-m3-table-frame { display: grid; min-width: 0; gap: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 10px; padding: 0; }
 .ozon-keywords-m3-table-frame > .ozon-keywords-table-wrap { min-width: 0; padding: 0; }
@@ -183,6 +181,7 @@
 @media (prefers-reduced-motion: reduce) { .ozon-keywords * { scroll-behavior: auto !important; } }
 
 .ozon-keywords-check { display: inline-flex; min-height: 28px; align-items: center; gap: 5px; color: var(--foreground); }
+.ozon-keywords-check-embedded { margin-right: 8px; }
 .ozon-keywords-check input { width: 14px; height: 14px; margin: 0; }
 .ozon-keywords-intent-note { display: inline-grid; width: 16px; height: 16px; place-items: center; border: 1px solid var(--border); border-radius: 50%; font-size: 10px; cursor: help; }
 .ozon-keywords-run-id { display: block; max-width: 116px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

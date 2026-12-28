@@ -3,6 +3,7 @@
 import { Input as InputPrimitive } from "@base-ui/react/input";
 import type * as React from "react";
 import { cn } from "@/lib/utils";
+import "./input.css";
 
 export type InputProps = Omit<
   InputPrimitive.Props & React.RefAttributes<HTMLInputElement>,
@@ -36,7 +37,10 @@ export function Input({
       "[&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none [&::-webkit-search-results-button]:appearance-none [&::-webkit-search-results-decoration]:appearance-none",
     props.type === "file" &&
       "text-muted-foreground file:me-3 file:bg-transparent file:font-medium file:text-foreground file:text-sm",
+    props.type === "date" && "date-input-native",
   );
+  // 日期展示严格从受控 ISO 值派生；空值只显示格式提示，原生 input 仍负责输入与日历弹层。
+  const dateValue = props.type === "date" && typeof props.value === "string" ? props.value : "";
 
   return (
     <span
@@ -46,12 +50,18 @@ export function Input({
             "relative inline-flex w-full rounded-lg border border-input bg-background not-dark:bg-clip-padding text-base shadow-xs/5 ring-ring/24 transition-shadow before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] not-has-disabled:not-has-focus-visible:not-has-aria-invalid:before:shadow-[0_1px_--theme(--color-black/4%)] has-focus-visible:has-aria-invalid:border-destructive/64 has-focus-visible:has-aria-invalid:ring-destructive/16 has-aria-invalid:border-destructive/36 has-focus-visible:border-ring has-autofill:bg-foreground/4 has-disabled:opacity-64 has-[:disabled,:focus-visible,[aria-invalid]]:shadow-none has-focus-visible:ring-[3px] sm:text-sm dark:bg-input/32 dark:has-autofill:bg-foreground/8 dark:has-aria-invalid:ring-destructive/24 dark:not-has-disabled:not-has-focus-visible:not-has-aria-invalid:before:shadow-[0_-1px_--theme(--color-white/6%)]",
             "h-(--control-field-height) min-h-(--control-field-height)",
             size === "compact" && "rounded-md before:rounded-[calc(var(--radius-md)-1px)] text-xs max-sm:text-base",
+            props.type === "date" && "date-input-control",
           className,
         ) || undefined
       }
       data-size={size}
       data-slot="input-control"
     >
+      {props.type === "date" && (
+        <span className={`date-input-display${dateValue ? "" : " is-placeholder"}`} aria-hidden="true" data-testid="date-input-display">
+          {dateValue ? dateValue.replaceAll("-", "/") : "YYYY/MM/DD"}
+        </span>
+      )}
       {nativeInput ? (
         <input
           className={inputClassName}

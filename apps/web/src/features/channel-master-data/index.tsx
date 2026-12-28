@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs'
 import { toastManager } from '@/components/ui/toast'
+import { isDesktopRuntime } from '@/lib/ipc-client'
 import './channel-master-data.css'
 
 type ChannelAccount = {
@@ -101,7 +102,7 @@ function CredentialDialog({
       <DialogHeader>
         <DialogTitle>{account ? '编辑 Ozon 门店配置' : '连接 Ozon 门店'}</DialogTitle>
         <DialogDescription id="channel-dialog-description">
-          {account ? '输入要替换的凭证；留空的字段会在服务端与现有凭证组合验证。' : '凭证只发送至 SellYond 服务端验证，不会在页面中保存或回显。'}
+          {isDesktopRuntime() ? '凭证保存在本机桌面应用配置文件中；列表只显示脱敏值。' : account ? '输入要替换的凭证；留空的字段会在服务端与现有凭证组合验证。' : '凭证只发送至 SellYond 服务端验证，不会在页面中保存或回显。'}
         </DialogDescription>
       </DialogHeader>
       <form className="channel-dialog-form" onSubmit={(event) => void submit(event)}>
@@ -131,6 +132,7 @@ function CredentialDialog({
 }
 
 export function ChannelMasterDataFeature({ organizationId, canManage }: { organizationId: string; canManage: boolean }) {
+  const desktopRuntime = isDesktopRuntime()
   const [accounts, setAccounts] = useState<ChannelAccount[]>([])
   const [selectedId, setSelectedId] = useState('')
   const [loading, setLoading] = useState(true)
@@ -208,7 +210,7 @@ export function ChannelMasterDataFeature({ organizationId, canManage }: { organi
             : accounts.length === 0 ? <div className="channel-empty"><p>{canManage ? '尚未连接 Ozon 门店。' : '当前组织还没有可查看的门店。'}</p>{canManage && <Button type="button" variant="outline" onClick={openCreate} size="compact">连接 Ozon 门店</Button>}</div>
               : <div className="channel-account-list" role="list" aria-label="Ozon 门店">
                 {accounts.map((account) => <Button key={account.id} type="button" variant={selected?.id === account.id ? 'secondary' : 'ghost'} className="channel-account-row" onClick={() => setSelectedId(account.id)} role="listitem" aria-current={selected?.id === account.id ? 'true' : undefined}>
-                  <span className="channel-account-copy"><strong>{account.accountName}</strong><span>Ozon · {account.marketplaceCode} · {account.currency}</span></span>
+                  <span className="channel-account-copy"><strong>{account.accountName}</strong><span>{['Ozon', String(account.marketplaceCode ?? '').trim(), String(account.currency ?? '').trim()].filter(Boolean).join(' · ')}</span></span>
                   <Badge variant={account.connectionStatus === 'connected' ? 'success' : 'warning'}>{connectionLabel(account)}</Badge>
                 </Button>)}
               </div>}
@@ -218,7 +220,7 @@ export function ChannelMasterDataFeature({ organizationId, canManage }: { organi
     <Card className="channel-detail-card">
       {!selected ? <CardPanel className="channel-detail-empty">选择或连接一家 Ozon 门店以查看详情。</CardPanel> : <>
         <CardHeader className="channel-detail-header">
-          <div><CardTitle>{selected.accountName}</CardTitle><p className="channel-detail-subtitle">Ozon · {selected.marketplaceCode} · {selected.fulfillmentMode === 'seller_managed_with_platform_line' ? 'realFBS' : selected.fulfillmentMode}</p></div>
+          <div><CardTitle>{selected.accountName}</CardTitle><p className="channel-detail-subtitle">{['Ozon', String(selected.marketplaceCode ?? '').trim(), selected.fulfillmentMode === 'seller_managed_with_platform_line' ? 'realFBS' : String(selected.fulfillmentMode ?? '').trim()].filter(Boolean).join(' · ')}</p></div>
           <Badge variant={selected.connectionStatus === 'connected' ? 'success' : 'warning'}>{connectionLabel(selected)}</Badge>
         </CardHeader>
         <CardPanel className="channel-detail-panel">
@@ -240,7 +242,7 @@ export function ChannelMasterDataFeature({ organizationId, canManage }: { organi
             </TabsPanel>
             <TabsPanel value="credentials" className="channel-tab-panel">
               <div className="channel-credential-summary">
-                <div><strong>连接凭证</strong><p>{selected.credentialsConfigured ? 'Client ID 与 API Key 已由服务端加密保存。页面不会读取或回显原值。' : '尚未配置凭证。'}</p></div>
+                <div><strong>连接凭证</strong><p>{selected.credentialsConfigured ? desktopRuntime ? 'Client ID 与 API Key 明文保存在本机 app_data_dir/config.json 中；列表仅显示脱敏值。Unix 系统文件权限为 0600。' : 'Client ID 与 API Key 已由服务端加密保存。页面不会读取或回显原值。' : '尚未配置凭证。'}</p></div>
                 {canManage && selected.credentialsConfigured && <Button type="button" variant="outline" onClick={openEdit} size="compact">替换凭证</Button>}
               </div>
               {canManage && !selected.credentialsConfigured && <Button type="button" onClick={openEdit} size="compact">配置凭证</Button>}

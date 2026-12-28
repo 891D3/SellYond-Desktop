@@ -316,7 +316,7 @@ export function SupplierMasterDataFeature({ organizationId, canRead, canEdit }: 
             <TableCell><Badge variant={supplier.status === 'active' ? 'success' : 'warning'}>{supplier.status === 'active' ? '合作中' : '已停用'}</Badge></TableCell>
             <TableCell><div className="grid gap-1"><span>{formatSupplierOperationTime(supplier)}</span><span className="text-muted-foreground">最后操作人：{formatSupplierLastActor(supplier)}</span></div></TableCell>
           </TableRow>)}
-          {!visibleRows.length && <TableRow><TableCell colSpan={7} className="prototype-supplier-empty text-center text-muted-foreground">没有找到匹配的供应商。</TableCell></TableRow>}
+          {!visibleRows.length && <TableRow data-testid="supplier-empty-row"><TableCell colSpan={7} className="prototype-supplier-empty text-center text-muted-foreground"><div className="prototype-supplier-empty-copy">没有找到匹配的供应商。</div></TableCell></TableRow>}
         </TableBody>
       </Table>
       <TableScrollbar rootRef={tableFrameRef} label="供应商主数据表格横向滚动" />

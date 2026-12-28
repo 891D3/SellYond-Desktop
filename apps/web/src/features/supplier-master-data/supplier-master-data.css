@@ -1,5 +1,5 @@
 /* 供应商主数据沿用已审阅原型的表格、冻结列与弹层布局。 */
-.prototype-supplier-table-frame { position: relative; isolation: isolate; min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card); }
+.prototype-supplier-table-frame { position: relative; isolation: isolate; min-width: 0; overflow: hidden; container-type: inline-size; border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card); }
 .prototype-supplier-table-frame > [data-slot="table-container"] { width: 100%; min-width: 0; max-width: 100%; overflow-x: auto; }
 .prototype-supplier-table-frame table { width: max(93rem, 100%); min-width: 93rem; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 12px; }
 /* 列表文字与商品主数据表格保持一致：表格、表头、单元格、行内按钮统一 12px。 */
@@ -25,7 +25,8 @@
 .prototype-supplier-table tbody tr:hover td:nth-child(-n + 2) { background: color-mix(in srgb, var(--card), var(--color-black) 2%); }
 .prototype-supplier-row { cursor: pointer; }
 .prototype-supplier-row:focus-visible { z-index: 1; outline: 2px solid var(--ring); outline-offset: -2px; }
-.prototype-supplier-empty { height: 8rem; }
+.prototype-supplier-empty { height: 8rem; padding: 0; }
+.prototype-supplier-empty-copy { position: sticky; left: 0; margin-left: -12px; box-sizing: border-box; display: grid; width: 100cqw; height: 8rem; place-items: center; padding: 1rem; }
 .prototype-supplier-pagination { gap: 12px; padding: 8px 12px; border: 0; border-top: 1px solid var(--border); border-radius: 0; background: var(--surface-subtle); color: var(--foreground-muted); font-size: 12px; line-height: 1.35; font-variant-numeric: tabular-nums; }
 .prototype-supplier-dialog { width: min(48rem, calc(100vw - 2rem)); max-width: none; }
 .prototype-supplier-dialog-panel { overflow-y: auto; }
@@ -51,7 +52,7 @@
 .prototype-dialog [data-slot="dialog-title"] { font-size: 20px; line-height: 1.3; letter-spacing: -.015em; }
 .prototype-dialog [data-slot="dialog-description"] { font-size: 12px; line-height: 1.5; }
 .prototype-dialog [data-slot="field-label"] { font-size: 13px; line-height: 1.5; }
-.prototype-dialog [data-slot="button"], .prototype-dialog [data-slot="select-trigger"] { font-size: 13px; }
+.prototype-dialog [data-slot="button"] { font-size: 13px; }
 .prototype-dialog input::placeholder { font-size: 12px; line-height: 18px; color: var(--muted-foreground); opacity: .72; }
 .prototype-dialog .text-xs { font-size: 12px; line-height: 1.5; }
 @media (max-width: 760px) {

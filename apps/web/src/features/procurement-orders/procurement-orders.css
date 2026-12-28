@@ -106,9 +106,9 @@
   justify-content: center;
   gap: 6px;
   padding: 0 10px;
-  border-radius: var(--procurement-radius-compact);
+  border-radius: var(--procurement-radius-control);
   color: var(--procurement-secondary);
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1.35;
   white-space: nowrap;
 }
@@ -122,25 +122,6 @@
 }
 
 /* 宽表格在各自的正文 viewport 内滚动，分页与表格保持兄弟节点关系。 */
-.procurement-orders-page [data-testid="procurement-orders-table-scroll"],
-.procurement-orders-page .procurement-purpose-queue-frame,
-.procurement-dialog-popup .memory-table-scroll {
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--foreground) 28%, transparent) var(--surface-subtle);
-}
-.procurement-orders-page [data-testid="procurement-orders-table-scroll"]::-webkit-scrollbar,
-.procurement-orders-page .procurement-purpose-queue-frame::-webkit-scrollbar,
-.procurement-dialog-popup .memory-table-scroll::-webkit-scrollbar { height: 8px; }
-.procurement-orders-page [data-testid="procurement-orders-table-scroll"]::-webkit-scrollbar-track,
-.procurement-orders-page .procurement-purpose-queue-frame::-webkit-scrollbar-track,
-.procurement-dialog-popup .memory-table-scroll::-webkit-scrollbar-track { background: var(--surface-subtle); }
-.procurement-orders-page [data-testid="procurement-orders-table-scroll"]::-webkit-scrollbar-thumb,
-.procurement-orders-page .procurement-purpose-queue-frame::-webkit-scrollbar-thumb,
-.procurement-dialog-popup .memory-table-scroll::-webkit-scrollbar-thumb {
-  border: 2px solid var(--surface-subtle);
-  border-radius: 9999px;
-  background: color-mix(in srgb, var(--foreground) 28%, transparent);
-}
 .procurement-orders-page [data-testid="procurement-orders-table-scroll"]:focus-visible,
 .procurement-orders-page .procurement-purpose-queue-frame:focus-visible,
 .procurement-dialog-popup .memory-table-scroll:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
@@ -1685,7 +1666,11 @@
 .procurement-dialog-popup .memory-search-row { display: flex; min-width: 0; gap: 8px; margin-bottom: 12px; }
 .procurement-dialog-popup .memory-search-row [data-slot="input"] { min-width: 260px; }
 .procurement-dialog-popup .memory-table-frame { min-width: 0; overflow: hidden; border: 1px solid var(--procurement-border-soft); border-radius: var(--procurement-radius-frame); }
-.procurement-dialog-popup .memory-table-scroll { min-width: 0; overflow-x: auto; }
+.procurement-dialog-popup .memory-table-scroll { min-width: 0; overflow: hidden; }
+.procurement-dialog-popup .memory-table-frame [data-slot="table-container"],
+.procurement-purpose-queue-frame [data-slot="table-container"] { scrollbar-width: none; }
+.procurement-dialog-popup .memory-table-frame [data-slot="table-container"]::-webkit-scrollbar,
+.procurement-purpose-queue-frame [data-slot="table-container"]::-webkit-scrollbar { display: none; }
 .procurement-dialog-popup .memory-table { width: 100%; min-width: 0; table-layout: fixed; font-variant-numeric: tabular-nums; }
 .procurement-dialog-popup .memory-col-supplier { width: 20%; }
 .procurement-dialog-popup .memory-col-source { width: 24%; }

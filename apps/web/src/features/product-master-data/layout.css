@@ -120,7 +120,7 @@
 .catalog-pagination-summary, .catalog-pagination-range { color: var(--foreground); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .catalog-pagination-start { display: flex; min-width: 0; align-items: center; gap: 12px; }
 .catalog-page-size { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
-.catalog-page-size [data-slot="select-trigger"] { width: 100px; min-width: 100px; gap: 4px; padding-inline: 8px; border-radius: 6px; font-size: 12px; }
+.catalog-page-size [data-slot="select-trigger"] { width: 100px; min-width: 100px; gap: 4px; padding-inline: 8px; border-radius: 6px; }
 .catalog-page-size [data-slot="select-icon"] svg { width: 14px; height: 14px; }
 .catalog-pagination-controls { width: auto; margin-inline: 0; }
 .catalog-pagination-range { white-space: nowrap; }
