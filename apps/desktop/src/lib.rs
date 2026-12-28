@@ -81,9 +81,9 @@ fn db_health(state: State<'_, DesktopState>) -> Result<db::DbHealth, String> { s
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct McpStatus { enabled: bool, bind_host: String, port: u16, token_configured: bool }
+struct McpStatus { enabled: bool, bind_host: String, port: u16, token_configured: bool, token_suffix: Option<String> }
 
-fn mcp_status(config: &config::AppConfig) -> McpStatus { McpStatus { enabled: config.mcp.http_enabled, bind_host: config.mcp.bind_host.clone(), port: config.mcp.port, token_configured: config.mcp.bearer_token.as_ref().is_some_and(|token| !token.is_empty()) } }
+fn mcp_status(config: &config::AppConfig) -> McpStatus { McpStatus { enabled: config.mcp.http_enabled, bind_host: config.mcp.bind_host.clone(), port: config.mcp.port, token_configured: config.mcp.bearer_token.as_ref().is_some_and(|token| !token.is_empty()), token_suffix: config.mcp_token_suffix.clone() } }
 
 #[tauri::command]
 fn mcp_get_status(state: State<'_, DesktopState>) -> Result<McpStatus, String> {
@@ -143,7 +143,7 @@ fn config_save_desktop_store(state: State<'_, DesktopState>, input: DesktopStore
     let mut config = config::AppConfig::load(&state.paths.config).map_err(|_| "无法读取本地配置".to_owned())?;
     let client_id = input.client_id.trim().to_owned();
     let client_id = if client_id.is_empty() { config.ozon_client_id.clone().ok_or("Client ID 为必填项")? } else { client_id };
-    let secret = input.client_secret.filter(|value| !value.is_empty()).or(config.ozon_api_key.clone()).ok_or("Client Secret 为必填项")?;
+    let secret = input.client_secret.filter(|value| !value.is_empty()).or(config.ozon_api_key.clone()).ok_or("API Key 为必填项")?;
     config.ozon_store_name = Some(input.name.trim().to_owned());
     config.ozon_client_id = Some(client_id.clone());
     config.ozon_api_key = Some(secret.clone());

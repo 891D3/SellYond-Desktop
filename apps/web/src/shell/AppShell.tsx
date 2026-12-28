@@ -5,8 +5,8 @@ import { Button } from '@/components/ui/button'
 import { Menu, MenuGroup, MenuGroupLabel, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from '@/components/ui/menu'
 import { Sidebar, SidebarMenuButton, SidebarProvider } from '@/components/ui/sidebar'
 import { Tabs, TabsList, TabsTab } from '@/components/ui/tabs'
-import { AppIcon } from './AppIcon'
-import { isDesktopMode } from '@/lib/ipc-client'
+import { AppIcon, type AppIconName } from './AppIcon'
+import { isDesktopRuntime } from '@/lib/ipc-client'
 import type { AppPage, ShellOrganization, ShellProfile, ShellUser } from './types'
 import './app-shell.css'
 
@@ -79,7 +79,9 @@ export function AppShell({
   const mobileMenuButtonRef = useRef<HTMLButtonElement>(null)
   const mobileDrawerOpen = isMobileViewport && mobileOpen
   const canOpenOrganizationSettings = Boolean(organization)
-  const desktopRuntime = isDesktopMode()
+  const desktopRuntime = isDesktopRuntime()
+  const desktopDevBuild = __APP_CHANNEL__ === 'dev' || __TAURI_IDENTIFIER__.endsWith('.dev')
+  const desktopBuildSha = __APP_COMMIT_SHA__ === 'unknown' ? 'unknown' : __APP_COMMIT_SHA__.slice(0, 7)
 
   useEffect(() => {
     if (page !== 'procurement-orders') return
@@ -150,7 +152,7 @@ export function AppShell({
   }, [mobileDrawerOpen])
 
   /** 渲染带图标的页面入口；路由状态及权限判断由调用方提供。 */
-  function link(target: AppPage, icon: string, sub = false) {
+  function link(target: AppPage, icon: AppIconName, sub = false) {
     return <SidebarMenuButton size="default" render={<a href={`#${target}`} aria-current={page === target ? 'page' : undefined}/>} className={`nav-link${sub ? ' nav-link-sub' : ''}`} isActive={page === target} tooltip={pageLabels[target]} aria-label={pageLabels[target]} onClick={(event) => {
       event.preventDefault()
       setProfileOpen(false)
@@ -169,7 +171,7 @@ export function AppShell({
 
   return <SidebarProvider className="app-sidebar-context" open={!collapsed} onOpenChange={(open) => setCollapsed(!open)}>
     <a className="skip-link sr-only focus:not-sr-only" href="#main" onClick={skipToMain}>跳转到主内容</a>
-    <div className={`app${collapsed ? ' sidebar-collapsed' : ''}${isMobileViewport ? ' mobile-viewport' : ''}${mobileDrawerOpen ? ' mobile-open' : ''}`} id={platform ? 'platform-app-shell' : 'app-shell'}>
+    <div className={`app${collapsed ? ' sidebar-collapsed' : ''}${isMobileViewport ? ' mobile-viewport' : ''}${mobileDrawerOpen ? ' mobile-open' : ''}`} id={platform ? 'platform-app-shell' : 'app-shell'} data-build-channel={__APP_CHANNEL__}>
       <ActionButton className="sidebar-toggle" variant="ghost" size="icon-sm" type="button" aria-label={collapsed ? '展开侧边栏' : '收起侧边栏'} title={collapsed ? '展开侧边栏' : '收起侧边栏'} aria-expanded={!collapsed} aria-controls="sidebar" onClick={() => setCollapsed(!collapsed)}><AppIcon name="sidebar" size={16}/></ActionButton>
       <Sidebar
         ref={sidebarRef}
@@ -197,32 +199,32 @@ export function AppShell({
           </> : <>
           {link('workbench', 'grid')}
           {canViewCatalog && <div className="nav-group">
-            <SidebarMenuButton size="default" className="nav-link nav-group-toggle" type="button" aria-label="主数据管理" title="主数据管理" aria-expanded={catalogOpen} aria-controls="catalog-submenu" onClick={() => setCatalogOpen(!catalogOpen)}><AppIcon name="boxes"/><span>主数据管理</span><AppIcon name="chevron" className={`nav-chevron${catalogOpen ? '' : ' nav-chevron-collapsed'}`}/></SidebarMenuButton>
-            <div className="nav-submenu" id="catalog-submenu" hidden={!catalogOpen}>{link('catalog', 'document', true)}{link('suppliers', 'building', true)}{link('channels', 'boxes', true)}</div>
+            <SidebarMenuButton size="default" className="nav-link nav-group-toggle" type="button" aria-label="主数据管理" title="主数据管理" aria-expanded={catalogOpen} aria-controls="catalog-submenu" onClick={() => setCatalogOpen(!catalogOpen)}><AppIcon name="database"/><span>主数据管理</span><AppIcon name="chevron" className={`nav-chevron${catalogOpen ? '' : ' nav-chevron-collapsed'}`}/></SidebarMenuButton>
+            <div className="nav-submenu" id="catalog-submenu" hidden={!catalogOpen}>{link('catalog', 'package', true)}{link('suppliers', 'building', true)}{!desktopRuntime && link('channels', 'store', true)}</div>
           </div>}
           {canViewProcurement && <div className="nav-group">
-            <SidebarMenuButton size="default" className="nav-link nav-group-toggle" type="button" aria-label="采购管理" title="采购管理" aria-expanded={procurementOpen} aria-controls="procurement-submenu" onClick={() => setProcurementOpen(!procurementOpen)}><AppIcon name="document"/><span>采购管理</span><AppIcon name="chevron" className={`nav-chevron${procurementOpen ? '' : ' nav-chevron-collapsed'}`}/></SidebarMenuButton>
+            <SidebarMenuButton size="default" className="nav-link nav-group-toggle" type="button" aria-label="采购管理" title="采购管理" aria-expanded={procurementOpen} aria-controls="procurement-submenu" onClick={() => setProcurementOpen(!procurementOpen)}><AppIcon name="cart"/><span>采购管理</span><AppIcon name="chevron" className={`nav-chevron${procurementOpen ? '' : ' nav-chevron-collapsed'}`}/></SidebarMenuButton>
             {/* 后续批次的关联、收货和成本页面继续挂在采购管理组内，页面路由保持各自稳定。 */}
             <div className="nav-submenu" id="procurement-submenu" hidden={!procurementOpen}>{link('procurement-orders', 'document', true)}</div>
           </div>}
           {organization && <div className="nav-group">
-            <SidebarMenuButton size="default" className="nav-link nav-group-toggle" type="button" aria-label="OZON" title="OZON" aria-expanded={ozonOpen} aria-controls="ozon-submenu" onClick={() => setOzonOpen(!ozonOpen)}><img className="nav-icon ozon-brand-icon" src="/lotmi-ozon-icon.svg" alt="" aria-hidden="true" width="16" height="16"/><span>OZON</span><AppIcon name="chevron" className={`nav-chevron${ozonOpen ? '' : ' nav-chevron-collapsed'}`}/></SidebarMenuButton>
-            <div className="nav-submenu" id="ozon-submenu" hidden={!ozonOpen}>{link('ozon-online-products', 'document', true)}{canViewOrders && link('ozon-orders', 'document', true)}{canViewKeywords && link('ozon-keywords', 'document', true)}</div>
+            <SidebarMenuButton size="default" className="nav-link nav-group-toggle" type="button" aria-label="OZON" title="OZON" aria-expanded={ozonOpen} aria-controls="ozon-submenu" onClick={() => setOzonOpen(!ozonOpen)}><AppIcon name="globe"/><span>OZON</span><AppIcon name="chevron" className={`nav-chevron${ozonOpen ? '' : ' nav-chevron-collapsed'}`}/></SidebarMenuButton>
+            <div className="nav-submenu" id="ozon-submenu" hidden={!ozonOpen}>{link('ozon-online-products', 'bag', true)}{canViewOrders && link('ozon-orders', 'clipboard', true)}{canViewKeywords && link('ozon-keywords', 'chart', true)}</div>
           </div>}
           {desktopRuntime && <div className="nav-group">
             {link('desktop-settings', 'settings')}
           </div>}
           {canOpenOrganizationSettings && !desktopRuntime && <div className="nav-group">
-            <SidebarMenuButton size="default" className="nav-link nav-group-toggle" type="button" aria-label="设置" title="设置" aria-expanded={settingsOpen} aria-controls="settings-submenu" onClick={() => setSettingsOpen(!settingsOpen)}><AppIcon name="settings"/><span>设置</span><AppIcon name="chevron" className={`nav-chevron${settingsOpen ? '' : ' nav-chevron-collapsed'}`}/></SidebarMenuButton>
+            <SidebarMenuButton size="default" className="nav-link nav-group-toggle" type="button" aria-label="设置" title="设置" aria-expanded={settingsOpen} aria-controls="settings-submenu" onClick={() => setSettingsOpen(!settingsOpen)}><AppIcon name="sliders"/><span>设置</span><AppIcon name="chevron" className={`nav-chevron${settingsOpen ? '' : ' nav-chevron-collapsed'}`}/></SidebarMenuButton>
             <div className="nav-submenu" id="settings-submenu" hidden={!settingsOpen}>
-              {link('business', 'settings', true)}{link('organization', 'document', true)}{link('members', 'people', true)}{link('roles', 'shield', true)}{link('desktop-settings', 'settings', true)}
+              {link('business', 'chart', true)}{link('organization', 'landmark', true)}{link('members', 'people', true)}{link('roles', 'shield', true)}{link('desktop-settings', 'settings', true)}
             </div>
           </div>}
           </>}
         </nav>
         <div className="sidebar-footer">
           {!desktopRuntime && <div className="sidebar-version text-[0.6875rem] text-muted-foreground" data-deployment-sha={deploymentSha || 'unknown'} title={`部署提交：${deploymentSha || (developmentBuild ? 'local' : 'unknown')}`}><span className="sidebar-version-full">v0.1　{deploymentLabel}</span><span className="sidebar-version-short">{deploymentLabel === 'local' ? '' : deploymentLabel}</span></div>}
-          <div className="sidebar-bottom">{platform ? <div className="sidebar-organization"><Avatar aria-hidden="true"><AvatarFallback>系</AvatarFallback></Avatar><span><strong>平台控制台</strong><small>系统级配置</small></span></div> : desktopRuntime ? <div className="sidebar-organization" data-testid="sidebar-organization"><span><strong>SellYond Desktop</strong></span></div> : organization && <div className="sidebar-organization" data-testid="sidebar-organization"><Avatar aria-hidden="true"><AvatarFallback>{organization.name.slice(0, 1)}</AvatarFallback></Avatar><span><strong>{organization.name}</strong><small>{organization.role === 'admin' ? '组织管理员' : '组织成员'}</small></span></div>}</div>
+          <div className="sidebar-bottom">{platform ? <div className="sidebar-organization"><Avatar aria-hidden="true"><AvatarFallback>系</AvatarFallback></Avatar><span><strong>平台控制台</strong><small>系统级配置</small></span></div> : desktopRuntime ? <div className="sidebar-organization" data-testid="sidebar-organization"><span>{desktopDevBuild ? <button className="sidebar-build-copy" type="button" data-testid="desktop-build-copy" title={`完整提交：${__APP_COMMIT_SHA__}`} onClick={() => void navigator.clipboard?.writeText(__APP_COMMIT_SHA__)}>SellYond Dev · v{__APP_VERSION__} ({desktopBuildSha})</button> : <strong>SellYond Desktop</strong>}</span></div> : organization && <div className="sidebar-organization" data-testid="sidebar-organization"><Avatar aria-hidden="true"><AvatarFallback>{organization.name.slice(0, 1)}</AvatarFallback></Avatar><span><strong>{organization.name}</strong><small>{organization.role === 'admin' ? '组织管理员' : '组织成员'}</small></span></div>}</div>
         </div>
       </Sidebar>
       <ActionButton variant="ghost" className="backdrop" type="button" aria-label="关闭导航菜单" onClick={() => closeMobileDrawer()}/>
@@ -249,7 +251,7 @@ export function AppShell({
         <main className="page" id="main" tabIndex={-1}>
           <Tabs value={page} onValueChange={(value) => { if (value in pageLabels) onNavigate(value as AppPage) }} className="page-tabs">
             {!platform && <TabsList variant="underline" size="compact" className="page-tabs-list" aria-label="已打开的功能页面">
-              {openPages.map((tabPage) => <span className="page-tab-item" key={tabPage}>
+              {openPages.map((tabPage) => <span className={`page-tab-item${openPages.length > 1 && tabPage !== 'workbench' ? ' is-closable' : ''}`} key={tabPage}>
                 <TabsTab value={tabPage} title={pageLabels[tabPage]}>{pageLabels[tabPage]}</TabsTab>
                 {tabPage !== 'workbench' && <ActionButton variant="ghost" size="icon-xs" className="page-tab-close" type="button" aria-label={`关闭${pageLabels[tabPage]}页签`} onClick={() => onClosePage(tabPage)}><span aria-hidden="true">×</span></ActionButton>}
               </span>)}

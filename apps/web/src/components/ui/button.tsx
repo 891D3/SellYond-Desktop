@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { Spinner } from "@/components/ui/spinner";
 
 export const buttonVariants = cva(
-  "relative inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg border font-medium text-base outline-none transition-shadow before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] pointer-coarse:after:absolute pointer-coarse:after:size-full pointer-coarse:after:min-h-11 pointer-coarse:after:min-w-11 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-64 data-loading:select-none data-loading:text-transparent sm:text-sm [&_svg:not([class*='opacity-'])]:opacity-80 [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:-mx-0.5 [&_svg]:shrink-0",
+  "relative inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-[8px] border font-medium text-base outline-none transition-shadow before:pointer-events-none before:absolute before:inset-0 before:rounded-[8px] pointer-coarse:after:absolute pointer-coarse:after:size-full pointer-coarse:after:min-h-11 pointer-coarse:after:min-w-11 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-64 data-loading:select-none data-loading:text-transparent sm:text-sm [&_svg:not([class*='opacity-'])]:opacity-80 [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:-mx-0.5 [&_svg]:shrink-0",
   {
     defaultVariants: {
       size: "default",
@@ -24,15 +24,15 @@ export const buttonVariants = cva(
         "icon-xl":
           "size-(--control-button-height) [&_svg:not([class*='size-'])]:size-5",
         "icon-xs":
-          "size-(--control-button-height) rounded-md before:rounded-[calc(var(--radius-md)-1px)] not-in-data-[slot=input-group]:[&_svg:not([class*='size-'])]:size-4",
+          "size-(--control-button-height) not-in-data-[slot=input-group]:[&_svg:not([class*='size-'])]:size-4",
         lg: "h-(--control-button-height) px-[calc(--spacing(3.5)-1px)]",
         sm: "h-(--control-button-height) gap-1.5 px-[calc(--spacing(2.5)-1px)]",
         // ADR 0029 原尺寸保持不变；紧凑变体仅供经批准的高密表格工作台使用。
         // 批次 1 的紧凑操作统一为 32px；micro 保留给明确的 24px 例外。
-        compact: "h-(--control-button-height) min-h-(--control-button-height) whitespace-nowrap rounded-md before:rounded-[calc(var(--radius-md)-1px)] gap-1.5 px-2.5 text-xs sm:text-xs",
-        micro: "h-6 rounded-[5px] gap-1 px-2 text-[11px]",
+        compact: "h-(--control-button-height) min-h-(--control-button-height) whitespace-nowrap gap-1.5 px-2.5 text-xs sm:text-xs",
+        micro: "h-6 gap-1 px-2 text-[11px]",
         xl: "h-(--control-button-height) px-[calc(--spacing(4)-1px)] text-base [&_svg:not([class*='size-'])]:size-5",
-        xs: "h-(--control-button-height) gap-1 rounded-lg px-[calc(--spacing(2)-1px)] text-xs before:rounded-[calc(var(--radius-lg)-1px)] [&_svg:not([class*='size-'])]:size-4",
+        xs: "h-(--control-button-height) gap-1 px-[calc(--spacing(2)-1px)] text-xs [&_svg:not([class*='size-'])]:size-4",
       },
       variant: {
         default:

@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardDescription, CardHeader, CardPanel, CardTitle } from '@/components/ui/card'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
 import { LoadingStatus } from '@/components/ui/loading-status'
-import { IconGlyph } from '@/components/ui/icon-glyph'
+import { IconGlyph, type IconGlyphName } from '@/components/ui/icon-glyph'
 import type { AppPage } from '@/shell/types'
 
 // 原型用浏览器存储模拟“组织管理员已完成哪些初始化步骤”；正式实现以服务端保存的组织级引导状态和真实数据为准。
@@ -23,7 +23,7 @@ function cssVars(vars: Record<string, string>): CSSProperties {
 }
 
 // 初始化引导固定 4 步，与评审参考图一致；每一步有独立的语义图标和强调色，打开对应页面完成设置。
-const setupSteps: Array<{ id: string; page: AppPage; icon: string; accent: Accent; title: string; description: string; estimate: string }> = [
+const setupSteps: Array<{ id: string; page: AppPage; icon: IconGlyphName; accent: Accent; title: string; description: string; estimate: string }> = [
   { id: 'organization', page: 'organization', icon: 'building', accent: 'blue', title: '完善组织资料', description: '填写组织名称、网站和说明，完成基础信息设置。', estimate: '约 2 分钟' },
   { id: 'business', page: 'business', icon: 'settings', accent: 'violet', title: '设置业务参数', description: '确认商品编码规则、计量单位和规格参数。', estimate: '约 3 分钟' },
   { id: 'members', page: 'members', icon: 'users', accent: 'emerald', title: '成员设置', description: '查看组织成员，并确认 Admin 与 Member 角色。', estimate: '约 1 分钟' },
@@ -34,7 +34,7 @@ const setupSteps: Array<{ id: string; page: AppPage; icon: string; accent: Accen
 const orderMonthly = [1820, 1960, 2130, 2050, 2340, 2210, 2470, 2580, 2390, 2710, 2846, 2846]
 const salesMonthly = [168, 182, 194, 188, 216, 205, 232, 241, 226, 258, 286.4, 286.4]
 const monthlyLabels = ['12月', '1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月']
-const metricCards: Array<{ title: string; value: string; delta: string; good: boolean; note: string; icon: string; accent: Accent; trend?: number[]; detail?: string }> = [
+const metricCards: Array<{ title: string; value: string; delta: string; good: boolean; note: string; icon: IconGlyphName; accent: Accent; trend?: number[]; detail?: string }> = [
   { title: '今日订单数', value: '126', delta: '+8.4% 较昨日', good: true, note: '本月累计 2,846 单', icon: 'shopping-cart', accent: 'blue', trend: orderMonthly, detail: '近 12 个月订单数趋势' },
   { title: '今日销售额', value: '¥ 8,642', delta: '+6.8% 较昨日', good: true, note: '本月累计 ¥ 286,400', icon: 'coins', accent: 'violet', trend: salesMonthly, detail: '近 12 个月销售额趋势（千元）' },
   { title: '商品档案数据', value: '28', delta: '76 个 SKU', good: true, note: '本月新增 6 个商品档案', icon: 'box-open', accent: 'emerald' },
@@ -45,7 +45,7 @@ const metricCards: Array<{ title: string; value: string; delta: string; good: bo
 const monthlyTrend = monthlyLabels.map((month, index) => ({ month, orders: orderMonthly[index], sales: salesMonthly[index] }))
 
 // 数据完整度：按主数据类型统计已补全比例，点击名称跳转到对应页面继续维护。
-const completeness: Array<{ label: string; page: AppPage; done: number; total: number; accent: Accent; icon: string }> = [
+const completeness: Array<{ label: string; page: AppPage; done: number; total: number; accent: Accent; icon: IconGlyphName }> = [
   { label: '商品包装信息', page: 'catalog', done: 64, total: 76, accent: 'blue', icon: 'ruler' },
   { label: '商品供货信息', page: 'catalog', done: 58, total: 76, accent: 'violet', icon: 'coins' },
   { label: '供应商联系方式', page: 'suppliers', done: 10, total: 12, accent: 'emerald', icon: 'address-book' },
@@ -53,11 +53,11 @@ const completeness: Array<{ label: string; page: AppPage; done: number; total: n
 ]
 
 // 任务分类标签的图标：与指标卡、动态使用同一套语义图标，保证全页“商品/供应商/店铺”识别一致。
-const tagIcons: Record<string, string> = { 商品: 'box-open', 供应商: 'truck', 店铺: 'shop', 初始化: 'rocket' }
+const tagIcons: Record<string, IconGlyphName> = { 商品: 'box-open', 供应商: 'truck', 店铺: 'shop', 初始化: 'rocket' }
 
 // 任务看板：按状态分三列；任务来源为系统检查出的待补资料和成员手动创建的待办。
 type Task = { title: string; tag: string; tagAccent: Accent; owner: string; ownerAccent: Accent; due: string; progress?: number }
-const taskColumns: Array<{ title: string; accent: Accent; icon: string; done?: boolean; tasks: Task[] }> = [
+const taskColumns: Array<{ title: string; accent: Accent; icon: IconGlyphName; done?: boolean; tasks: Task[] }> = [
   { title: '待处理', accent: 'amber', icon: 'hourglass', tasks: [
     { title: '补充 3 个商品的包装尺寸', tag: '商品', tagAccent: 'blue', owner: '未分配', ownerAccent: 'amber', due: '11/26' },
     { title: '确认 2 个供应商的税点', tag: '供应商', tagAccent: 'violet', owner: '李强', ownerAccent: 'violet', due: '11/27' },
@@ -138,7 +138,7 @@ function MonthlyTrendChart() {
  * 图标色块：浅色底 + 同色图标，是全页统一的图标容器；solid 为渐变实心版，用于区块标题和指标卡。
  * 图标只表达含义，统一 aria-hidden，文字说明由旁边的标题承担。
  */
-function IconChip({ icon, accent, to, solid = false, size = 'md' }: { icon: string; accent: Accent; to?: Accent; solid?: boolean; size?: 'sm' | 'md' | 'lg' }) {
+function IconChip({ icon, accent, to, solid = false, size = 'md' }: { icon: IconGlyphName; accent: Accent; to?: Accent; solid?: boolean; size?: 'sm' | 'md' | 'lg' }) {
   return <span className="workbench-icon-chip" data-solid={solid ? 'true' : undefined} data-size={size} style={cssVars({ '--c': accentVar(accent), '--c2': accentVar(to ?? accent) })} aria-hidden="true">
     <IconGlyph name={icon} />
   </span>
@@ -293,7 +293,7 @@ function TaskBoard({ events }: { events: ActivityEvent[] }) {
           <span className="workbench-task-count">{column.tasks.length}</span>
         </header>
         {column.tasks.map((task) => <article key={task.title} className="workbench-task-card" data-done={column.done ? 'true' : undefined}>
-          <span className="workbench-task-tag" style={cssVars({ '--tag': accentVar(task.tagAccent) })}>{tagIcons[task.tag] ? <IconGlyph name={tagIcons[task.tag] ?? 'info'} /> : null}{task.tag}</span>
+          <span className="workbench-task-tag" style={cssVars({ '--tag': accentVar(task.tagAccent) })}>{tagIcons[task.tag] ? <IconGlyph name={tagIcons[task.tag]!} /> : null}{task.tag}</span>
           <strong>{task.title}</strong>
           {task.progress !== undefined ? <div className="workbench-task-progress">
             <div className="workbench-meter" role="img" aria-label={`进度 ${task.progress}%`} style={cssVars({ '--c': accentVar(column.accent), '--w': `${task.progress}%` })}><span /></div>

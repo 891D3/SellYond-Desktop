@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 
 /** 为同屏宽表格提供仅在发生溢出时呈现的 8px 横向拖动轨道。 */
-export function TableScrollbar({ rootRef, label }: { rootRef: RefObject<HTMLElement | null>; label: string }) {
+/** rootRef 用于常规页面；rootSelector 供同一视图内多个关键词表格选择独立滚动容器。 */
+export function TableScrollbar({ rootRef, rootSelector, label }: { rootRef?: RefObject<HTMLElement | null>; rootSelector?: string; label: string }) {
   const [metrics, setMetrics] = useState({ client: 0, scroll: 0, left: 0 })
   const [dragOffset, setDragOffset] = useState<number | null>(null)
   const trackRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    const root = rootRef.current
+    const root = rootRef?.current ?? (rootSelector ? document.querySelector<HTMLElement>(rootSelector) : null)
     const scroller = root?.querySelector<HTMLElement>('[data-slot="table-container"]')
     const table = scroller?.querySelector<HTMLElement>('table')
     if (!scroller) return
@@ -17,21 +18,24 @@ export function TableScrollbar({ rootRef, label }: { rootRef: RefObject<HTMLElem
     scroller.addEventListener('scroll', update, { passive: true })
     update()
     return () => { observer.disconnect(); scroller.removeEventListener('scroll', update) }
-  }, [rootRef])
+  }, [rootRef, rootSelector])
   const range = Math.max(0, metrics.scroll - metrics.client)
-  const thumbWidth = metrics.scroll ? Math.max(32, metrics.client * metrics.client / metrics.scroll) : metrics.client
-  const travel = Math.max(0, metrics.client - thumbWidth)
+  const trackWidth = Math.max(0, metrics.client - 24)
+  const thumbWidth = metrics.scroll ? Math.min(trackWidth, Math.max(32, trackWidth * metrics.client / metrics.scroll)) : trackWidth
+  const travel = Math.max(0, trackWidth - thumbWidth)
   const thumbLeft = range ? metrics.left / range * travel : 0
   if (!range) return null
   const moveTo = (clientX: number, offset: number) => {
     const bounds = trackRef.current?.getBoundingClientRect()
-    const scroller = rootRef.current?.querySelector<HTMLElement>('[data-slot="table-container"]')
+    const root = rootRef?.current ?? (rootSelector ? document.querySelector<HTMLElement>(rootSelector) : null)
+    const scroller = root?.querySelector<HTMLElement>('[data-slot="table-container"]')
     if (!bounds || !scroller || !travel) return
-    scroller.scrollLeft = Math.max(0, Math.min(travel, clientX - bounds.left - offset)) / travel * range
+    scroller.scrollLeft = Math.max(0, Math.min(travel, clientX - bounds.left - 12 - offset)) / travel * range
   }
   return <div ref={trackRef} className="table-horizontal-scrollbar" role="scrollbar" aria-label={label} aria-orientation="horizontal" aria-valuemin={0} aria-valuemax={range} aria-valuenow={Math.round(metrics.left)} tabIndex={0}
     onKeyDown={(event) => {
-      const scroller = rootRef.current?.querySelector<HTMLElement>('[data-slot="table-container"]')
+      const root = rootRef?.current ?? (rootSelector ? document.querySelector<HTMLElement>(rootSelector) : null)
+      const scroller = root?.querySelector<HTMLElement>('[data-slot="table-container"]')
       if (!scroller) return
       if (event.key === 'ArrowLeft') scroller.scrollLeft -= 40
       else if (event.key === 'ArrowRight') scroller.scrollLeft += 40

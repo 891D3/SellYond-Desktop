@@ -304,6 +304,11 @@
     border-color: var(--hover-border) !important;
     background-color: transparent !important;
   }
+  [data-slot="select-item"][data-highlighted] {
+    border-color: var(--hover-border) !important;
+    background-color: transparent !important;
+  }
+  [data-slot="select-item"][data-selected] { font-weight: 500; }
   [data-slot="tabs-tab"]:not([aria-selected="true"]):hover {
     border-color: var(--hover-border) !important;
     background-color: transparent !important;

@@ -164,9 +164,9 @@
 .ozon-orders-tabs-scroll [data-slot='tabs-tab'] {
   flex: 0 0 auto;
   padding-inline: 10px;
-  border-radius: var(--ozon-radius-compact);
+  border-radius: var(--ozon-radius-control);
   color: var(--ozon-secondary);
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1.35;
   overflow: visible;
   text-overflow: clip;
@@ -203,9 +203,9 @@
 }
 
 .ozon-orders-table-sticky-header {
-  position: sticky;
-  z-index: 20;
-  top: 56px;
+  position: relative;
+  z-index: 1;
+  top: 0;
   overflow: hidden;
   background: var(--ozon-surface);
 }
@@ -239,46 +239,11 @@
   display: none;
 }
 
-.ozon-orders-scrollbar {
-  position: relative;
-  height: 8px;
-  margin: 0;
-  overflow: hidden;
-  border-radius: 9999px;
-  background: color-mix(in srgb, var(--ozon-border) 72%, var(--background));
-  touch-action: none;
-  cursor: pointer;
-}
-
-.ozon-orders-scrollbar:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
-.ozon-orders-scrollbar-thumb {
-  position: absolute;
-  top: 0;
-  left: 0;
-  height: 8px;
-  border-radius: 9999px;
-  background: color-mix(in srgb, var(--foreground) 52%, var(--ozon-border));
-  cursor: grab;
-}
-
-.ozon-orders-scrollbar:active .ozon-orders-scrollbar-thumb {
-  background: color-mix(in srgb, var(--foreground) 68%, var(--ozon-border));
-  cursor: grabbing;
-}
-
 .ozon-orders-table-body-scroll :is(button, a, input, select, [tabindex]) {
   scroll-margin-top: 104px;
 }
 
 @media (max-width: 850px) {
-  .ozon-orders-table-sticky-header {
-    top: 52px;
-  }
-
   .ozon-orders-table-body-scroll :is(button, a, input, select, [tabindex]) {
     scroll-margin-top: 100px;
   }
@@ -847,8 +812,16 @@
   font-size: 13px;
 }
 
-.ozon-orders-empty {
-  padding: 2.5rem 1rem;
+.ozon-orders-table-frame .ozon-orders-empty {
+  position: sticky;
+  left: 0;
+  margin-left: -12px;
+  box-sizing: border-box;
+  display: grid;
+  width: 100cqw;
+  min-height: 120px;
+  place-items: center;
+  padding: 1rem;
   text-align: center;
   color: var(--ozon-muted);
 }

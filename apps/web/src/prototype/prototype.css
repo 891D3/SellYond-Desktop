@@ -301,7 +301,6 @@ body { min-width: 320px; min-height: 100vh; background: #fff; }
 #prototype-root [data-slot="tabs-tab"],
 #prototype-root [data-slot="button"],
 #prototype-root [data-slot="input-control"],
-#prototype-root [data-slot="select-trigger"],
 #prototype-root [data-slot="table"],
 #prototype-root [data-slot="alert-title"],
 #prototype-root [data-slot="alert-description"] { font-size: .8125rem; }
@@ -326,8 +325,6 @@ body { min-width: 320px; min-height: 100vh; background: #fff; }
 .prototype-dialog [data-slot="button"],
 #prototype-root .prototype-dialog [data-slot="input-control"],
 .prototype-dialog [data-slot="input-control"],
-#prototype-root .prototype-dialog [data-slot="select-trigger"],
-.prototype-dialog [data-slot="select-trigger"],
 #prototype-root .prototype-dialog [data-slot="table"],
 .prototype-dialog [data-slot="table"],
 #prototype-root .prototype-dialog [data-slot="alert-title"],

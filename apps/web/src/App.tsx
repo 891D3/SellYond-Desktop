@@ -226,11 +226,18 @@ const deploymentLabel = deploymentDisplayLabel(deploymentVersion)
 
 export default function App() {
   const desktopMode = isDesktopMode()
+  const desktopRuntimeOnly = isDesktopRuntime()
   const desktopCapabilities = ['catalog.view', 'catalog.edit', 'sales.view', 'ozon.keyword-analysis.view', 'ozon.keyword-analysis.edit', 'purchase.view', 'purchase.edit', 'integration.manage']
-  const [page, setPage] = useState<Page>(() => pageFromLocation() ?? 'workbench')
+  const [page, setPage] = useState<Page>(() => {
+    const initial = pageFromLocation() ?? 'workbench'
+    return desktopRuntimeOnly && initial === 'channels' ? 'desktop-settings' : initial
+  })
   const [platformPage, setPlatformPage] = useState<PlatformPage>(() => platformPageFromLocation() ?? 'registrations')
   // 已打开页签只保存在当前会话；工作台始终保留，刷新时保留 URL 当前页。
-  const [openPages, setOpenPages] = useState<Page[]>(() => [...new Set<Page>(['workbench', pageFromLocation() ?? 'workbench'])])
+  const [openPages, setOpenPages] = useState<Page[]>(() => {
+    const initial = pageFromLocation() ?? 'workbench'
+    return [...new Set<Page>(['workbench', desktopRuntimeOnly && initial === 'channels' ? 'desktop-settings' : initial])]
+  })
   // 记录当前已提交的页面，供 hashchange 遇到非页面锚点时恢复页面路由，避免为此重新订阅监听器（沿用 #43 修复）。
   const pageRef = useRef<Page>(page)
   const [routeRevision, setRouteRevision] = useState(0)
@@ -313,13 +320,14 @@ export default function App() {
    * 移动抽屉和浏览器历史各自维护不同行为；routeRevision 也允许重复点击
    * 当前页面时再次执行焦点恢复。
    */
-  const commitPage = useCallback((next: Page) => {
+  const commitPage = useCallback((requested: Page) => {
+    const next = desktopRuntimeOnly && requested === 'channels' ? 'desktop-settings' : requested
     focusMainAfterRouteChangeRef.current = true
     setPage(next)
     setOpenPages((current) => current.includes(next) ? current : [...current, next])
     setNotice('')
     setRouteRevision((revision) => revision + 1)
-  }, [])
+  }, [desktopRuntimeOnly])
 
   const loadData = useCallback(async (userId?: string) => {
     const me = await api<{ user: User; profile: Profile | null; settings: UserSettings | null }>('/api/me')
@@ -347,7 +355,8 @@ export default function App() {
     const selected = orgResult.organizations[0]
     setCurrentOrganizationId(selected?.id ?? '')
     const preferredPage = me.settings?.preferences.startPage
-    const urlPage = pageFromLocation()
+    const requestedPage = pageFromLocation()
+    const urlPage = desktopRuntimeOnly && requestedPage === 'channels' ? 'desktop-settings' : requestedPage
     const currentHash = window.location.hash
     const hasInvalidPageHash = currentHash.length > 1 && currentHash !== '#main' && !urlPage
     if (hasInvalidPageHash) {
@@ -357,6 +366,12 @@ export default function App() {
       window.history.replaceState(window.history.state, '', nextUrl)
       setPage('workbench')
       setOpenPages((current) => current.includes('workbench') ? current : [...current, 'workbench'])
+    } else if (requestedPage !== urlPage) {
+      const nextUrl = new URL(window.location.href)
+      nextUrl.hash = urlPage
+      window.history.replaceState(window.history.state, '', nextUrl)
+      setPage(urlPage ?? 'desktop-settings')
+      setOpenPages((current) => current.includes(urlPage ?? 'desktop-settings') ? current : [...current, urlPage ?? 'desktop-settings'])
     } else if (!urlPage && typeof preferredPage === 'string' && isPage(preferredPage)) {
       const nextUrl = new URL(window.location.href)
       nextUrl.hash = preferredPage
@@ -366,7 +381,7 @@ export default function App() {
       setOpenPages((current) => current.includes(preferredPage as Page) ? current : [...current, preferredPage as Page])
     }
     setAuthChecked(true)
-  }, [])
+  }, [desktopRuntimeOnly])
 
   const loadOrganizationPanel = useCallback(async (
     organizationId: string,
@@ -585,6 +600,7 @@ export default function App() {
   }, [canViewActivity, canViewMembers, currentOrganizationId, requestOrganizationPanel])
 
   function navigate(next: Page) {
+    if (desktopRuntimeOnly && next === 'channels') next = 'desktop-settings'
     if (pageRef.current === 'roles' && next !== 'roles' && rolesHaveUnsavedChangesRef.current) {
       setPendingRoleNavigation({ type: 'navigate', page: next })
       return
@@ -853,7 +869,7 @@ export default function App() {
   >
             {openPages.map((panelPage) => (
             <TabsPanel key={panelPage} value={panelPage} keepMounted className="page-tab-panel">{!currentOrganization && panelPage !== 'desktop-settings' ? (panelPage === page ? <NoOrganization busy={busy} onSubmit={createOrganization}/> : null) : <>
-            {panelPage === 'workbench' && <Suspense fallback={<LoadingStatus>正在加载工作台…</LoadingStatus>}><WorkbenchFeature role={currentOrganization.role} events={canViewActivity ? events : []} setup={workbenchSetup} setupLoading={workbenchSetupLoading} canViewCatalog={canViewCatalog} onOpenPage={navigate} onVisitStep={(stepId, target) => void visitSetupStep(stepId, target)}/></Suspense>}
+            {panelPage === 'workbench' && <Suspense fallback={<LoadingStatus>正在加载工作台…</LoadingStatus>}><WorkbenchFeature role={currentOrganization.role} events={canViewActivity ? events : []} setup={workbenchSetup} setupLoading={workbenchSetupLoading} canViewCatalog={canViewCatalog} onOpenPage={(target) => navigate(desktopRuntimeOnly ? 'desktop-settings' : target)} onVisitStep={(stepId, target) => void visitSetupStep(stepId, target)}/></Suspense>}
             {panelPage === 'organization' && <OrganizationPage key={currentOrganization.id} organization={currentOrganization} canEdit={canEditOrganization} setupIncomplete={!workbenchSetup.completed && !workbenchSetup.completedSteps.includes('organization') && currentOrganization.role === 'admin'} busy={busy} onSave={async (patch) => {
               setBusy(true); setNotice('')
               try {
@@ -888,7 +904,7 @@ export default function App() {
             }} />}
             {panelPage === 'catalog' && <CatalogPage key={`${currentOrganization.id}-${panelPage}`} initialTab="products" organizationId={currentOrganization.id} canRead={canViewCatalog} canEdit={canEditCatalog}/>}
             {panelPage === 'suppliers' && <Suspense key={currentOrganization.id} fallback={<LoadingStatus>正在加载供应商主数据…</LoadingStatus>}><div className="catalog-page"><h1 className="sr-only">供应商主数据</h1><SupplierMasterDataFeature organizationId={currentOrganization.id} canRead={canViewCatalog} canEdit={canEditCatalog}/></div></Suspense>}
-            {panelPage === 'channels' && <Suspense key={currentOrganization.id} fallback={<LoadingStatus>正在加载门店主数据…</LoadingStatus>}><ChannelMasterDataFeature organizationId={currentOrganization.id} canManage={currentOrganization.role === 'admin' && currentOrganization.capabilities.includes('integration.manage')}/></Suspense>}
+            {panelPage === 'channels' && !desktopRuntimeOnly && <Suspense key={currentOrganization.id} fallback={<LoadingStatus>正在加载门店主数据…</LoadingStatus>}><ChannelMasterDataFeature organizationId={currentOrganization.id} canManage={currentOrganization.role === 'admin' && currentOrganization.capabilities.includes('integration.manage')}/></Suspense>}
             {panelPage === 'ozon-online-products' && <Suspense key={currentOrganization.id} fallback={<LoadingStatus>正在加载 Ozon 在线商品…</LoadingStatus>}><OzonOnlineProductsFeature organizationId={currentOrganization.id}/></Suspense>}
             {panelPage === 'ozon-orders' && (currentOrganization.capabilities.includes('sales.view') ? <Suspense key={currentOrganization.id} fallback={<LoadingStatus>正在加载 Ozon 订单…</LoadingStatus>}><OzonOrdersFeature organizationId={currentOrganization.id}/></Suspense> : <div role="alert" className="ozon-orders-no-access">当前组织未向你开放订单查看权限，请联系组织 Admin。</div>)}
             {panelPage === 'ozon-keywords' && (currentOrganization.capabilities.includes('ozon.keyword-analysis.view') ? <Suspense key={currentOrganization.id} fallback={<LoadingStatus>正在加载 Ozon 关键词分析…</LoadingStatus>}><OzonKeywordsFeature organizationId={currentOrganization.id} canEdit={currentOrganization.capabilities.includes('ozon.keyword-analysis.edit')}/></Suspense> : <div role="alert" className="ozon-orders-no-access">当前组织未向你开放关键词分析权限，请联系组织 Admin。</div>)}

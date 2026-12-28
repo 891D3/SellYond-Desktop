@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { Database } from '../../apps/server/src/db.js'
@@ -1422,6 +1422,88 @@ test('触屏点击可打开库存异常说明', async ({ browser }) => {
       if (!(error instanceof Error) || !error.message.includes('Target page, context or browser has been closed')) throw error
     }
   }
+})
+
+test('Item 358 零行商品表头贴帧且空态居中可见，Select 与共享滚动条符合 V2 规格', async ({ page }) => {
+  test.setTimeout(90_000)
+  const suffix = randomBytes(6).toString('hex')
+  const screenshotDirectory = resolve(process.cwd(), 'docs/system-framework/item-358-review-screenshots')
+  await mkdir(screenshotDirectory, { recursive: true })
+  await login(page, fixture.admin)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const store = await createOzonStore(page, `empty-${suffix}`, `synthetic-empty-client-${suffix}`)
+  await openOzonProducts(page)
+  await selectOzonStore(page, store.account.accountName)
+  const emptyCopy = page.locator('.ozon-products-empty')
+  await expect(emptyCopy).toBeVisible({ timeout: e2eResponseTimeout })
+  await expect(page.getByTestId('ozon-products-empty-row')).toBeVisible()
+
+  const verifyEmptyGeometry = async (theme: 'light' | 'dark') => {
+    await page.locator('html').evaluate((element, dark) => element.classList.toggle('dark', dark), theme === 'dark')
+    const geometry = await page.evaluate(() => {
+      const frame = document.querySelector<HTMLElement>('.ozon-table-frame')!
+      const header = document.querySelector<HTMLElement>('.ozon-products-table-sticky-header thead')!
+      const body = document.querySelector<HTMLElement>('.ozon-products-table-body-scroll [data-slot="table-container"]')!
+      const copy = document.querySelector<HTMLElement>('.ozon-products-empty')!
+      const frameRect = frame.getBoundingClientRect()
+      const headerRect = header.getBoundingClientRect()
+      const bodyRect = body.getBoundingClientRect()
+      const copyRect = copy.getBoundingClientRect()
+      const hit = document.elementFromPoint(copyRect.left + copyRect.width / 2, copyRect.top + copyRect.height / 2)
+      const scrollbar = document.querySelector<HTMLElement>('.table-horizontal-scrollbar')
+      return {
+        frameTop: frameRect.top + frame.clientTop,
+        headerTop: headerRect.top,
+        body: { top: bodyRect.top, bottom: bodyRect.bottom, left: bodyRect.left, right: bodyRect.right },
+        copy: { top: copyRect.top, bottom: copyRect.bottom, left: copyRect.left, right: copyRect.right, centerX: copyRect.left + copyRect.width / 2, centerY: copyRect.top + copyRect.height / 2 },
+        bodyCenter: { x: bodyRect.left + bodyRect.width / 2, y: bodyRect.top + bodyRect.height / 2 },
+        unobscured: Boolean(hit && (copy.contains(hit) || hit.contains(copy))),
+        scrollbar: scrollbar ? {
+          height: getComputedStyle(scrollbar).height,
+          padding: getComputedStyle(scrollbar).padding,
+          background: getComputedStyle(scrollbar).backgroundColor,
+          trackBackground: getComputedStyle(scrollbar, '::before').backgroundColor,
+          thumbBackground: getComputedStyle(scrollbar.querySelector<HTMLElement>('.table-horizontal-scrollbar-thumb')!).backgroundColor,
+          borderTop: getComputedStyle(scrollbar).borderTop,
+        } : null,
+      }
+    })
+    expect(Math.abs(geometry.headerTop - geometry.frameTop), `${theme} 表头应从帧内容顶边开始`).toBeLessThanOrEqual(1)
+    expect(geometry.copy.top).toBeGreaterThanOrEqual(geometry.body.top)
+    expect(geometry.copy.bottom).toBeLessThanOrEqual(geometry.body.bottom)
+    expect(Math.abs(geometry.copy.centerX - geometry.bodyCenter.x)).toBeLessThanOrEqual(1)
+    expect(Math.abs(geometry.copy.centerY - geometry.bodyCenter.y)).toBeLessThanOrEqual(1)
+    expect(geometry.unobscured).toBe(true)
+    expect(geometry.scrollbar).toMatchObject({ height: '16px', padding: '4px 12px', borderTop: expect.stringContaining('1px') })
+    await page.screenshot({ path: resolve(screenshotDirectory, `online-products-empty-1440-${theme}.png`), fullPage: true, animations: 'disabled' })
+    return geometry
+  }
+  const lightGeometry = await verifyEmptyGeometry('light')
+  const darkGeometry = await verifyEmptyGeometry('dark')
+  await writeFile(resolve(screenshotDirectory, 'online-products-empty-scrollbar-colors.json'), `${JSON.stringify({ light: lightGeometry.scrollbar, dark: darkGeometry.scrollbar }, null, 2)}\n`)
+
+  await page.locator('html').evaluate((element) => element.classList.remove('dark'))
+  const statusTrigger = page.getByRole('combobox', { name: '商品状态' })
+  await expect(statusTrigger).toHaveCSS('font-size', '12px')
+  await statusTrigger.click()
+  const highlightedItem = page.getByRole('option', { name: '归档', exact: true })
+  await highlightedItem.focus()
+  const selectGeometry = await page.evaluate(() => {
+    const popup = document.querySelector<HTMLElement>('[data-slot="select-popup"]')!
+    const item = document.querySelector<HTMLElement>('[data-slot="select-item"][data-highlighted]')!
+    const popupStyle = getComputedStyle(popup)
+    const itemStyle = getComputedStyle(item)
+    const hoverReference = document.createElement('span')
+    hoverReference.style.borderColor = 'var(--hover-border)'
+    document.body.append(hoverReference)
+    const expectedBorder = getComputedStyle(hoverReference).borderColor
+    hoverReference.remove()
+    return { popupPadding: popupStyle.padding, popupRadius: popupStyle.borderRadius, popupBackground: popupStyle.backgroundColor, itemFontSize: itemStyle.fontSize, itemHeight: item.getBoundingClientRect().height, itemBackground: itemStyle.backgroundColor, itemBorder: itemStyle.borderColor, expectedBorder }
+  })
+  expect(selectGeometry).toMatchObject({ popupPadding: '0px', popupRadius: '10px', itemFontSize: '12px', itemHeight: 28, itemBackground: 'rgba(0, 0, 0, 0)' })
+  expect(selectGeometry.itemBorder).toBe(selectGeometry.expectedBorder)
+  await page.screenshot({ path: resolve(screenshotDirectory, 'online-products-select-expanded-1440-light.png'), fullPage: true, animations: 'disabled' })
+  await statusTrigger.press('Escape')
 })
 
 test('店铺列表读取失败显示错误态，重试后加载真实店铺', async ({ page }) => {

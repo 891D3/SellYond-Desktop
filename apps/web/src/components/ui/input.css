@@ -1,0 +1,39 @@
+/* 日期控件保留原生 input 与日历按钮，只将本地化日期段替换为稳定展示层。 */
+.date-input-display {
+  position: absolute;
+  z-index: 1;
+  inset-block: 0;
+  inset-inline-start: 10px;
+  inset-inline-end: 30px;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.date-input-display.is-placeholder {
+  color: var(--muted-foreground);
+}
+
+.date-input-native {
+  color: transparent;
+  caret-color: transparent;
+}
+
+.date-input-native::-webkit-datetime-edit,
+.date-input-native::-webkit-datetime-edit-fields-wrapper,
+.date-input-native::-webkit-datetime-edit-text,
+.date-input-native::-webkit-datetime-edit-month-field,
+.date-input-native::-webkit-datetime-edit-day-field,
+.date-input-native::-webkit-datetime-edit-year-field {
+  color: transparent;
+}
+
+.date-input-native::-webkit-calendar-picker-indicator {
+  position: relative;
+  z-index: 2;
+  opacity: 1;
+}

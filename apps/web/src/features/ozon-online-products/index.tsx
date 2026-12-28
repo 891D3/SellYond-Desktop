@@ -14,6 +14,7 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/c
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { toastManager } from '@/components/ui/toast'
 import { createClientId } from '@/lib/client-id'
+import { isDesktopMode } from '@/lib/ipc-client'
 import { TableScrollbar } from '../ozon-shared/table-scrollbar'
 import '../ozon-shared/ozon-pages.css'
 import './ozon-online-products.css'
@@ -87,7 +88,7 @@ function notify(title: string, description: string, type: 'success' | 'error') {
 function errorText(error: unknown) {
   const code = error instanceof Error ? error.message : 'request_failed'
   return ({
-    not_found: '门店或商品不可用，请刷新当前组织数据。',
+    not_found: isDesktopMode() ? '门店或商品不可用，请刷新当前门店数据。' : '门店或商品不可用，请刷新当前组织数据。',
     not_authorized: '当前组织成员无权访问该数据。',
     channel_credential_storage_unavailable: '门店凭证不可用，请由组织 Admin 检查连接状态。',
     channel_ozon_credentials_rejected: 'Ozon 未接受门店凭证，请由组织 Admin 更新凭证。',
@@ -774,14 +775,14 @@ export function OzonOnlineProductsFeature({ organizationId }: { organizationId: 
     <col className="ozon-column-volume-weight" /><col className="ozon-column-created-at" /><col className="ozon-column-actions" />
   </colgroup>
 
-  if (loading) return <section className="ozon-products-page ozon-page" data-testid="ozon-products-workbench" aria-label="Ozon 在线商品"><h1 className="sr-only">在线商品</h1><LoadingStatus>正在读取当前组织的 Ozon 门店…</LoadingStatus></section>
+  if (loading) return <section className="ozon-products-page ozon-page" data-testid="ozon-products-workbench" aria-label="Ozon 在线商品"><h1 className="sr-only">在线商品</h1><LoadingStatus>{isDesktopMode() ? '正在读取当前门店的 Ozon 数据…' : '正在读取当前组织的 Ozon 门店…'}</LoadingStatus></section>
 
   return <section className="ozon-products-page ozon-page" data-testid="ozon-products-workbench" aria-label="Ozon 在线商品">
     <header className="ozon-products-topbar" data-testid="ozon-products-page-heading">
       <h1 className="sr-only">在线商品</h1>
     {storesLoadFailed ? <div className="ozon-empty-state" role="alert">
       <h2>暂时无法读取 Ozon 门店列表</h2>
-      <p>门店列表读取失败，请重试。当前组织的门店配置状态暂不可用。</p>
+      <p>门店列表读取失败，请重试。{isDesktopMode() ? '当前门店' : '当前组织'}的门店配置状态暂不可用。</p>
       <Button type="button" variant="outline" onClick={() => void loadStores()} size="compact">重试</Button>
     </div> : !stores.length ? <div className="ozon-empty-state" role="alert"><h2>尚未添加 Ozon 门店</h2><p>请在桌面设置中添加门店凭据。</p></div> : store && <div className="ozon-toolbar ozon-filter-row">
           <div className="ozon-toolbar-fields">
@@ -859,7 +860,7 @@ export function OzonOnlineProductsFeature({ organizationId }: { organizationId: 
                 <TableCell><OzonMetricCell product={item} source="volumeWeight" value={item.volumeWeightValue !== null && item.volumeWeightUnit ? `${exactDecimalLabel(item.volumeWeightValue)} ${item.volumeWeightUnit}` : '—'} /></TableCell>
                 <TableCell className="ozon-created-date-cell">{dateLabel(item.sourceCreatedAt)}</TableCell><TableCell><div className="ozon-action-cell"><Button type="button" variant="outline" size="compact" onClick={() => { setSelected(item); setSkuId(item.linkedSku?.id ?? ''); setSkuQuery('') }}>{item.linkedSku ? '查看/修改' : '关联 SKU'}</Button></div></TableCell>
                   </TableRow>)}
-                  {!products.length && !loadingProducts && !productsError && <TableRow><TableCell colSpan={12}><div className="ozon-products-empty">当前页没有符合条件的商品。首次使用请点击“同步商品”。</div></TableCell></TableRow>}
+                  {!products.length && !loadingProducts && !productsError && <TableRow className="ozon-products-empty-row" data-testid="ozon-products-empty-row"><TableCell colSpan={12}><div className="ozon-products-empty">当前页没有符合条件的商品。首次使用请点击“同步商品”。</div></TableCell></TableRow>}
                 </TableBody>
               </Table>
             </div>
