@@ -32,10 +32,6 @@ permissions:
 jobs:
   desktop:
     name: ${{ matrix.name }}
-    if: >-
-      github.event_name == 'push' || inputs.platform_scope == 'all' ||
-      (inputs.platform_scope == 'macos_only' && contains(matrix.target, 'apple-darwin')) ||
-      (inputs.platform_scope == 'macos_arm64_only' && matrix.target == 'aarch64-apple-darwin')
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -53,18 +49,42 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        if: >-
+          github.event_name == 'push' || inputs.platform_scope == 'all' ||
+          (inputs.platform_scope == 'macos_only' && contains(matrix.target, 'apple-darwin')) ||
+          (inputs.platform_scope == 'macos_arm64_only' && matrix.target == 'aarch64-apple-darwin')
       - uses: pnpm/action-setup@v4
+        if: >-
+          github.event_name == 'push' || inputs.platform_scope == 'all' ||
+          (inputs.platform_scope == 'macos_only' && contains(matrix.target, 'apple-darwin')) ||
+          (inputs.platform_scope == 'macos_arm64_only' && matrix.target == 'aarch64-apple-darwin')
         with:
           version: 12.6.0
       - uses: actions/setup-node@v4
+        if: >-
+          github.event_name == 'push' || inputs.platform_scope == 'all' ||
+          (inputs.platform_scope == 'macos_only' && contains(matrix.target, 'apple-darwin')) ||
+          (inputs.platform_scope == 'macos_arm64_only' && matrix.target == 'aarch64-apple-darwin')
         with:
           node-version: 24
           cache: pnpm
       - uses: dtolnay/rust-toolchain@stable
+        if: >-
+          github.event_name == 'push' || inputs.platform_scope == 'all' ||
+          (inputs.platform_scope == 'macos_only' && contains(matrix.target, 'apple-darwin')) ||
+          (inputs.platform_scope == 'macos_arm64_only' && matrix.target == 'aarch64-apple-darwin')
         with:
           targets: ${{ matrix.target }}
       - run: pnpm install --frozen-lockfile
+        if: >-
+          github.event_name == 'push' || inputs.platform_scope == 'all' ||
+          (inputs.platform_scope == 'macos_only' && contains(matrix.target, 'apple-darwin')) ||
+          (inputs.platform_scope == 'macos_arm64_only' && matrix.target == 'aarch64-apple-darwin')
       - name: Validate build selection
+        if: >-
+          github.event_name == 'push' || inputs.platform_scope == 'all' ||
+          (inputs.platform_scope == 'macos_only' && contains(matrix.target, 'apple-darwin')) ||
+          (inputs.platform_scope == 'macos_arm64_only' && matrix.target == 'aarch64-apple-darwin')
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -78,6 +98,10 @@ jobs:
           fi
       - name: Check signing configuration
         id: signing
+        if: >-
+          github.event_name == 'push' || inputs.platform_scope == 'all' ||
+          (inputs.platform_scope == 'macos_only' && contains(matrix.target, 'apple-darwin')) ||
+          (inputs.platform_scope == 'macos_arm64_only' && matrix.target == 'aarch64-apple-darwin')
         shell: bash
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -95,33 +119,49 @@ jobs:
             echo "configured=false" >> "$GITHUB_OUTPUT"
           fi
       - name: Build unsigned Dev package
-        if: github.event_name == 'workflow_dispatch' && inputs.dev_build
+        if: >-
+          github.event_name == 'workflow_dispatch' && inputs.dev_build &&
+          (inputs.platform_scope == 'macos_arm64_only' && matrix.target == 'aarch64-apple-darwin')
         working-directory: apps/desktop
         run: |
           cargo install tauri-cli --locked
           cargo tauri build --ci --target ${{ matrix.target }} --config tauri.dev.conf.json --features dev-build
       - name: Upload unsigned Dev package
-        if: github.event_name == 'workflow_dispatch' && inputs.dev_build
+        if: >-
+          github.event_name == 'workflow_dispatch' && inputs.dev_build &&
+          (inputs.platform_scope == 'macos_arm64_only' && matrix.target == 'aarch64-apple-darwin')
         uses: actions/upload-artifact@v4
         with:
           name: sellyond-desktop-dev-${{ matrix.target }}
           path: apps/desktop/target/${{ matrix.target }}/release/bundle/
           if-no-files-found: error
       - name: Build unsigned package check (no release)
-        if: github.event_name == 'workflow_dispatch' && !inputs.draft_release && !inputs.dev_build
+        if: >-
+          github.event_name == 'workflow_dispatch' && !inputs.draft_release && !inputs.dev_build &&
+          (github.event_name == 'push' || inputs.platform_scope == 'all' ||
+          (inputs.platform_scope == 'macos_only' && contains(matrix.target, 'apple-darwin')) ||
+          (inputs.platform_scope == 'macos_arm64_only' && matrix.target == 'aarch64-apple-darwin'))
         working-directory: apps/desktop
         run: |
           cargo install tauri-cli --locked
           cargo tauri build --ci --target ${{ matrix.target }}
       - name: Upload unsigned package check
-        if: github.event_name == 'workflow_dispatch' && !inputs.draft_release && !inputs.dev_build
+        if: >-
+          github.event_name == 'workflow_dispatch' && !inputs.draft_release && !inputs.dev_build &&
+          (github.event_name == 'push' || inputs.platform_scope == 'all' ||
+          (inputs.platform_scope == 'macos_only' && contains(matrix.target, 'apple-darwin')) ||
+          (inputs.platform_scope == 'macos_arm64_only' && matrix.target == 'aarch64-apple-darwin'))
         uses: actions/upload-artifact@v4
         with:
           name: desktop-unsigned-${{ matrix.target }}
           path: apps/desktop/target/${{ matrix.target }}/release/bundle/
           if-no-files-found: error
       - name: Build and create a draft release
-        if: steps.signing.outputs.configured == 'true' && (github.event_name != 'workflow_dispatch' || inputs.draft_release)
+        if: >-
+          steps.signing.outputs.configured == 'true' && (github.event_name != 'workflow_dispatch' || inputs.draft_release) &&
+          (github.event_name == 'push' || inputs.platform_scope == 'all' ||
+          (inputs.platform_scope == 'macos_only' && contains(matrix.target, 'apple-darwin')) ||
+          (inputs.platform_scope == 'macos_arm64_only' && matrix.target == 'aarch64-apple-darwin'))
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
