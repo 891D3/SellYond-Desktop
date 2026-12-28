@@ -202,7 +202,7 @@ function OrderProductCopy({ item }: { item: OrderItem }) {
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, { credentials: 'same-origin', ...init, headers: { 'Content-Type': 'application/json', ...init?.headers } })
   const body = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(typeof body.error === 'string' ? body.error : `http_${response.status}`)
+  if (!response.ok) throw new Error(body.error === 'desktop_upstream_error' && typeof body.message === 'string' ? `desktop_upstream_error:${body.message}` : typeof body.error === 'string' ? body.error : `http_${response.status}`)
   return body as T
 }
 
@@ -244,6 +244,7 @@ const friendlyErrors: Record<string, string> = {
 }
 function errorText(error: unknown) {
   const code = error instanceof Error ? error.message : ''
+  if (code.startsWith('desktop_upstream_error:')) return code.slice('desktop_upstream_error:'.length)
   if (friendlyErrors[code]) return friendlyErrors[code]!
   const safeCode = /^(?:channel_ozon|ozon_orders|ozon_package_label)_[a-z0-9_]{1,80}$/.test(code) ? code : null
   return `读取或同步订单失败，请稍后重试。${safeCode ? `（错误码：${safeCode}）` : ''}`

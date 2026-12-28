@@ -71,8 +71,8 @@ const productStatusOptions: ReadonlyArray<{ value: 'all' | ProductStatus; label:
 
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, { ...init, credentials: 'same-origin', headers: { 'content-type': 'application/json', ...init?.headers } })
-  const payload = await response.json().catch(() => ({})) as { error?: string } & T
-  if (!response.ok) throw new Error(payload.error ?? 'request_failed')
+  const payload = await response.json().catch(() => ({})) as { error?: string; message?: string } & T
+  if (!response.ok) throw new Error(payload.error === 'desktop_upstream_error' && typeof payload.message === 'string' ? `desktop_upstream_error:${payload.message}` : payload.error ?? 'request_failed')
   return payload
 }
 
@@ -87,6 +87,7 @@ function notify(title: string, description: string, type: 'success' | 'error') {
 
 function errorText(error: unknown) {
   const code = error instanceof Error ? error.message : 'request_failed'
+  if (code.startsWith('desktop_upstream_error:')) return code.slice('desktop_upstream_error:'.length)
   return ({
     not_found: isDesktopMode() ? '门店或商品不可用，请刷新当前门店数据。' : '门店或商品不可用，请刷新当前组织数据。',
     not_authorized: '当前组织成员无权访问该数据。',
