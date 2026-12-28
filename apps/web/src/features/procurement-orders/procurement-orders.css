@@ -229,8 +229,24 @@
   border-radius: var(--procurement-radius-control);
 }
 
+/* 桌面关键词占位需完整显示；窄屏时控件退回满行宽度，不把 410px 桌面值带入移动视口。 */
+.procurement-orders-page .procurement-keyword-filter {
+  width: 410px;
+  min-width: 280px;
+  max-width: 100%;
+  flex: 0 1 410px;
+}
+
 .procurement-orders-page [data-testid="procurement-filter-row"] [data-slot="input"] {
   font-size: 13px;
+}
+
+@media (max-width: 640px) {
+  .procurement-orders-page .procurement-keyword-filter {
+    width: 100%;
+    min-width: 0;
+    flex-basis: 100%;
+  }
 }
 
 /* 商品属性触发器固定 96px，收紧内边距与图标，保证四字选项值完整显示不截断。 */
@@ -262,7 +278,7 @@
   font-size: 13px;
   table-layout: fixed;
   width: 100%;
-  min-width: 1400px;
+  min-width: 1150px;
 }
 
 /* 主列表表头独立于横向滚动容器并相对页面滚动容器冻结，始终位于顶栏下方且背景不透明。 */
@@ -286,11 +302,11 @@
 /* 固定选择列和业务列像素宽度，只让商品资料列吸收剩余表宽。 */
 .procurement-orders-page .procurement-orders-table .procurement-col-check { width: 44px; }
 .procurement-orders-page .procurement-orders-table .procurement-col-product { width: auto; }
-.procurement-orders-page .procurement-orders-table .procurement-col-quantity { width: 96px; }
-.procurement-orders-page .procurement-orders-table .procurement-col-amount { width: 150px; }
-.procurement-orders-page .procurement-orders-table .procurement-col-purpose { width: 96px; }
-.procurement-orders-page .procurement-orders-table .procurement-col-sku { width: 120px; }
-.procurement-orders-page .procurement-orders-table .procurement-col-fulfillment { width: 120px; }
+.procurement-orders-page .procurement-orders-table .procurement-col-quantity { width: 72px; }
+.procurement-orders-page .procurement-orders-table .procurement-col-amount { width: 110px; }
+.procurement-orders-page .procurement-orders-table .procurement-col-purpose { width: 80px; }
+.procurement-orders-page .procurement-orders-table .procurement-col-sku { width: 100px; }
+.procurement-orders-page .procurement-orders-table .procurement-col-fulfillment { width: 100px; }
 
 
 
@@ -1739,6 +1755,12 @@
   border: 1.5px dashed var(--border);
   border-radius: var(--procurement-radius-frame);
   background: var(--surface-subtle);
+}
+
+/* 拖拽悬停高亮：显式覆盖上方静态背景，确保 data-dragging=true 时背景与边框明显变化。 */
+.procurement-dialog-popup [data-testid="procurement-import-dropzone"][data-dragging='true'] {
+  border-color: var(--primary);
+  background: var(--accent);
 }
 
 .procurement-dialog-popup [data-testid="procurement-import-dropzone"]:focus-within {

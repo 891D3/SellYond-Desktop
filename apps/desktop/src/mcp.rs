@@ -154,6 +154,8 @@ fn constant_eq(actual: &str, expected: &str) -> bool {
 fn respond(s:&mut TcpStream,code:u16,reason:&str,body:&[u8]){let _=write!(s,"HTTP/1.1 {code} {reason}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",body.len());let _=s.write_all(body);}
 
 #[cfg(test)]mod tests{use super::*;use crate::db::Database;use serde_json::json;fn db()->Database{let d=Database::open(":memory:").unwrap();d.execute("INSERT INTO organizations(id,name) VALUES('local','Synthetic')",&[]).unwrap();d.execute("INSERT INTO channel_accounts(id,organization_id,name) VALUES('store','local','Synthetic')",&[]).unwrap();d}
+fn unused_port()->u16{TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()}
+fn http_rpc(address:SocketAddr,token:&str,request:Value)->(u16,Value){let body=request.to_string();let mut stream=TcpStream::connect(address).unwrap();write!(stream,"POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len()).unwrap();let mut response=Vec::new();stream.read_to_end(&mut response).unwrap();let response=String::from_utf8_lossy(&response);let (head,body)=response.split_once("\r\n\r\n").unwrap();let status=head.lines().next().and_then(|line|line.split_whitespace().nth(1)).and_then(|value|value.parse::<u16>().ok()).unwrap();let value=if body.is_empty(){Value::Null}else{serde_json::from_str(body).unwrap_or(Value::Null)};(status,value)}
 #[test]fn initialize_tools_and_call_over_stdio_rpc(){let d=db();let input="{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\"}\n{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}\n{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"ozon_kw_health\",\"arguments\":{}}}\n";let mut output=Vec::new();serve_stdio(&d,"1.0",BufReader::new(input.as_bytes()),&mut output);let responses=String::from_utf8(output).unwrap().lines().map(|line|serde_json::from_str::<Value>(line).unwrap()).collect::<Vec<_>>();assert_eq!(responses[0]["result"]["serverInfo"]["name"],"sellyond-desktop");assert_eq!(responses[1]["result"]["tools"].as_array().unwrap().len(),12);assert_eq!(responses[2]["result"]["structuredContent"]["contractVersion"],"1.1.0");}
 #[test]fn rejects_non_loopback_and_auth_comparison_uses_fixed_digest_length(){assert!(validate_bind("0.0.0.0").is_err());assert!(validate_bind("127.0.0.1").is_err());assert!(validate_bind("127.0.0.1").is_ok());assert!(!constant_eq("bad","secret"));assert!(!constant_eq("secret-extra","secret"));assert!(!constant_eq("secretX","secretY"));assert!(!constant_eq("",""));assert!(constant_eq("secret","secret"));}
 #[test]fn updates_listener_token_in_place(){let handle=HttpHandle{stop:Arc::new(AtomicBool::new(false)),thread:None,token:Arc::new(RwLock::new("old-token".into()))};handle.update_token("new-token".into()).unwrap();assert_eq!(handle.token.read().unwrap().as_str(),"new-token");assert!(handle.update_token(String::new()).is_err());}
@@ -209,5 +211,40 @@ fn agent1_keyword_payload_is_visible_through_business_ipc_projection() {
     assert!(job_view["items"].as_array().unwrap().is_empty());
 }
 #[test]fn missing_and_bad_http_tokens_receive_401(){let d=Arc::new(db());for auth in ["", "Authorization: Bearer wrong\r\n"]{let listener=TcpListener::bind("127.0.0.1:0").unwrap();let addr=listener.local_addr().unwrap();let dd=d.clone();let auth=auth.to_owned();let worker=thread::spawn(move||{let(stream,_)=listener.accept().unwrap();serve_http(stream,dd,"right","1.0")});let mut client=TcpStream::connect(addr).unwrap();write!(client,"POST /mcp HTTP/1.1\r\nHost: localhost\r\n{auth}Content-Length: 2\r\n\r\n{{}} ").unwrap();let mut response=String::new();client.read_to_string(&mut response).unwrap();worker.join().unwrap();assert!(response.starts_with("HTTP/1.1 401"));}}
+#[test]
+fn two_random_port_http_servers_isolate_tokens_and_project_synthetic_writes_to_five_ui_views(){
+    let first_db=Arc::new(db());
+    let second_db=Arc::new(db());
+    let first_port=unused_port();
+    let first= start_http(first_db.clone(),"127.0.0.1",first_port,"synthetic-token-a".into(),"1.0".into()).unwrap();
+    let second_port=unused_port();
+    let second=start_http(second_db.clone(),"127.0.0.1",second_port,"synthetic-token-b".into(),"1.0".into()).unwrap();
+    let first_address=SocketAddr::new("127.0.0.1".parse().unwrap(),first_port);
+    let second_address=SocketAddr::new("127.0.0.1".parse().unwrap(),second_port);
+    for (address,token,wrong) in [(first_address,"synthetic-token-a","synthetic-token-b"),(second_address,"synthetic-token-b","synthetic-token-a")]{
+        let (status,listed)=http_rpc(address,token,json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}));
+        assert_eq!(status,200);
+        assert_eq!(listed["result"]["tools"].as_array().unwrap().len(),12);
+        let (wrong_status,_)=http_rpc(address,wrong,json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}));
+        assert_eq!(wrong_status,401);
+    }
+    let call=|name:&str,arguments:Value|http_rpc(first_address,"synthetic-token-a",json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":name,"arguments":arguments}})).1["result"]["structuredContent"].clone();
+    assert_eq!(call("ozon_kw_start_run",json!({"store_id":"store","idempotency_key":"synthetic-start","run_id":"synthetic-run","source_type":"daily_full","snapshot_date":"2026-12-28","collector_version":"test","started_at":"2026-12-28T00:00:00Z"}))["status"],"RUNNING");
+    assert_eq!(call("ozon_kw_ingest_skus",json!({"store_id":"store","idempotency_key":"synthetic-skus","run_id":"synthetic-run","items":[{"sku":"TEST-SKU","product_name":"Synthetic product","listing_status":"active","window":{"period_days":7,"window_start":"2026-12-22","window_end":"2026-12-28","buyers_searched":12,"ordered_items":2,"captured_at":"2026-12-28T01:00:00Z"}}]}))["upserted"],1);
+    assert_eq!(call("ozon_kw_ingest_queries",json!({"store_id":"store","idempotency_key":"synthetic-query","run_id":"synthetic-run","items":[{"sku":"TEST-SKU","query_raw":"synthetic query","period_days":7,"window_start":"2026-12-22","window_end":"2026-12-28","rank_in_table":1,"buyers_searched":12,"ordered_items":2,"captured_at":"2026-12-28T01:00:00Z"}]}))["inserted"],1);
+    assert_eq!(call("ozon_kw_ingest_serp",json!({"store_id":"store","idempotency_key":"synthetic-serp","run_id":"synthetic-run","items":[{"target_sku":"TEST-SKU","query_raw":"synthetic query","checked_at":"2026-12-28T02:00:00Z","found_in_top_n":true,"rank_pos":1}]}))["inserted"],1);
+    assert_eq!(call("ozon_kw_upsert_translations",json!({"store_id":"store","idempotency_key":"synthetic-translation","items":[{"query_sample_ru":"синтетический товар","zh_translation":"合成商品"}]}))["changed"],1);
+    let views=[
+        "SELECT sku,window_start,window_end,buyers_searched,ordered_items,captured_at FROM v_latest_sku_window WHERE organization_id='local' AND store_id=?1 AND (?2 IS NULL OR sku=?2) ORDER BY captured_at DESC LIMIT 500",
+        "SELECT sku,query_raw,query_norm,period_days,window_start,window_end,ordered_items,buyers_searched,captured_at FROM v_latest_query_window WHERE organization_id='local' AND store_id=?1 AND (?2 IS NULL OR sku=?2) ORDER BY ordered_items DESC,buyers_searched DESC,query_raw LIMIT 500",
+        "SELECT sku,query_raw,ordered_items,buyers_searched,captured_at FROM v_latest_query_window WHERE organization_id='local' AND store_id=?1 AND (?2 IS NULL OR sku=?2) AND ordered_items>0 ORDER BY ordered_items DESC,buyers_searched DESC,query_raw LIMIT 500",
+        "SELECT target_sku,query_raw,query_norm,region,found_in_top_n,rank_pos,checked_at,has_warning,competitors_json FROM fact_serp_check WHERE organization_id='local' AND store_id=?1 AND (?2 IS NULL OR target_sku=?2) ORDER BY checked_at DESC LIMIT 500",
+        "SELECT query_norm,query_sample_ru,zh_translation,zh_intent_note,human_verified,updated_at FROM dim_term_translations WHERE organization_id='local' AND store_id=?1 AND (?2 IS NULL OR ?2 IS NOT NULL) ORDER BY updated_at DESC LIMIT 500",
+    ];
+    for sql in views { assert_eq!(crate::business::keyword_query(&first_db,sql,"store",Some("TEST-SKU")).unwrap()["items"].as_array().unwrap().len(),1); }
+    assert!(crate::business::keyword_query(&second_db,views[0],"store",Some("TEST-SKU")).unwrap()["items"].as_array().unwrap().is_empty());
+    first.stop();
+    second.stop();
+}
 #[test]fn token_secret_is_not_returned_from_rpc(){let d=db();let response=rpc(&d,"1.0",json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"system_status","arguments":{}}}));assert!(!response.to_string().contains("private-secret"));}
 }
