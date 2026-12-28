@@ -1,5 +1,5 @@
 /* 业务页面的内容布局；正式应用壳样式位于 shell/app-shell.css。 */
-    .page { width: 100%; margin: 0; padding: 0 24px 40px; }
+    .page { width: 100%; margin: 0; padding: 16px 20px 40px; }
     .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; margin-bottom: 20px; }
     .page-description { max-width: 600px; margin: 0; }
     .date-label { white-space: nowrap; padding-bottom: 5px; }

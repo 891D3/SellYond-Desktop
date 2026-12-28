@@ -75,14 +75,19 @@
 }
 
 .ozon-pages-table {
+  --ozon-secondary: var(--foreground-secondary);
+  --ozon-muted: var(--foreground-muted);
+  --ozon-border: var(--border);
+  --ozon-border-soft: var(--border-soft);
+  --ozon-surface: var(--surface-subtle);
   border-spacing: 0;
 }
 
-.ozon-pages-table thead th {
+table.ozon-pages-table[data-slot="table"] thead th {
   position: sticky;
   z-index: 4;
   top: 0;
-  height: auto;
+  height: 40px;
   border-bottom: 1px solid var(--ozon-border);
   background: var(--ozon-surface);
   padding: 9px 12px;
@@ -93,6 +98,11 @@
   text-align: left;
   vertical-align: middle;
   white-space: nowrap;
+}
+
+.ozon-pages-table tbody td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 /* 共享桌面端辅助横向滚动条；替代原生横条并保持主题下的清晰度。 */

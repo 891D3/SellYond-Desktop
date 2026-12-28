@@ -4,6 +4,7 @@ import { expect, test, type Page } from '@playwright/test'
 
 const screenshots = resolve(process.cwd(), 'docs/system-framework/item-358-review-screenshots')
 const followupScreenshots = resolve(process.cwd(), 'docs/system-framework/item-359-361-review-screenshots')
+const item375Screenshots = resolve(process.cwd(), 'docs/system-framework/item-375-review-screenshots')
 
 /** 用 Tauri IPC 合成返回值驱动本地桌面桥；此用例只启动 Vite preview，不启动 API 或数据库。 */
 async function desktopPreview(page: Page) {
@@ -19,7 +20,9 @@ async function desktopPreview(page: Page) {
     Object.defineProperty(window, '__TAURI__', { configurable: true, value: { core: { invoke: async (command: string, payload?: { enabled?: boolean; orderId?: string }) => {
       const empty = window.location.search.includes('item358-empty')
       const many = window.location.search.includes('item358-multi')
-      if (command === 'config_get_desktop_settings') return { stores: [{ id: 'synthetic-store-358', name: 'Item 358 合成门店', clientId: '****8421', clientSecretMasked: '****7K2M', environment: 'testing' }], httpEnabled: mcpHttpEnabled, httpPort: 17890, closeAction: 'tray', version: '1.0.0-test', updaterStatus: '合成预览' }
+      const agent1Queries = Array.from({ length: 170 }, (_, index) => ({ sku: `SKU-${String(index % 89).padStart(3, '0')}`, query_raw: `俄语关键词 ${index}`, query_norm: `俄语关键词 ${index}`, period_days: 7, window_start: '2026-12-22', window_end: '2026-12-28', ordered_items: index % 3, buyers_searched: 10 + index, captured_at: '2026-12-28T01:00:00Z' }))
+      const agent1Translations = Array.from({ length: 339 }, (_, index) => ({ query_norm: index < 170 ? `俄语关键词 ${index}` : `其他翻译 ${index}`, query_sample_ru: index < 170 ? `俄语关键词 ${index}` : `Другой перевод ${index}`, zh_translation: `合成译文 ${index}`, zh_intent_note: 'Agent1-shaped synthetic note', human_verified: 0, updated_at: '2026-12-28T01:00:00Z' }))
+      if (command === 'config_get_desktop_settings') return { stores: [{ id: 'ozon', name: 'Item 358 合成门店', clientId: '****8421', clientSecretMasked: '****7K2M', environment: 'testing' }], httpEnabled: mcpHttpEnabled, httpPort: 17890, closeAction: 'tray', version: '1.0.0-test', updaterStatus: '合成预览' }
       if (command === 'mcp_get_status') return { enabled: mcpHttpEnabled, bindHost: '127.0.0.1', port: 17890, tokenConfigured: hasMcpToken, tokenSuffix: hasMcpToken ? 'C0DE' : null }
       if (command === 'mcp_rotate_http_token') { hasMcpToken = true; return { token: 'synthetic-mcp-token-359', port: 17890 } }
       if (command === 'mcp_set_http_enabled') { mcpHttpEnabled = Boolean(payload?.enabled); return { enabled: mcpHttpEnabled, port: 17890 } }
@@ -32,9 +35,15 @@ async function desktopPreview(page: Page) {
       if (command === 'procurement_documents_list') return { items: empty ? [] : [{ id: 'synthetic-procurement-358', orderNumber: 'SYN-1688-358', supplierName: 'Item 358 合成供应商', currency: 'CNY', totalAmountMinor: 8890, partialRefundSuspected: false, createdAt: '2026-12-25T02:00:00Z', updatedAt: '2026-12-25T02:00:00Z' }] }
       if (command === 'suppliers_list') return { items: empty ? [] : [{ id: 'synthetic-supplier-358', name: 'Item 358 合成供应商', contact: '1688', notes: '合成记录', status: 'active' }] }
       if (command === 'products_list') return { products: empty ? [] : [{ id: 'synthetic-product-358', product_code: 'PD-SYN-358', name: 'Item 358 合成主数据商品', name_zh: null, brand: null, category_id: null, description: null, length_mm: null, width_mm: null, height_mm: null, net_weight_g: null, spec_source: null, status: 'active', created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z', sku_count: 1, supplier_count: 1, primary_image: null, image_count: 0, variants: ['{"颜色":"蓝色"}'], price_min: '12.99', price_max: '12.99', last_actor_id: null, last_actor_type: 'user', last_actor_name: '桌面用户' }] }
-      if (command === 'keyword_sku_view') return { items: empty ? [] : [{ sku: 'SYN-SKU-358', buyers_searched: 32, ordered_items: 4, captured_at: '2026-12-27T08:00:00Z' }] }
-      if (command === 'keyword_query_view' || command === 'keyword_order_view') return { items: empty ? [] : [{ sku: 'SYN-SKU-358', query_raw: 'синтетический товар', ordered_items: 4, buyers_searched: 32, captured_at: '2026-12-27T08:00:00Z' }] }
-      if (command.startsWith('keyword_')) return { items: [] }
+      if (command === 'keyword_sku_view') return { items: empty ? [] : Array.from({ length: 89 }, (_, index) => ({ sku: `SKU-${String(index).padStart(3, '0')}`, window_start: '2026-12-22', window_end: '2026-12-28', buyers_searched: 320, ordered_items: 12, captured_at: '2026-12-28T01:00:00Z' })) }
+      if (command === 'keyword_query_view') return { items: empty ? [] : agent1Queries }
+      if (command === 'keyword_order_view') return { items: empty ? [] : agent1Queries.filter((item) => item.ordered_items > 0) }
+      if (command === 'keyword_translation_view') return { items: empty ? [] : agent1Translations }
+      if (command === 'keyword_serp_view') return { items: empty ? [] : [{ target_sku: 'SKU-000', query_raw: '俄语关键词 0', query_norm: '俄语关键词 0', region: 'Москва', found_in_top_n: 1, rank_pos: 2, checked_at: '2026-12-28T02:00:00Z', has_warning: 0, competitors_json: '[]' }] }
+      if (command === 'keyword_batch_view') return { items: empty ? [] : [{ batch_id: 'agent1-batch', sku: 'SKU-000', effective_at: '2026-12-27T00:00:00Z', batch_type: 'title', changed_fields_json: '["title"]', target_keywords_json: '["俄语关键词 0"]', hypothesis: '合成验证批次' }] }
+      if (command === 'keyword_run_view') return { items: empty ? [] : [{ run_id: 'agent1-run', status: 'PARTIAL', source_type: 'daily_full', started_at: '2026-12-28T00:00:00Z', finished_at: '2026-12-28T03:00:00Z', stats_json: '{"sku_count":89,"query_count":171,"translation_count":339,"serp_count":1}' }] }
+      if (command === 'keyword_job_view') return { items: [] }
+      if (command.startsWith('keyword_')) throw new Error(`Unexpected keyword IPC command: ${command}`)
       if (command === 'sku_mappings_list' || command === 'master_data_skus') return { items: [] }
       if (command === 'ozon_order_status_counts') return empty ? {} : { awaiting_deliver: syntheticOrderCount }
       if (command === 'ozon_sync_state') return { status: 'idle' }
@@ -158,11 +167,25 @@ test('Items 359–361 desktop settings and desktop-only route behavior', async (
   await expect(orderDrawer.getByRole('button', { name: '打印物流标签' })).toBeVisible()
   await page.screenshot({ path: resolve(followupScreenshots, 'ozon-orders-print-label-action-1440.png'), fullPage: true, animations: 'disabled' })
 
-  await page.route('**/api/ozon/keyword-analysis/stores?*', (route) => route.fulfill({ json: { stores: [{ id: 'synthetic-store-358', accountName: 'Item 358 合成门店' }] } }))
-  await page.route('**/api/ozon/keyword-analysis/overview?*', (route) => route.fulfill({ json: { store: { id: 'synthetic-store-358', name: 'Item 358 合成门店' }, alert: null, kpis: { watchedSkus: 0, queryCount: 0, buyersSearched: 0, orderedItems: 0, s2oProxy: null }, rows: [], trend: [], optimizationMarkers: [], skuRanking: [] } }))
-  await page.route('**/api/ozon/keyword-analysis/batches?*', (route) => route.fulfill({ json: { rows: [], total: 0, page: 1, pageSize: 10 } }))
-  await page.goto('/?desktop=1#ozon-keywords?view=batches')
+  await mkdir(item375Screenshots, { recursive: true })
+  await page.goto('/?desktop=1#ozon-keywords')
   await expect(page.getByTestId('ozon-keywords')).toBeVisible()
+  await expect(page.locator('.ozon-keywords-kpi')).toHaveCount(4)
+  await expect(page.locator('.ozon-keywords-kpi').nth(0)).toContainText('89')
+  await expect(page.locator('.ozon-keywords-kpi').nth(1)).toContainText('170')
+  await expect(page.getByRole('table', { name: 'SKU 排名' }).getByText('SKU-000')).toBeVisible()
+  await page.getByRole('button', { name: '查看归因' }).first().click()
+  await expect(page.getByRole('heading', { name: '单 SKU 改版归因' })).toBeVisible()
+  await expect(page.getByText('合成译文 0')).toBeVisible()
+  await page.getByRole('tab', { name: '关键词轨迹' }).click()
+  await page.getByLabel('关键词轨迹查询').fill('俄语关键词 0')
+  await expect(page.getByTestId('keyword-trajectory-chart')).toBeVisible()
+  await expect(page.getByText('合成译文 0')).toBeVisible()
+
+  await page.getByRole('tab', { name: '改版台账' }).click()
+  await expect(page.getByTestId('ozon-keywords')).toBeVisible()
+  await expect(page.getByRole('table', { name: '改版批次列表' }).getByText('俄语关键词 0')).toBeVisible()
+  await page.screenshot({ path: resolve(item375Screenshots, 'keyword-batches-1440.png'), fullPage: true, animations: 'disabled' })
   const keywordFrom = page.getByLabel('批次开始日期')
   const keywordTo = page.getByLabel('批次结束日期')
   await expect(keywordFrom).toHaveAttribute('type', 'date')
@@ -176,6 +199,10 @@ test('Items 359–361 desktop settings and desktop-only route behavior', async (
   await expect(keywordTo.locator('xpath=..').getByTestId('date-input-display')).toHaveText('2026/12/28')
   await page.getByRole('heading', { name: '改版台账' }).click()
   await page.screenshot({ path: resolve(followupScreenshots, 'keyword-batch-dates-1440.png'), fullPage: true, animations: 'disabled' })
+  await page.getByRole('tab', { name: '采集运维' }).click()
+  await expect(page.getByRole('table', { name: '采集运行记录' }).getByText('agent1-run')).toBeVisible()
+  await expect(page.getByRole('table', { name: '采集运行记录' }).getByText('PARTIAL')).toBeVisible()
+  await page.screenshot({ path: resolve(item375Screenshots, 'keyword-ops-1440.png'), fullPage: true, animations: 'disabled' })
 })
 
 test('Web route keeps channel master data available without desktop runtime', async ({ page }) => {

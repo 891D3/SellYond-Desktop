@@ -12,10 +12,10 @@
 .prototype-supplier-table thead th:nth-child(5) { width: 11rem; }
 .prototype-supplier-table thead th:nth-child(6) { width: 9rem; }
 .prototype-supplier-table thead th:nth-child(7) { width: 15rem; }
-.prototype-supplier-table thead th { position: relative; z-index: 1; overflow: hidden; background: linear-gradient(var(--muted), var(--muted)), var(--background); }
+
 .prototype-supplier-table thead th:nth-child(-n + 2),
 .prototype-supplier-table tbody td:nth-child(-n + 2) { position: sticky; z-index: 4; overflow: hidden; background-color: var(--card); }
-.prototype-supplier-table thead th:nth-child(-n + 2) { z-index: 6; background: linear-gradient(var(--muted), var(--muted)), var(--background); }
+.prototype-supplier-table thead th:nth-child(-n + 2) { z-index: 6; }
 .prototype-supplier-table thead th:first-child,
 .prototype-supplier-table tbody td:first-child { left: 0; }
 .prototype-supplier-table thead th:nth-child(2),

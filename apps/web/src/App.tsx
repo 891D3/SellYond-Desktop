@@ -44,6 +44,7 @@ const DesktopSettingsFeature = lazy(() => import('./features/desktop-settings/in
 type Page = AppPage
 type PlatformPage = 'registrations' | 'invites' | 'registration-settings' | 'order-sync'
 type WorkbenchSetup = { completed: boolean; completedSteps: string[]; visitedSteps: string[] }
+type DesktopWorkbenchStatus = { available: boolean; initialized: boolean; stores: number; products: number; suppliers: number; procurement: number; onlineProducts: number; orders: number }
 type User = { id: string; email: string; isSystemManager?: boolean }
 type RegistrationOptions = { emailVerificationRequired: boolean; signupsEnabled: boolean; inviteCodesRequired: boolean; captchaProvider: string; captchaSiteKey: string; captchaPrefix: string; captchaRegion: string; captchaWidgetStub: boolean }
 
@@ -266,6 +267,7 @@ export default function App() {
   const [verificationFailures, setVerificationFailures] = useState(0)
   const [workbenchSetup, setWorkbenchSetup] = useState<WorkbenchSetup>(desktopMode ? { completed: true, completedSteps: [], visitedSteps: [] } : emptyWorkbenchSetup)
   const [workbenchSetupLoading, setWorkbenchSetupLoading] = useState(false)
+  const [desktopWorkbenchStatus, setDesktopWorkbenchStatus] = useState<DesktopWorkbenchStatus | null>(null)
   const clearStaleCaptchaNotice = useCallback(() => {
     setNotice((current) => staleCaptchaNotices.has(current) ? '' : current)
   }, [])
@@ -563,6 +565,16 @@ export default function App() {
       .finally(() => { if (!cancelled) setWorkbenchSetupLoading(false) })
     return () => { cancelled = true }
   }, [currentOrganization?.id, currentOrganization?.role, desktopMode])
+
+  useEffect(() => {
+    if (!desktopRuntimeOnly) return
+    let cancelled = false
+    setDesktopWorkbenchStatus(null)
+    api<DesktopWorkbenchStatus>('/api/desktop/workbench-status')
+      .then((status) => { if (!cancelled) setDesktopWorkbenchStatus({ ...status, available: true }) })
+      .catch(() => { if (!cancelled) setDesktopWorkbenchStatus({ available: false, initialized: false, stores: 0, products: 0, suppliers: 0, procurement: 0, onlineProducts: 0, orders: 0 }) })
+    return () => { cancelled = true }
+  }, [desktopRuntimeOnly, page])
 
   // 工作台可能在页签保持挂载期间离开；返回时刷新组织共享的初始化进度。
   useEffect(() => {
@@ -869,7 +881,7 @@ export default function App() {
   >
             {openPages.map((panelPage) => (
             <TabsPanel key={panelPage} value={panelPage} keepMounted className="page-tab-panel">{!currentOrganization && panelPage !== 'desktop-settings' ? (panelPage === page ? <NoOrganization busy={busy} onSubmit={createOrganization}/> : null) : <>
-            {panelPage === 'workbench' && <Suspense fallback={<LoadingStatus>正在加载工作台…</LoadingStatus>}><WorkbenchFeature role={currentOrganization.role} events={canViewActivity ? events : []} setup={workbenchSetup} setupLoading={workbenchSetupLoading} canViewCatalog={canViewCatalog} onOpenPage={(target) => navigate(desktopRuntimeOnly ? 'desktop-settings' : target)} onVisitStep={(stepId, target) => void visitSetupStep(stepId, target)}/></Suspense>}
+            {panelPage === 'workbench' && <Suspense fallback={<LoadingStatus>正在加载工作台…</LoadingStatus>}><WorkbenchFeature role={currentOrganization.role} events={canViewActivity ? events : []} setup={workbenchSetup} setupLoading={workbenchSetupLoading || desktopRuntimeOnly && desktopWorkbenchStatus === null} desktopStatus={desktopRuntimeOnly ? desktopWorkbenchStatus : null} canViewCatalog={canViewCatalog} onOpenPage={(target) => navigate(desktopRuntimeOnly && target === 'channels' ? 'desktop-settings' : target)} onVisitStep={(stepId, target) => void visitSetupStep(stepId, target)}/></Suspense>}
             {panelPage === 'organization' && <OrganizationPage key={currentOrganization.id} organization={currentOrganization} canEdit={canEditOrganization} setupIncomplete={!workbenchSetup.completed && !workbenchSetup.completedSteps.includes('organization') && currentOrganization.role === 'admin'} busy={busy} onSave={async (patch) => {
               setBusy(true); setNotice('')
               try {
@@ -905,8 +917,8 @@ export default function App() {
             {panelPage === 'catalog' && <CatalogPage key={`${currentOrganization.id}-${panelPage}`} initialTab="products" organizationId={currentOrganization.id} canRead={canViewCatalog} canEdit={canEditCatalog}/>}
             {panelPage === 'suppliers' && <Suspense key={currentOrganization.id} fallback={<LoadingStatus>正在加载供应商主数据…</LoadingStatus>}><div className="catalog-page"><h1 className="sr-only">供应商主数据</h1><SupplierMasterDataFeature organizationId={currentOrganization.id} canRead={canViewCatalog} canEdit={canEditCatalog}/></div></Suspense>}
             {panelPage === 'channels' && !desktopRuntimeOnly && <Suspense key={currentOrganization.id} fallback={<LoadingStatus>正在加载门店主数据…</LoadingStatus>}><ChannelMasterDataFeature organizationId={currentOrganization.id} canManage={currentOrganization.role === 'admin' && currentOrganization.capabilities.includes('integration.manage')}/></Suspense>}
-            {panelPage === 'ozon-online-products' && <Suspense key={currentOrganization.id} fallback={<LoadingStatus>正在加载 Ozon 在线商品…</LoadingStatus>}><OzonOnlineProductsFeature organizationId={currentOrganization.id}/></Suspense>}
-            {panelPage === 'ozon-orders' && (currentOrganization.capabilities.includes('sales.view') ? <Suspense key={currentOrganization.id} fallback={<LoadingStatus>正在加载 Ozon 订单…</LoadingStatus>}><OzonOrdersFeature organizationId={currentOrganization.id}/></Suspense> : <div role="alert" className="ozon-orders-no-access">当前组织未向你开放订单查看权限，请联系组织 Admin。</div>)}
+            {panelPage === 'ozon-online-products' && <Suspense key={currentOrganization.id} fallback={<LoadingStatus>正在加载 Ozon 在线商品…</LoadingStatus>}><OzonOnlineProductsFeature organizationId={currentOrganization.id} onOpenDesktopSettings={() => navigate('desktop-settings')}/></Suspense>}
+            {panelPage === 'ozon-orders' && (currentOrganization.capabilities.includes('sales.view') ? <Suspense key={currentOrganization.id} fallback={<LoadingStatus>正在加载 Ozon 订单…</LoadingStatus>}><OzonOrdersFeature organizationId={currentOrganization.id} onOpenDesktopSettings={() => navigate('desktop-settings')}/></Suspense> : <div role="alert" className="ozon-orders-no-access">当前组织未向你开放订单查看权限，请联系组织 Admin。</div>)}
             {panelPage === 'ozon-keywords' && (currentOrganization.capabilities.includes('ozon.keyword-analysis.view') ? <Suspense key={currentOrganization.id} fallback={<LoadingStatus>正在加载 Ozon 关键词分析…</LoadingStatus>}><OzonKeywordsFeature organizationId={currentOrganization.id} canEdit={currentOrganization.capabilities.includes('ozon.keyword-analysis.edit')}/></Suspense> : <div role="alert" className="ozon-orders-no-access">当前组织未向你开放关键词分析权限，请联系组织 Admin。</div>)}
             {panelPage === 'procurement-orders' && (canViewProcurement ? <Suspense key={currentOrganization.id} fallback={<LoadingStatus>正在加载采购单据…</LoadingStatus>}><ProcurementOrdersFeature organizationId={currentOrganization.id} canEdit={canEditProcurement} canCreateCatalog={canEditCatalog} active={panelPage === page}/></Suspense> : <Alert variant="error" role="alert"><AlertDescription>当前组织未向你开放采购查看权限，请联系组织 Admin。</AlertDescription></Alert>)}
             {panelPage === 'business' && <BusinessParametersPage key={currentOrganization.id} organizationId={currentOrganization.id} canEdit={canManageSettings} setupIncomplete={!workbenchSetup.completed && !workbenchSetup.completedSteps.includes('business') && currentOrganization.role === 'admin'} onNotice={notifyBusinessParameters} onCompleted={() => completeSetupStep('business')}/>}

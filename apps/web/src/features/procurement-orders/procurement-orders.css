@@ -31,7 +31,7 @@
 /* 采购宽表格使用自己的桌面内容上限，不改变其他页面的表单宽度。 */
 .page-content:has(.procurement-orders-page) {
   max-width: 1600px;
-  padding: 20px 24px 32px;
+  padding: 16px 20px 32px;
 }
 
 .procurement-orders-topbar {
@@ -292,31 +292,12 @@
 .procurement-orders-page .procurement-orders-table .procurement-col-sku { width: 120px; }
 .procurement-orders-page .procurement-orders-table .procurement-col-fulfillment { width: 120px; }
 
-.procurement-orders-page .procurement-orders-table thead th {
-  height: auto;
-  border-bottom: 1px solid var(--procurement-border);
-  background: var(--procurement-surface);
-  padding: 9px 12px;
-  color: var(--procurement-muted);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1.4;
-  white-space: nowrap;
-}
 
-.procurement-orders-page .procurement-orders-table thead th.procurement-sticky-check-head {
-  background: var(--procurement-surface);
-}
-
-.procurement-orders-page .procurement-orders-table thead th.procurement-purpose-head,
-.procurement-orders-page .procurement-orders-table thead th.procurement-sku-head,
-.procurement-orders-page .procurement-orders-table thead th.procurement-fulfillment-head {
-  text-align: center;
-}
 
 .procurement-orders-page .procurement-orders-table thead th:nth-child(3),
 .procurement-orders-page .procurement-orders-table thead th:nth-child(4) {
   text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .procurement-orders-page .procurement-orders-table thead th:nth-child(2),

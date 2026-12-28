@@ -5,6 +5,7 @@ use std::{fs, path::{Path, PathBuf}, sync::Mutex, time::Duration};
 const MIGRATION_001: &str = include_str!("../migrations/001_init.sql");
 const MIGRATION_002: &str = include_str!("../migrations/002_business_ipc.sql");
 const MIGRATION_003: &str = include_str!("../migrations/003_keyword_currency.sql");
+const MIGRATION_004: &str = include_str!("../migrations/004_keyword_store_id_merge.sql");
 
 /// 在隔离的恢复暂存库上完整性检查并从旧版本顺序升级到当前版本。
 pub(crate) fn prepare_restore_database(path: &Path) -> rusqlite::Result<()> {
@@ -13,8 +14,8 @@ pub(crate) fn prepare_restore_database(path: &Path) -> rusqlite::Result<()> {
     let integrity: String = connection.query_row("PRAGMA integrity_check", [], |row| row.get(0))?;
     if integrity != "ok" { return Err(rusqlite::Error::InvalidQuery); }
     let version: i64 = connection.query_row("SELECT coalesce(max(version),0) FROM schema_migrations", [], |row| row.get(0))?;
-    if version > 3 { return Err(rusqlite::Error::InvalidQuery); }
-    for (next, migration) in [(1, MIGRATION_001), (2, MIGRATION_002), (3, MIGRATION_003)] {
+    if version > 4 { return Err(rusqlite::Error::InvalidQuery); }
+    for (next, migration) in [(1, MIGRATION_001), (2, MIGRATION_002), (3, MIGRATION_003), (4, MIGRATION_004)] {
         let applied: Option<i64> = connection.query_row("SELECT version FROM schema_migrations WHERE version=?1", [next], |row| row.get(0)).optional()?;
         if applied.is_none() {
             let transaction = connection.unchecked_transaction()?;
@@ -24,7 +25,7 @@ pub(crate) fn prepare_restore_database(path: &Path) -> rusqlite::Result<()> {
         }
     }
     let final_version: i64 = connection.query_row("SELECT coalesce(max(version),0) FROM schema_migrations", [], |row| row.get(0))?;
-    if final_version != 3 { return Err(rusqlite::Error::InvalidQuery); }
+    if final_version != 4 { return Err(rusqlite::Error::InvalidQuery); }
     Ok(())
 }
 
@@ -70,6 +71,13 @@ impl Database {
             let transaction = connection.unchecked_transaction()?;
             transaction.execute_batch(MIGRATION_003)?;
             transaction.execute("INSERT INTO schema_migrations(version, applied_at) VALUES (3, strftime('%Y-%m-%dT%H:%M:%fZ','now'))", [])?;
+            transaction.commit()?;
+        }
+        let applied: Option<i64> = connection.query_row("SELECT version FROM schema_migrations WHERE version=4", [], |row| row.get(0)).optional()?;
+        if applied.is_none() {
+            let transaction = connection.unchecked_transaction()?;
+            transaction.execute_batch(MIGRATION_004)?;
+            transaction.execute("INSERT INTO schema_migrations(version, applied_at) VALUES (4, strftime('%Y-%m-%dT%H:%M:%fZ','now'))", [])?;
             transaction.commit()?;
         }
         Ok(Self { path, connection: Mutex::new(Some(connection)) })
@@ -161,7 +169,7 @@ fn open_existing(path: &Path) -> rusqlite::Result<Connection> {
     connection.pragma_update(None, "foreign_keys", "ON")?;
     connection.pragma_update(None, "synchronous", "NORMAL")?;
     let version: i64 = connection.query_row("SELECT coalesce(max(version),0) FROM schema_migrations", [], |row| row.get(0))?;
-    if version != 3 { return Err(rusqlite::Error::InvalidQuery); }
+    if version != 4 { return Err(rusqlite::Error::InvalidQuery); }
     Ok(connection)
 }
 
@@ -184,11 +192,63 @@ mod tests {
         assert!(health.foreign_keys);
         assert_eq!(health.journal_mode.to_lowercase(), "wal");
         assert_eq!(health.synchronous, 1);
-        assert_eq!(health.migration_version, 3);
+        assert_eq!(health.migration_version, 4);
         let table_count: i64 = db.with_connection(|connection| connection.query_row("SELECT count(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name<>'schema_migrations'", [], |row| row.get(0))).unwrap();
         assert!(table_count >= 22);
         let count: i64 = db.with_connection(|connection| connection.query_row("SELECT count(*) FROM schema_migrations", [], |row| row.get(0))).unwrap();
-        assert_eq!(count, 3);
+        assert_eq!(count, 4);
+    }
+
+    #[test]
+    fn legacy_keyword_store_rows_merge_to_ozon_without_losing_winners() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("legacy-keywords.sqlite3");
+        let connection = Connection::open(&path).unwrap();
+        connection.pragma_update(None, "foreign_keys", "ON").unwrap();
+        connection.execute_batch("CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL);").unwrap();
+        for (version, migration) in [(1, MIGRATION_001), (2, MIGRATION_002), (3, MIGRATION_003)] {
+            let transaction = connection.unchecked_transaction().unwrap();
+            transaction.execute_batch(migration).unwrap();
+            transaction.execute("INSERT INTO schema_migrations(version,applied_at) VALUES(?1,'synthetic')", [version]).unwrap();
+            transaction.commit().unwrap();
+        }
+        connection.execute("INSERT INTO organizations(id,name) VALUES('local','Synthetic')", []).unwrap();
+        connection.execute("INSERT INTO channel_accounts(id,organization_id,name) VALUES('ozon-local','local','Legacy'),('ozon','local','Canonical')", []).unwrap();
+        connection.execute("INSERT INTO keyword_review_notes(organization_id,id,store_id,sku,query_norm,note,reviewed_at) VALUES
+            ('local','old-only','ozon-local','sku','only','legacy only','2026-01-03T00:00:00Z'),
+            ('local','old-newer','ozon-local','sku','old-newer','legacy note','2026-01-03T00:00:00Z'),
+            ('local','ozon-newer','ozon-local','sku','ozon-newer','legacy note preserved','2026-01-01T00:00:00Z')", []).unwrap();
+        connection.execute("INSERT INTO dim_term_translations(organization_id,store_id,query_norm,query_sample_ru,token_set_norm,zh_translation,human_verified,updated_at) VALUES
+            ('local','ozon-local','only','only','only','legacy only',0,'2026-01-01 00:00:00'),
+            ('local','ozon-local','prefer-human','prefer-human','prefer-human','verified legacy',1,'2026-01-01 00:00:00'),
+            ('local','ozon','prefer-human','prefer-human','prefer-human','unverified canonical',0,'2026-01-03 00:00:00'),
+            ('local','ozon-local','prefer-latest','prefer-latest','prefer-latest','newer legacy',0,'2026-01-03 00:00:00'),
+            ('local','ozon','prefer-latest','prefer-latest','prefer-latest','older canonical',0,'2026-01-02 00:00:00'),
+            ('local','ozon-local','prefer-verified','prefer-verified','prefer-verified','unverified newer legacy',0,'2026-01-04 00:00:00'),
+            ('local','ozon','prefer-verified','prefer-verified','prefer-verified','verified canonical',1,'2026-01-01 00:00:00')", []).unwrap();
+        drop(connection);
+
+        let database = Database::open(&path).unwrap();
+        assert_eq!(database.health().unwrap().migration_version, 4);
+        database.with_connection(|connection| {
+            let legacy_notes: i64 = connection.query_row("SELECT count(*) FROM keyword_review_notes WHERE organization_id='local' AND store_id='ozon-local'", [], |row| row.get(0))?;
+            let legacy_translations: i64 = connection.query_row("SELECT count(*) FROM dim_term_translations WHERE organization_id='local' AND store_id='ozon-local'", [], |row| row.get(0))?;
+            let ozon_notes: i64 = connection.query_row("SELECT count(*) FROM keyword_review_notes WHERE organization_id='local' AND store_id='ozon'", [], |row| row.get(0))?;
+            let ozon_translations: i64 = connection.query_row("SELECT count(*) FROM dim_term_translations WHERE organization_id='local' AND store_id='ozon'", [], |row| row.get(0))?;
+            assert_eq!((legacy_notes, legacy_translations, ozon_notes, ozon_translations), (0, 0, 3, 4));
+            let latest_note: String = connection.query_row("SELECT note FROM keyword_review_notes WHERE organization_id='local' AND id='old-newer' AND store_id='ozon'", [], |row| row.get(0))?;
+            let moved_note: String = connection.query_row("SELECT note FROM keyword_review_notes WHERE organization_id='local' AND id='ozon-newer' AND store_id='ozon'", [], |row| row.get(0))?;
+            assert_eq!((latest_note.as_str(), moved_note.as_str()), ("legacy note", "legacy note preserved"));
+            let translations: Vec<(String, i64)> = ["only", "prefer-human", "prefer-latest", "prefer-verified"].into_iter().map(|norm| connection.query_row("SELECT zh_translation,human_verified FROM dim_term_translations WHERE organization_id='local' AND store_id='ozon' AND query_norm=?1", [norm], |row| Ok((row.get(0)?,row.get(1)?)))).collect::<rusqlite::Result<_>>()?;
+            assert_eq!(translations, vec![("legacy only".into(),0),("verified legacy".into(),1),("newer legacy".into(),0),("verified canonical".into(),1)]);
+            Ok(())
+        }).unwrap();
+
+        database.with_connection(|connection| connection.execute_batch(MIGRATION_004)).unwrap();
+        let repeated: i64 = database.with_connection(|connection| connection.query_row("SELECT count(*) FROM dim_term_translations WHERE organization_id='local' AND store_id='ozon'", [], |row| row.get(0))).unwrap();
+        assert_eq!(repeated, 4);
+        let repeated_winners: Vec<(String, i64)> = database.with_connection(|connection| ["only", "prefer-human", "prefer-latest", "prefer-verified"].into_iter().map(|norm| connection.query_row("SELECT zh_translation,human_verified FROM dim_term_translations WHERE organization_id='local' AND store_id='ozon' AND query_norm=?1", [norm], |row| Ok((row.get(0)?,row.get(1)?)))).collect::<rusqlite::Result<_>>()).unwrap();
+        assert_eq!(repeated_winners, vec![("legacy only".into(),0),("verified legacy".into(),1),("newer legacy".into(),0),("verified canonical".into(),1)]);
     }
 
     #[test]

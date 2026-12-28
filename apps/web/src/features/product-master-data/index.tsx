@@ -20,6 +20,7 @@ import { toastManager } from '@/components/ui/toast'
 import { IconGlyph } from '@/components/ui/icon-glyph'
 import { createClientId } from '@/lib/client-id'
 import { useTwoLineVariantSummary } from '@/hooks/use-two-line-variant-summary'
+import '../ozon-shared/ozon-pages.css'
 import './layout.css'
 
 type Product = {
@@ -697,15 +698,15 @@ export function ProductMasterDataFeature({ organizationId, canRead, canEdit, onI
     </div>{canEdit ? <div className="flex gap-2"><Button variant="outline" onClick={onImport} size="compact">表格导入</Button><Button onClick={() => { setEditing(null); setWizardOpen(true) }} size="compact">新建商品</Button></div> : null}</div>
     {loading ? <LoadingStatus>正在读取商品…</LoadingStatus> : visibleProducts.length ? <>
       <div className="prototype-table-frame catalog-product-table-frame" ref={tableFrameRef}>
-        <Table className="catalog-table catalog-product-table">
+        <Table className="catalog-table catalog-product-table ozon-pages-table">
           <colgroup><col className="prototype-column-product"/><col className="prototype-column-code"/><col/><col/><col/><col/><col/><col/><col/></colgroup>
-          <TableHeader><TableRow><TableHead>商品名称</TableHead><TableHead>商品编码</TableHead><TableHead>SKU / 变体</TableHead><TableHead>商品规格</TableHead><TableHead>供应商</TableHead><TableHead>供应商参考价</TableHead><TableHead>渠道映射</TableHead><TableHead>资料状态</TableHead><TableHead>操作信息</TableHead></TableRow></TableHeader>
+          <TableHeader><TableRow><TableHead>商品名称</TableHead><TableHead>商品编码</TableHead><TableHead>SKU / 变体</TableHead><TableHead>商品规格</TableHead><TableHead>供应商</TableHead><TableHead className="num">供应商参考价</TableHead><TableHead>渠道映射</TableHead><TableHead>资料状态</TableHead><TableHead>操作信息</TableHead></TableRow></TableHeader>
           <TableBody>{visibleProducts.map((product) => {
             return <TableRow key={product.id} className="cursor-pointer" tabIndex={0} aria-label={`查看商品 ${product.name} 详情`} onClick={() => void openDetail(product)} onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); void openDetail(product) } }}>
               <TableCell><div className="prototype-product-cell">{product.primary_image ? <img className="prototype-product-image" src={product.primary_image} alt="" /> : <span className="prototype-product-image loading-321" aria-hidden="true" />}<span className="prototype-product-copy"><Button variant="link" className="h-auto p-0 whitespace-normal text-left" onClick={(event) => { event.stopPropagation(); void openDetail(product) }}>{product.name}</Button><small>{product.category_id || '未分类'} · {product.image_count} 张图片</small></span></div></TableCell>
               <TableCell><span className="prototype-table-number font-mono text-xs text-muted-foreground">{product.product_code}</span></TableCell><ProductVariantCell product={product} />
               <TableCell>{product.length_mm && product.width_mm && product.height_mm ? `${Number(product.length_mm)} × ${Number(product.width_mm)} × ${Number(product.height_mm)} mm` : '尺寸待补充'}<div className="text-muted-foreground">净重 {product.net_weight_g ? `${Number(product.net_weight_g)} g` : '待补充'}</div></TableCell>
-              <TableCell>{product.supplier_count} 家</TableCell><TableCell>{formatAmount(product.price_min) ? `¥ ${formatAmount(product.price_min)}${product.price_max !== product.price_min && formatAmount(product.price_max) ? `–${formatAmount(product.price_max)}` : ''} / 件` : '暂无报价'}</TableCell><TableCell>未映射</TableCell>
+              <TableCell>{product.supplier_count} 家</TableCell><TableCell className="num">{formatAmount(product.price_min) ? `¥ ${formatAmount(product.price_min)}${product.price_max !== product.price_min && formatAmount(product.price_max) ? `–${formatAmount(product.price_max)}` : ''} / 件` : '暂无报价'}</TableCell><TableCell>未映射</TableCell>
               <TableCell><Badge variant={isProductComplete(product) ? 'success' : 'warning'}>{isProductComplete(product) ? '资料完整' : '待补资料'}</Badge></TableCell>
               <TableCell><div className="grid gap-1"><span>{formatOperationTime(product)}</span><span className="text-muted-foreground">最后操作人：{formatLastActor(product)}</span></div></TableCell>
             </TableRow>

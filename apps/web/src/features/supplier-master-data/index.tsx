@@ -14,6 +14,7 @@ import { Pagination, PaginationContent, PaginationItem, PaginationLink, Paginati
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { TableScrollbar } from '../ozon-shared/table-scrollbar'
 import { toastManager } from '@/components/ui/toast'
+import '../ozon-shared/ozon-pages.css'
 import './supplier-master-data.css'
 
 type SupplierStatus = 'active' | 'paused'
@@ -304,15 +305,15 @@ export function SupplierMasterDataFeature({ organizationId, canRead, canEdit }: 
     </div>
 
     {loadError ? <Empty><EmptyHeader><EmptyTitle>供应商资料加载失败</EmptyTitle><EmptyDescription>{loadError}</EmptyDescription></EmptyHeader><Button variant="outline" onClick={() => void load()} size="compact">重新读取</Button></Empty> : loading ? <LoadingStatus>正在加载供应商资料…</LoadingStatus> : <div className="prototype-table-frame prototype-supplier-table-frame" ref={tableFrameRef}>
-      <Table className="prototype-supplier-table">
-        <TableHeader><TableRow><TableHead>供应商编码</TableHead><TableHead>供应商名称</TableHead><TableHead>关联商品 / SKU</TableHead><TableHead>开票税率</TableHead><TableHead>交货周期</TableHead><TableHead>状态</TableHead><TableHead>操作信息</TableHead></TableRow></TableHeader>
+      <Table className="prototype-supplier-table ozon-pages-table">
+        <TableHeader><TableRow><TableHead>供应商编码</TableHead><TableHead>供应商名称</TableHead><TableHead>关联商品 / SKU</TableHead><TableHead className="num">开票税率</TableHead><TableHead className="num">交货周期</TableHead><TableHead>状态</TableHead><TableHead>操作信息</TableHead></TableRow></TableHeader>
         <TableBody>
           {visibleRows.map((supplier) => <TableRow key={supplier.id} className="prototype-supplier-row" tabIndex={canEdit ? 0 : undefined} aria-label={`编辑供应商 ${supplier.name}`} onClick={() => { if (canEdit) openSupplier(supplier) }} onKeyDown={(event) => { if (canEdit && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); openSupplier(supplier) } }}>
             <TableCell><span className="font-mono text-xs text-muted-foreground">{supplier.supplierCode}</span></TableCell>
             <TableCell><strong>{supplier.name}</strong><small className="mt-1 block text-xs leading-relaxed text-muted-foreground">{supplier.sourcePlatform || '来源平台待补充'}</small></TableCell>
             <TableCell><span>{supplier.linkedProductCount} 个商品 · {supplier.linkedSkuCount} 个 SKU</span></TableCell>
-            <TableCell>{supplier.invoiceTaxRate ? `${supplier.invoiceTaxRate}%` : <span className="text-muted-foreground">待补充</span>}</TableCell>
-            <TableCell>{formatLeadTime(supplier.leadTimeMinDays, supplier.leadTimeMaxDays)}</TableCell>
+            <TableCell className="num">{supplier.invoiceTaxRate ? `${supplier.invoiceTaxRate}%` : <span className="text-muted-foreground">待补充</span>}</TableCell>
+            <TableCell className="num">{formatLeadTime(supplier.leadTimeMinDays, supplier.leadTimeMaxDays)}</TableCell>
             <TableCell><Badge variant={supplier.status === 'active' ? 'success' : 'warning'}>{supplier.status === 'active' ? '合作中' : '已停用'}</Badge></TableCell>
             <TableCell><div className="grid gap-1"><span>{formatSupplierOperationTime(supplier)}</span><span className="text-muted-foreground">最后操作人：{formatSupplierLastActor(supplier)}</span></div></TableCell>
           </TableRow>)}
