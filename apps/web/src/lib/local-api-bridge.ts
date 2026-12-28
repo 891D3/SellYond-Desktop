@@ -62,8 +62,8 @@ async function localApi(url: URL, init?: RequestInit): Promise<Response> {
     credentialsConfigured: isDesktopRuntime(),
     latestRunId: null,
     lastSyncRunId: null,
-    lastSyncStatus: null,
-    lastSyncedAt: null,
+    lastSyncStatus: (store as JsonObject).lastSyncStatus ?? null,
+    lastSyncedAt: (store as JsonObject).lastSyncedAt ?? null,
     lastSyncItemCount: 0,
     latestRun: null,
     autoSyncEnabled: false,
@@ -276,7 +276,7 @@ function productForWeb(item: JsonObject, mapping?: JsonObject): JsonObject {
   const marketingAmount = typeof item.marketingSellerPrice === 'string' ? item.marketingSellerPrice : null
   const minimumAmount = typeof item.minPrice === 'string' ? item.minPrice : null
   const localImage = desktopAssetUrl(typeof item.imagePath === 'string' ? item.imagePath : null)
-  return { id: item.productId, productId: item.productId, offerId: item.offerId ?? '', ozonSku: item.ozonSku ?? null, title: item.name ?? null, observedVisibility: live ? 'VISIBLE' : 'ARCHIVED', status: live ? 'on_sale' : 'archived', observedAt: item.observedAt ?? null, primaryImageUrl: localImage ?? item.mainImageUrl ?? null, imageUrls: images, websitePrice: amount, currencyCode: item.currency ?? null, warehouseStock: String(item.stock), rfbsStock: item.rfbsStock ?? null, priceMetrics: { price: { amount, currencyCode: item.currency ?? null }, marketingSellerPrice: { amount: marketingAmount, currencyCode: item.currency ?? null }, minPrice: { amount: minimumAmount, currencyCode: item.currency ?? null } }, reviewCount: null, rating: null, contentRating: null, volumeWeightValue: null, volumeWeightUnit: null, warehouseStockDetails: {}, metricSourceState: {}, sourceCreatedAt: null, linkedSku: mapping ? { id: mapping.skuId, code: mapping.externalSku, productName: '' } : null }
+  return { id: item.productId, productId: item.productId, offerId: item.offerId ?? '', ozonSku: item.ozonSku ?? null, title: item.name ?? null, observedVisibility: live ? 'VISIBLE' : 'ARCHIVED', status: live ? 'on_sale' : 'archived', observedAt: item.observedAt ?? null, primaryImageUrl: localImage ?? item.mainImageUrl ?? null, imageUrls: images, websitePrice: amount, currencyCode: item.currency ?? null, warehouseStock: String(item.stock), rfbsStock: item.rfbsStock ?? null, priceMetrics: { price: { amount, currencyCode: item.currency ?? null }, marketingSellerPrice: { amount: marketingAmount, currencyCode: item.currency ?? null }, minPrice: { amount: minimumAmount, currencyCode: item.currency ?? null } }, reviewCount: null, rating: typeof item.rating === 'string' ? item.rating : null, contentRating: typeof item.contentRating === 'string' ? item.contentRating : null, volumeWeightValue: typeof item.volumeWeightValue === 'string' ? item.volumeWeightValue : null, volumeWeightUnit: typeof item.volumeWeightValue === 'string' ? 'kg' : null, warehouseStockDetails: {}, metricSourceState: {}, sourceCreatedAt: null, linkedSku: mapping ? { id: mapping.skuId, code: mapping.externalSku, productName: '' } : null }
 }
 
 /** 将 SQLite 的单据头和真实采购行展平为现有表格行契约；不补造缺失明细或费用项。 */
@@ -497,7 +497,7 @@ async function importCommit(init?: RequestInit): Promise<Response> {
     ? result.unlinkedSupplierNames.filter((value): value is string => typeof value === 'string')
     : unmatchedNames.filter((name) => !confirmedSupplierNames.has(name))
   const summary = { matchedSupplierCount: Math.max(0, confirmedSupplierNames.size - unlinkedSupplierNames.length), createdSuppliers, unlinkedSupplierNames, supplierLinkAvailable: true }
-  return response({ result: { createdCount: result.imported ?? 0, updatedCount: 0, skippedCount: result.duplicateSuspected ?? 0, skippedClosedCount: result.skippedClosed ?? 0, failedCount: 0, warnings: Array.isArray(result.warnings) ? result.warnings : [], skippedClosedOrders: Array.isArray(result.skippedClosedOrders) ? result.skippedClosedOrders : [], supplierSummary: summary } })
+  return response({ result: { createdCount: result.imported ?? 0, updatedCount: result.updated ?? 0, skippedCount: result.duplicateSuspected ?? 0, skippedClosedCount: result.skippedClosed ?? 0, failedCount: 0, warnings: Array.isArray(result.warnings) ? result.warnings : [], skippedClosedOrders: Array.isArray(result.skippedClosedOrders) ? result.skippedClosedOrders : [], supplierSummary: summary } })
 }
 
 function readOnly(): Response { return response({ error: 'desktop_preview_read_only' }, 403) }

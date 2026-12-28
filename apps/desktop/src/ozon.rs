@@ -344,7 +344,8 @@ fn sync_orders_inner(db: &Database, client: &OzonClient, store: &str) -> Result<
         let listed_currency = item["currency_code"].as_str();
         let detail = if listed_amount.is_none() || listed_currency.is_none() { Some(client.posting_detail(posting)?) } else { None };
         let status = detail.as_ref().and_then(|value| value["status"].as_str()).or_else(|| item["status"].as_str()).unwrap_or("unknown");
-        let normalized = normalize_order_status(status);
+        let substatus = detail.as_ref().and_then(|value| value["substatus"].as_str()).or_else(|| item["substatus"].as_str());
+        let normalized = normalize_order_status(status, substatus);
         let products = item["products"].as_array().filter(|products| !products.is_empty()).or_else(|| detail.as_ref().and_then(|value| value["products"].as_array()));
         let products_total = products.and_then(|products| sum_order_products(products));
         let products_amount_minor = listed_amount.or_else(|| detail.as_ref().and_then(|value| value.get("products_amount")).and_then(amount_minor)).or_else(|| products_total.as_ref().map(|(amount,_)|*amount));
@@ -399,7 +400,9 @@ fn sync_products_inner(db: &Database, client: &OzonClient, media_root: &Path, st
         let listed_visibility = item.get("visibility").and_then(Value::as_str);
         let detail_archived = detail.get("is_archived").and_then(Value::as_bool).or_else(|| detail.get("is_autoarchived").and_then(Value::as_bool));
         let visibility = match (listed_visibility, detail_archived) { (Some("ALL"), Some(true)) => Some("ARCHIVED"), (Some("ALL"), Some(false)) => Some("VISIBLE"), (value, _) => value };
-        let ready = matches!(visibility, Some("IN_SALE" | "VISIBLE")) || item.get("status").and_then(Value::as_str) == Some("ready_to_sell");
+        let ready = matches!(visibility, Some("IN_SALE" | "VISIBLE"))
+            || ready_to_sell(&item)
+            || detail.pointer("/visibility_details/has_price").and_then(Value::as_bool) == Some(true);
         let status = classify_product_status(ready, stock, visibility);
         let mut images = Vec::new();
         for key in ["primary_image", "images"] {
@@ -424,7 +427,20 @@ fn sync_products_inner(db: &Database, client: &OzonClient, media_root: &Path, st
     Ok((count,page_count))
 }
 
-fn normalize_order_status(status: &str) -> &'static str { match status { "delivered" => "delivered", "cancelled"|"canceled" => "cancelled", "awaiting_packaging"|"awaiting_deliver"|"acceptance_in_progress" => "active", _ => "unknown" } }
+/// 与 apps/server/src/ozon-orders-domain.ts 的 statusGroups 逐行对齐（8 组 authoritative）。
+fn normalize_order_status(status: &str, substatus: Option<&str>) -> &'static str {
+    if status == "awaiting_deliver" && substatus == Some("posting_in_carriage") { return "shipped"; }
+    match status {
+        "awaiting_packaging" => "awaiting_packaging",
+        "awaiting_deliver" => "awaiting_deliver",
+        "delivering" | "awaiting_registration" | "awaiting_approve" => "delivering",
+        "driver_pickup" | "sent_by_seller" | "acceptance_in_progress" => "shipped",
+        "delivered" => "delivered",
+        "arbitration" | "client_arbitration" | "not_accepted" => "exception",
+        "cancelled" => "cancelled",
+        _ => "unknown",
+    }
+}
 fn amount_minor(value: &Value) -> Option<i64> { value.as_str().and_then(decimal_to_minor).or_else(|| value.as_number().and_then(|number| decimal_to_minor(&number.to_string()))) }
 fn sum_order_products(products:&[Value])->Option<(i64,String)>{let(mut total,mut currency,mut used)=(0_i64,None,0);for product in products{let price=product.get("price");let amount=price.and_then(|value|value.get("amount").or(Some(value))).and_then(amount_minor);let item_currency=price.and_then(|value|value.get("currency")).and_then(Value::as_str).or_else(||product.get("currency_code").and_then(Value::as_str));let quantity=product.get("quantity").and_then(Value::as_i64).filter(|value|*value>0);let(Some(amount),Some(item_currency),Some(quantity))=(amount,item_currency,quantity)else{continue};if let Some(existing)=currency.as_deref(){if existing!=item_currency{return None}}else{currency=Some(item_currency.to_owned())}total=total.checked_add(amount.checked_mul(quantity)?)?;used+=1;}if used==0{None}else{currency.map(|currency|(total,currency))}}
 fn numeric_id(value: &Value) -> Option<String> { value.as_str().filter(|id| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit())).map(str::to_owned).or_else(|| value.as_u64().map(|id| id.to_string())) }
@@ -434,6 +450,13 @@ fn safe_product_image_url(value: &Value) -> Option<String> {
     if raw.len() > 4096 { return None; }
     let url = Url::parse(raw).ok()?;
     if url.scheme() == "https" && url.host_str().is_some() && url.username().is_empty() && url.password().is_none() { Some(url.to_string()) } else { None }
+}
+/// Ozon 可售状态可能位于主状态或细化 statuses 数组；库存为零不否定 ready_to_sell。
+fn ready_to_sell(item: &Value) -> bool {
+    item.get("status").and_then(Value::as_str) == Some("ready_to_sell")
+        || item.get("statuses").and_then(Value::as_array).is_some_and(|statuses| {
+            statuses.iter().any(|status| status.get("status").and_then(Value::as_str) == Some("ready_to_sell"))
+        })
 }
 fn available_stock(item: &Value) -> Result<i64, String> {
     let rows = item.get("stocks").and_then(Value::as_array).ok_or("Ozon 商品库存字段缺失")?;
@@ -510,6 +533,15 @@ fn download_image_inner(source: &str, media_root: &Path, product_id: &str, allow
     let digest = Sha256::digest(product_id.as_bytes()).iter().map(|b|format!("{b:02x}")).collect::<String>();
     fs::create_dir_all(media_root).map_err(|_| "商品图片目录不可用")?;
     let root = media_root.canonicalize().map_err(|_| "商品图片目录不可用")?;
+    // 已缓存主图直接复用，避免每次同步重复下载全部图片。
+    if let Ok(entries) = fs::read_dir(&root) {
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.strip_prefix(&digest).map(|suffix| suffix.starts_with('.')).unwrap_or(false) {
+                return Ok(entry.path());
+            }
+        }
+    }
     let target = root.join(format!("{digest}.{ext}"));
     if !target.starts_with(&root) { return Err("商品图片路径无效".into()); }
     fs::write(&target, bytes).map_err(|_| "商品图片保存失败")?;
@@ -523,7 +555,31 @@ fn download_image_test_local_host(source: &str, media_root: &Path, product_id: &
 
 #[cfg(test)] mod tests { use super::*;
     use std::{io::{Read, Write}, net::TcpListener, sync::{Arc, atomic::{AtomicBool, Ordering}}};
-    #[test] fn order_status_and_product_zero_stock_classification_are_stable() { assert_eq!(normalize_order_status("delivered"),"delivered"); assert_eq!(normalize_order_status("awaiting_packaging"),"active"); assert_eq!(classify_product_status(true,0,Some("VISIBLE")),"on_sale"); assert_eq!(decimal_to_minor("12.34"),Some(1234)); }
+    #[test] fn order_status_and_product_zero_stock_classification_are_stable() {
+        for (raw, normalized) in [
+            ("awaiting_packaging", "awaiting_packaging"),
+            ("awaiting_deliver", "awaiting_deliver"),
+            ("delivering", "delivering"),
+            ("driver_pickup", "shipped"),
+            ("sent_by_seller", "shipped"),
+            ("acceptance_in_progress", "shipped"),
+            ("awaiting_registration", "delivering"),
+            ("awaiting_approve", "delivering"),
+            ("delivered", "delivered"),
+            ("arbitration", "exception"),
+            ("client_arbitration", "exception"),
+            ("not_accepted", "exception"),
+            ("cancelled", "cancelled"),
+        ] {
+            assert_eq!(normalize_order_status(raw, None), normalized, "{raw}");
+        }
+        assert_eq!(normalize_order_status("awaiting_deliver", Some("posting_in_carriage")), "shipped");
+        assert_eq!(normalize_order_status("awaiting_deliver", Some("posting_received")), "awaiting_deliver");
+        assert_eq!(normalize_order_status("totally_unknown_status", None), "unknown");
+        assert_eq!(normalize_order_status("canceled", None), "unknown");
+        assert_eq!(classify_product_status(true, 0, Some("VISIBLE")), "on_sale");
+        assert_eq!(decimal_to_minor("12.34"), Some(1234));
+    }
     #[test] fn image_path_rejects_unsafe_product_ids_and_non_http_urls() { let root=std::env::temp_dir().join("sellyond-image-test"); assert!(download_image("file:///etc/passwd",&root,"safe").is_err()); assert!(download_image("http://127.0.0.1/",&root,"safe").is_err()); assert!(download_image("http://localhost/",&root,"safe").is_err()); for blocked in ["10.0.0.1","127.0.0.1","127.0.0.1","169.254.169.254","100.64.0.1","0.0.0.0","224.0.0.1","::1","::","ff02::1","fc00::1","fe80::1","::ffff:8.8.8.8"] { assert!(!is_public_ip(blocked.parse().unwrap()),"{blocked}"); } assert!(is_public_ip("8.8.8.8".parse().unwrap())); }
 
     #[test]
@@ -711,7 +767,7 @@ fn download_image_test_local_host(source: &str, media_root: &Path, product_id: &
                     } else if headers.contains("\"last_id\":\"cursor-b\"") {
                         Vec::new()
                     } else {
-                        vec![json!({"product_id":17,"offer_id":"SYN-17","sku":70017,"visibility":"IN_SALE"}), json!({"product_id":18,"offer_id":"SYN-18","sku":70018,"visibility":"IN_SALE"})]
+                        vec![json!({"product_id":17,"offer_id":"SYN-17","sku":70017,"visibility":"UNKNOWN"}), json!({"product_id":18,"offer_id":"SYN-18","sku":70018,"visibility":"IN_SALE"})]
                     };
                     let last_id = if headers.contains("\"last_id\":\"cursor-a\"") { "cursor-b" } else if headers.contains("\"last_id\":\"cursor-b\"") { "" } else { "cursor-a" };
                     ("200 OK", json!({"result":{"items":items,"last_id":last_id}}).to_string())
@@ -719,7 +775,7 @@ fn download_image_test_local_host(source: &str, media_root: &Path, product_id: &
                     let header_end = request.windows(4).position(|window| window == b"\r\n\r\n").unwrap();
                     let body = serde_json::from_slice::<Value>(&request[header_end + 4..]).unwrap();
                     let ids = body["product_id"].as_array().unwrap();
-                    let items = ids.iter().map(|id| { let id = numeric_id(id).unwrap(); json!({"id":id,"name":format!("Synthetic {id}"),"primary_image":[format!("https://127.0.0.1/{id}.jpg")],"images":[format!("https://127.0.0.1/{id}.jpg"),format!("https://127.0.0.1/{id}-2.jpg")],"is_archived":false,"visibility_details":{"has_price":true,"has_stock":true}}) }).collect::<Vec<_>>();
+                    let items = ids.iter().map(|id| { let id = numeric_id(id).unwrap(); json!({"id":id,"name":format!("Synthetic {id}"),"primary_image":[format!("https://127.0.0.1/{id}.jpg")],"images":[format!("https://127.0.0.1/{id}.jpg"),format!("https://127.0.0.1/{id}-2.jpg")],"is_archived":false,"visibility_details":{"has_price":true,"has_stock":false}}) }).collect::<Vec<_>>();
                     ("200 OK", json!({"items":items}).to_string())
                 } else if path.contains("/v5/product/info/prices") {
                     assert!(headers.contains("\"visibility\":\"all\""));
@@ -733,7 +789,7 @@ fn download_image_test_local_host(source: &str, media_root: &Path, product_id: &
                     let header_end = request.windows(4).position(|window| window == b"\r\n\r\n").unwrap();
                     let body = serde_json::from_slice::<Value>(&request[header_end + 4..]).unwrap();
                     let ids = body.pointer("/filter/product_id").and_then(Value::as_array).unwrap();
-                    let items = ids.iter().map(|id| { let id = numeric_id(id).unwrap(); json!({"product_id":id,"stocks":[{"type":"fbs","present":3,"reserved":1}]}) }).collect::<Vec<_>>();
+                    let items = ids.iter().map(|id| { let id = numeric_id(id).unwrap(); let (present,reserved) = if id == "17" { (1,1) } else { (3,1) }; json!({"product_id":id,"stocks":[{"type":"fbs","present":present,"reserved":reserved}]}) }).collect::<Vec<_>>();
                     ("200 OK", json!({"items":items,"cursor":""}).to_string())
                 } else if path.contains("/v2/warehouse/list") {
                     ("200 OK", json!({"warehouses":[{"warehouse_id":91,"is_rfbs":true,"status":"created"}],"has_next":false,"cursor":""}).to_string())
@@ -769,7 +825,7 @@ fn download_image_test_local_host(source: &str, media_root: &Path, product_id: &
         let (count, status, stock, image): (i64, String, i64, Option<String>) = db.with_connection(|c| c.query_row(
             "SELECT (SELECT count(*) FROM online_products WHERE organization_id='local'),status,stock,image_path FROM online_products WHERE organization_id='local' AND product_id='17'",
             [], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?)))).unwrap();
-        assert_eq!((count,status,stock,image), (3,"on_sale".into(),2,None));
+        assert_eq!((count,status,stock,image), (3,"on_sale".into(),0,None));
         let (named, priced, currency, sku, image_url, marketing, rfbs): (i64,i64,i64,i64,i64,i64,i64) = db.with_connection(|c| c.query_row(
             "SELECT count(*),sum(price_minor=1234),sum(currency='RUB'),sum(CAST(json_extract(raw_json,'$.list.sku') AS TEXT) IS NOT NULL),sum(main_image_url IS NOT NULL),sum(CAST(json_extract(raw_json,'$.price.marketing_seller_price') AS TEXT)='11.99'),sum(CAST(json_extract(raw_json,'$.rfbs_stock') AS TEXT)='4') FROM online_products WHERE organization_id='local'",
             [], |r| Ok((r.get(0)?,r.get::<_,Option<i64>>(1)?.unwrap_or(0),r.get::<_,Option<i64>>(2)?.unwrap_or(0),r.get::<_,Option<i64>>(3)?.unwrap_or(0),r.get::<_,Option<i64>>(4)?.unwrap_or(0),r.get::<_,Option<i64>>(5)?.unwrap_or(0),r.get::<_,Option<i64>>(6)?.unwrap_or(0))))).unwrap();

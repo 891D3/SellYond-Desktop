@@ -547,6 +547,9 @@ function productStatus(item: Record<string, unknown>) {
   ] as const) {
     rawStatus[key] = typeof value === 'boolean' ? value : null
   }
+  const status = boundedString(item.status, 80)
+  const statuses = Array.isArray(item.statuses) ? item.statuses : []
+  rawStatus.ready_to_sell = status === 'ready_to_sell' || statuses.some((value) => object(value)?.status === 'ready_to_sell')
   // Ozon 可能在 statuses 中提供细化状态；先保留来源原值，不猜测未验证的枚举语义。
   if (item.statuses !== undefined) rawStatus.statuses = redactSensitiveFields(item.statuses)
   return rawStatus
@@ -559,6 +562,7 @@ export function normalizeOzonProductStatus(
   const observations = new Set(Array.isArray(observedVisibility) ? observedVisibility : observedVisibility ? [observedVisibility] : [])
   // 归档 flags 优先级最高，且不依赖各 visibility pass 的到达顺序。
   if (rawStatus.is_archived === true || rawStatus.is_autoarchived === true) return 'archived'
+  if (rawStatus.ready_to_sell === true) return 'on_sale'
   if (observations.has('IN_SALE')) return 'on_sale'
   if (observations.has('ALL') && rawStatus.has_price === true) return 'on_sale'
   if (observations.has('ARCHIVED')) return 'archived'

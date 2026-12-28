@@ -1000,6 +1000,7 @@ test('product info reads the v3 detail endpoint and redacts credential-shaped ra
     has_stock: true,
     is_archived: false,
     is_autoarchived: false,
+    ready_to_sell: false,
     statuses: { status: 'visible', api_key: '[REDACTED]' },
   })
   assert.deepEqual(item.rawResponse, {
@@ -1023,6 +1024,17 @@ test('product status mapping merges visibility observations without shrinking th
   assert.equal(normalizeOzonProductStatus({ has_price: false, is_archived: false }, ['ARCHIVED', 'ALL']), 'archived')
   assert.equal(normalizeOzonProductStatus({ has_price: false }, 'IN_SALE'), 'on_sale')
   assert.equal(normalizeOzonProductStatus({}, 'ALL'), 'unknown')
+  assert.equal(normalizeOzonProductStatus({ ready_to_sell: true }, 'ALL'), 'on_sale')
+})
+
+test('product status captures ready_to_sell from top-level and detailed statuses without requiring stock', async () => {
+  const client = testClient('http://127.0.0.1:8791', async () => Response.json({ items: [
+    { id: 5001, name: 'Synthetic zero-stock listing', status: 'ready_to_sell', visibility_details: { has_price: true, has_stock: false } },
+    { id: 5002, statuses: [{ status: 'ready_to_sell' }], visibility_details: { has_price: false, has_stock: false } },
+  ] }))
+  const items = await client.productInfoList(credentials, ['5001', '5002'])
+  assert.equal(normalizeOzonProductStatus(items[0]!.rawStatus, 'ALL'), 'on_sale')
+  assert.equal(normalizeOzonProductStatus(items[1]!.rawStatus, 'ALL'), 'on_sale')
 })
 
 test('metric endpoints use fixed paths and preserve fulfillment counts including explicit zero', async () => {
