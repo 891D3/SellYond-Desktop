@@ -333,11 +333,11 @@
 .ozon-sticky-code { left: 280px; }
 .ozon-sticky-status {
   left: 465px;
-  box-shadow: inset -1px 0 0 var(--ozon-border), 4px 0 8px -2px rgb(0 0 0 / 6%);
+  box-shadow: inset -1px 0 0 var(--ozon-border);
 }
 .dark .ozon-products-table-header .ozon-sticky-status,
 .dark .ozon-products-table .ozon-sticky-status {
-  box-shadow: inset -1px 0 0 var(--ozon-border), 4px 0 8px -2px rgb(0 0 0 / 24%);
+  box-shadow: inset -1px 0 0 var(--ozon-border);
 }
 
 @container ozon-products-frame (max-width: 720px) {

@@ -406,11 +406,11 @@
 .ozon-orders-table :is(.ozon-order-sticky-product),
 .ozon-orders-table-header :is(.ozon-order-sticky-product) {
   left: 250px;
-  box-shadow: inset -1px 0 0 var(--ozon-border), 4px 0 8px -2px rgb(0 0 0 / 6%);
+  box-shadow: inset -1px 0 0 var(--ozon-border);
 }
 .dark .ozon-orders-table :is(.ozon-order-sticky-product),
 .dark .ozon-orders-table-header :is(.ozon-order-sticky-product) {
-  box-shadow: inset -1px 0 0 var(--ozon-border), 4px 0 8px -2px rgb(0 0 0 / 24%);
+  box-shadow: inset -1px 0 0 var(--ozon-border);
 }
 .ozon-orders-table tbody .ozon-order-row:hover > [data-slot='table-cell'] {
   background-color: var(--ozon-row-hover);

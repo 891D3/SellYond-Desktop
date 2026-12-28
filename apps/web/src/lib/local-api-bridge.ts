@@ -26,8 +26,9 @@ async function bodyObject(init?: RequestInit): Promise<JsonObject> {
 
 /** 读取本机脱敏配置；浏览器预览只返回虚构门店，不提供任何可写凭据。 */
 async function stores(): Promise<LocalStore[]> {
-  const result = await invoke<{ stores: LocalStore[] }>('config_get_desktop_settings', undefined, { stores: [previewStore] })
-  return result.ok ? result.data.stores : [previewStore]
+  const result = await invoke<{ stores: LocalStore[] }>('config_get_desktop_settings', undefined, isDesktopRuntime() ? undefined : { stores: [previewStore] })
+  if (result.ok === false) throw new Error(result.message)
+  return result.data.stores
 }
 
 async function command<T>(name: string, args: JsonObject | undefined, fallback: T): Promise<T> {
@@ -61,6 +62,18 @@ async function localApi(url: URL, init?: RequestInit): Promise<Response> {
   }))
 
   if (/^\/api\/ozon\/(orders\/stores|stores|keyword-analysis\/stores)$/.test(path)) return response({ stores: webStores })
+
+  // 工作台只依据本机真实记录判断是否已有可展示的数据；浏览器预览仍提供零数据基线。
+  if (path === '/api/desktop/workbench-status' && method === 'GET') {
+    const [products, suppliers, procurement, onlineProducts, orders] = await Promise.all([
+      command<{ products: JsonObject[] }>('products_list', { search: '' }, { products: [] }),
+      command<{ items: JsonObject[] }>('suppliers_list', undefined, { items: [] }),
+      command<{ items: JsonObject[] }>('procurement_documents_list', { offset: 0, limit: 100 }, { items: [] }),
+      command<{ items: JsonObject[] }>('online_products_list', { status: null, search: '', offset: 0, limit: 100 }, { items: [] }),
+      command<{ items: JsonObject[] }>('ozon_orders_list', { status: null, offset: 0, limit: 100 }, { items: [] }),
+    ])
+    return response({ initialized: configuredStores.length > 0 || products.products.length > 0 || suppliers.items.length > 0 || procurement.items.length > 0 || onlineProducts.items.length > 0 || orders.items.length > 0, stores: configuredStores.length, products: products.products.length, suppliers: suppliers.items.length, procurement: procurement.items.length, onlineProducts: onlineProducts.items.length, orders: orders.items.length })
+  }
   if (path === '/api/ozon/stores' && method === 'GET') return response({ stores: webStores })
 
   const orderList = path.match(/^\/api\/ozon\/stores\/([^/]+)\/orders$/)
@@ -211,7 +224,7 @@ async function localApi(url: URL, init?: RequestInit): Promise<Response> {
   if (/^\/api\/organizations\/[^/]+\/procurement\//.test(path)) return method === 'GET' ? response({ items: [], lines: [], candidates: [], memories: [], changedCount: 0 }) : readOnly()
 
   if (path.endsWith('/keyword-analysis/stores')) return response({ stores: webStores })
-  if (path.endsWith('/keyword-analysis/overview')) return keywordOverview(configuredStores[0], query.get('storeId') ?? previewStore.id, query.get('sku'))
+  if (path.endsWith('/keyword-analysis/overview')) return keywordOverview(configuredStores[0], query.get('storeId') ?? previewStore.id, query.get('sku'), query.get('from'), query.get('to'))
   if (path.endsWith('/keyword-analysis/attribution')) return keywordAttribution(query.get('storeId') ?? previewStore.id, query.get('sku') ?? '')
   if (path.endsWith('/keyword-analysis/translations') && method === 'GET') {
     const result = await command<{ items: JsonObject[] }>('keyword_translation_view', { storeId: query.get('storeId') ?? previewStore.id, sku: null }, { items: [] })
@@ -222,7 +235,12 @@ async function localApi(url: URL, init?: RequestInit): Promise<Response> {
     const input = await bodyObject(init)
     return response(await command('keyword_review_write', { input: { storeId: query.get('storeId') ?? previewStore.id, sku: query.get('sku'), queryNorm: input.queryNorm, note: input.intent ?? input.translation ?? '' } }, { saved: true }))
   }
-  if (path.startsWith('/api/ozon/keyword-analysis')) return method === 'GET' ? response({ items: [], rows: [], total: 0, batches: [], runs: [], jobs: [], tokens: [] }) : readOnly()
+  if (path.endsWith('/keyword-analysis/trajectory') && method === 'GET') return keywordTrajectory(query.get('storeId') ?? previewStore.id, query.get('queryNorm') ?? '', query.get('sku'))
+  if (path.endsWith('/keyword-analysis/batches') && method === 'GET') return keywordBatches(query)
+  if (path.endsWith('/keyword-analysis/ops/runs') && method === 'GET') return keywordRuns(query)
+  if (path.endsWith('/keyword-analysis/ops/jobs') && method === 'GET') return keywordJobs(query)
+  if (path.endsWith('/keyword-analysis/ops/tokens') && method === 'GET') return response({ error: '桌面端暂不支持独立采集器令牌管理。' }, 501)
+  if (path.startsWith('/api/ozon/keyword-analysis')) return response({ error: 'desktop_keyword_view_not_supported' }, 404)
 
   if (path.startsWith('/api/organizations/')) return method === 'GET' ? response({ items: [], candidates: [], memories: [], lines: [], events: [] }) : readOnly()
   if (path.startsWith('/api/ozon/')) return method === 'GET' ? response({ items: [], stores: webStores, products: [], orders: [], counts: {}, totalCount: 0, nextCursor: null }) : readOnly()
@@ -250,7 +268,7 @@ function supplierFromInput(input: JsonObject, id: string): JsonObject {
   return { id, name: input.name, contact: [input.sourcePlatform, input.sourceLink].filter(Boolean).join(' · '), notes: [input.invoiceTaxRate ? `税率 ${input.invoiceTaxRate}%` : '', input.leadTimeMinDays || input.leadTimeMaxDays ? `交期 ${input.leadTimeMinDays ?? 0}–${input.leadTimeMaxDays ?? input.leadTimeMinDays ?? 0} 天` : ''].filter(Boolean).join('；'), status: input.status === 'paused' ? 'inactive' : 'active', supplier_code: id, source_platform: input.sourcePlatform ?? null, source_url: input.sourceLink ?? null, invoice_tax_rate_percent: input.invoiceTaxRate ?? null, lead_time_min_days: input.leadTimeMinDays ?? null, lead_time_max_days: input.leadTimeMaxDays ?? null, linked_products: [], linked_product_count: 0, linked_sku_count: 0, created_at: '', updated_at: new Date().toISOString(), last_actor_type: 'user', last_actor_name: '桌面用户' }
 }
 
-async function keywordOverview(store: LocalStore | undefined, storeId: string, sku: string | null): Promise<Response> {
+async function keywordOverview(store: LocalStore | undefined, storeId: string, sku: string | null, from: string | null, to: string | null): Promise<Response> {
   const args = { storeId, sku }
   const [skuView, queryView, orderView, serpView, translationView] = await Promise.all([
     command<{ items: JsonObject[] }>('keyword_sku_view', args, { items: [] }),
@@ -260,14 +278,24 @@ async function keywordOverview(store: LocalStore | undefined, storeId: string, s
     command<{ items: JsonObject[] }>('keyword_translation_view', args, { items: [] }),
   ])
   const translations = new Map(translationView.items.map((item) => [String(item.query_norm), item]))
-  const rows = queryView.items.map((item) => {
-    const translation = translations.get(String(item.query_raw).toLowerCase())
-    return { sku: item.sku, query_norm: String(item.query_raw).toLowerCase(), query_raw: item.query_raw, start: String(item.captured_at ?? '').slice(0, 10), end: String(item.captured_at ?? '').slice(0, 10), buyersSearched: Number(item.buyers_searched ?? 0), orderedItems: Number(item.ordered_items ?? 0), orderedAmount: null, avg_position: null, zhTranslation: translation?.zh_translation, zhIntentNote: translation?.zh_intent_note }
+  const inRange = (item: JsonObject) => (!from || String(item.window_end ?? item.captured_at ?? '').slice(0, 10) >= from) && (!to || String(item.window_start ?? item.captured_at ?? '').slice(0, 10) <= to)
+  const rows = queryView.items.filter(inRange).map((item) => {
+    const norm = String(item.query_norm ?? item.query_raw ?? '').trim().toLocaleLowerCase('ru').replaceAll('ё', 'е').replace(/\s+/g, ' ')
+    const translation = translations.get(norm)
+    return { sku: item.sku, query_norm: norm, query_raw: item.query_raw, start: String(item.window_start ?? item.captured_at ?? '').slice(0, 10), end: String(item.window_end ?? item.captured_at ?? '').slice(0, 10), buyersSearched: Number(item.buyers_searched ?? 0), orderedItems: Number(item.ordered_items ?? 0), orderedAmount: null, avg_position: null, zhTranslation: translation?.zh_translation, zhIntentNote: translation?.zh_intent_note }
   })
   const skuRows = new Map<string, { buyersSearched: number; orderedItems: number }>()
   for (const item of skuView.items) skuRows.set(String(item.sku), { buyersSearched: Number(item.buyers_searched ?? 0), orderedItems: Number(item.ordered_items ?? 0) })
   const orderTerms = new Set(orderView.items.map((item) => `${item.sku}:${item.query_raw}`))
-  return response({ store: { id: store?.id ?? storeId, name: store?.name ?? previewStore.name }, alert: serpView.items.some((item) => item.has_warning) ? 'UPSTREAM_STALE' : null, kpis: { watchedSkus: skuRows.size, queryCount: rows.length, buyersSearched: rows.reduce((sum, row) => sum + Number(row.buyersSearched), 0), orderedItems: rows.reduce((sum, row) => sum + Number(row.orderedItems), 0), s2oProxy: null }, rows, trend: [], optimizationMarkers: [], skuRanking: [...skuRows].map(([itemSku, metrics]) => ({ sku: itemSku, ...metrics, s2oProxy: null })) , orderedTerms: [...orderTerms] })
+  const trendByWindow = new Map<string, { start: string; end: string; buyersSearched: number; orderedItems: number }>()
+  for (const row of rows) {
+    const key = `${row.start}:${row.end}`
+    const window = trendByWindow.get(key) ?? { start: row.start, end: row.end, buyersSearched: 0, orderedItems: 0 }
+    window.buyersSearched += row.buyersSearched
+    window.orderedItems += row.orderedItems
+    trendByWindow.set(key, window)
+  }
+  return response({ store: { id: store?.id ?? storeId, name: store?.name ?? previewStore.name }, alert: serpView.items.some((item) => item.has_warning) ? 'UPSTREAM_STALE' : null, kpis: { watchedSkus: skuRows.size, queryCount: rows.length, buyersSearched: rows.reduce((sum, row) => sum + Number(row.buyersSearched), 0), orderedItems: rows.reduce((sum, row) => sum + Number(row.orderedItems), 0), s2oProxy: null }, rows, trend: [...trendByWindow.values()].sort((a, b) => a.start.localeCompare(b.start)), optimizationMarkers: [], skuRanking: [...skuRows].map(([itemSku, metrics]) => ({ sku: itemSku, ...metrics, s2oProxy: null })) , orderedTerms: [...orderTerms] })
 }
 
 async function keywordAttribution(storeId: string, sku: string): Promise<Response> {
@@ -282,12 +310,79 @@ async function keywordAttribution(storeId: string, sku: string): Promise<Respons
   const ordered = new Set(orders.items.map((item) => String(item.query_raw)))
   const terms = queries.items.map((item) => {
     const raw = String(item.query_raw ?? '')
-    const translated = translationMap.get(raw.toLowerCase())
+    const normalized = String(item.query_norm ?? raw.trim().toLocaleLowerCase('ru').replaceAll('ё', 'е').replace(/\s+/g, ' '))
+    const translated = translationMap.get(normalized)
     const metric = { buyersSearched: Number(item.buyers_searched ?? 0), buyerWeeks: null, orderedItems: Number(item.ordered_items ?? 0), orderedAmount: null, s2oProxy: null, status: 'ready', expectedDate: null }
-    return { queryNorm: raw.toLowerCase(), queryRu: raw, translation: String(translated?.zh_translation ?? ''), intent: translated?.zh_intent_note as string | null ?? null, humanVerified: Number(translated?.human_verified ?? 0) === 1, baseline: null, t7: metric, t14: emptyMetric(), t28: emptyMetric(), cumulative28: metric, quadrant: ordered.has(raw) ? 'ordered' : 'unclassified' }
+    return { queryNorm: normalized, queryRu: raw, translation: String(translated?.zh_translation ?? ''), intent: translated?.zh_intent_note as string | null ?? null, humanVerified: Number(translated?.human_verified ?? 0) === 1, baseline: null, t7: metric, t14: emptyMetric(), t28: emptyMetric(), cumulative28: metric, quadrant: ordered.has(raw) ? 'ordered' : 'unclassified' }
   })
   const serpHits = serp.items.filter((item) => item.found_in_top_n === 1 || item.found_in_top_n === true).length
   return response({ batch: { batch_id: '', sku, effective_at: '', changed_fields: [], confounder_flags: [] }, windows: { d0: '', baselineEnd: '', t7: { start: '', end: '' }, t14: { start: '', end: '' }, t28: { start: '', end: '' } }, transition: emptyMetric(), terms, hitRates: { exposure: { hits: serpHits, total: serp.items.length, rate: serp.items.length ? serpHits / serp.items.length : null }, serpTop36: { hits: serpHits, total: serp.items.length, rate: serp.items.length ? serpHits / serp.items.length : null }, ordered: { hits: orders.items.length, total: queries.items.length, rate: queries.items.length ? orders.items.length / queries.items.length : null } }, orderDelta: { total: orders.items.length, attributed: orders.items.length, unattributed: 0 } })
+}
+
+async function keywordTrajectory(storeId: string, rawQueryNorm: string, sku: string | null): Promise<Response> {
+  const queryNorm = normalizeKeyword(rawQueryNorm)
+  const args = { storeId, sku }
+  const [queries, translations, serp] = await Promise.all([
+    command<{ items: JsonObject[] }>('keyword_query_view', args, { items: [] }),
+    command<{ items: JsonObject[] }>('keyword_translation_view', args, { items: [] }),
+    command<{ items: JsonObject[] }>('keyword_serp_view', args, { items: [] }),
+  ])
+  const matches = queries.items.filter((item) => String(item.query_norm ?? '') === queryNorm)
+  const translation = translations.items.find((item) => String(item.query_norm ?? '') === queryNorm)
+  const matchingSerp = serp.items.filter((item) => normalizeKeyword(String(item.query_norm ?? item.query_raw ?? '')) === queryNorm)
+  return response({
+    translation: translation ? { translation: String(translation.zh_translation ?? ''), humanVerified: Number(translation.human_verified ?? 0) === 1 } : null,
+    series: matches.map((item) => ({ start: item.window_start, end: item.window_end, sku: item.sku, buyersSearched: Number(item.buyers_searched ?? 0), orderedItems: Number(item.ordered_items ?? 0) })),
+    serp: matchingSerp.map((item) => ({ checkedAt: item.checked_at, sku: item.target_sku, foundInTopN: Number(item.found_in_top_n ?? 0) === 1, rankPos: item.rank_pos === null ? null : Number(item.rank_pos), hasWarning: Number(item.has_warning ?? 0) === 1, competitors: parseJsonArray(item.competitors_json) as JsonObject[] })),
+  })
+}
+
+async function keywordBatches(query: URLSearchParams): Promise<Response> {
+  const result = await command<{ items: JsonObject[] }>('keyword_batch_view', { storeId: query.get('storeId') ?? previewStore.id }, { items: [] })
+  const from = query.get('from') ?? ''
+  const to = query.get('to') ?? ''
+  const type = query.get('type') ?? ''
+  const sku = query.get('sku') ?? ''
+  const rows = result.items.filter((item) => (!sku || String(item.sku) === sku) && (!type || String(item.batch_type) === type) && (!from || String(item.effective_at).slice(0, 10) >= from) && (!to || String(item.effective_at).slice(0, 10) <= to)).map((item) => ({
+    batchId: String(item.batch_id), sku: String(item.sku), effectiveAt: String(item.effective_at), type: String(item.batch_type),
+    changedFields: parseJsonArray(item.changed_fields_json).map(String), targetKeywords: parseJsonArray(item.target_keywords_json).map(String),
+    hypothesis: typeof item.hypothesis === 'string' ? item.hypothesis : null,
+  }))
+  const page = Math.max(1, Number(query.get('page') ?? 1))
+  const pageSize = Math.max(1, Math.min(100, Number(query.get('pageSize') ?? 10)))
+  return response({ rows: rows.slice((page - 1) * pageSize, page * pageSize), total: rows.length, page, pageSize })
+}
+
+async function keywordRuns(query: URLSearchParams): Promise<Response> {
+  const result = await command<{ items: JsonObject[] }>('keyword_run_view', { storeId: query.get('storeId') ?? previewStore.id }, { items: [] })
+  const rows = result.items.map((item) => {
+    const startedAt = String(item.started_at ?? '')
+    const finishedAt = typeof item.finished_at === 'string' ? item.finished_at : null
+    const runtimeMs = finishedAt ? Date.parse(finishedAt) - Date.parse(startedAt) : undefined
+    return { runId: String(item.run_id), status: String(item.status), sourceType: String(item.source_type), startedAt, finishedAt, failureCode: null, errorSummary: null, stats: parseJsonObject(item.stats_json), runtimeMs, lagMs: null, timedOut: String(item.status) === 'RUNNING' && Date.now() - Date.parse(startedAt) > 2 * 60 * 60 * 1000 }
+  })
+  return paged(rows, query)
+}
+
+async function keywordJobs(query: URLSearchParams): Promise<Response> {
+  const result = await command<{ items: JsonObject[] }>('keyword_job_view', { storeId: query.get('storeId') ?? previewStore.id }, { items: [] })
+  return paged(result.items.map((item) => ({ jobId: String(item.job_id), sku: String(item.sku), queryRaw: String(item.query_raw), region: String(item.region), status: String(item.status), priority: Number(item.priority ?? 0), scheduledFor: String(item.scheduled_for) })), query)
+}
+
+function normalizeKeyword(value: string): string { return value.trim().toLocaleLowerCase('ru').replaceAll('ё', 'е').replace(/\s+/g, ' ') }
+function paged(rows: JsonObject[], query: URLSearchParams): Response {
+  const page = Math.max(1, Number(query.get('page') ?? 1))
+  const pageSize = Math.max(1, Math.min(100, Number(query.get('pageSize') ?? 10)))
+  return response({ rows: rows.slice((page - 1) * pageSize, page * pageSize), total: rows.length, page, pageSize })
+}
+function parseJsonArray(value: unknown): unknown[] {
+  if (Array.isArray(value)) return value
+  if (typeof value !== 'string') return []
+  try { const parsed: unknown = JSON.parse(value); return Array.isArray(parsed) ? parsed : [] } catch { return [] }
+}
+function parseJsonObject(value: unknown): JsonObject {
+  if (typeof value !== 'string') return {}
+  try { const parsed: unknown = JSON.parse(value); return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as JsonObject : {} } catch { return {} }
 }
 
 function emptyMetric() { return { buyersSearched: null, buyerWeeks: null, orderedItems: null, orderedAmount: null, s2oProxy: null, status: 'pending', expectedDate: null } }

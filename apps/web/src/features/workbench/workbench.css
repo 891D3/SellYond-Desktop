@@ -88,6 +88,11 @@
 /* 数据看板：彩色指标卡（带迷你走势）、维护趋势柱状图与完整度。 */
 .workbench-board { display: grid; gap: 1rem; }
 .workbench-kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
+.workbench-desktop-kpi [data-slot='card-panel'] { display: grid; justify-items: start; gap: .5rem; }
+.workbench-desktop-kpi strong { font-size: 2rem; font-variant-numeric: tabular-nums; }
+.workbench-desktop-kpi small { color: var(--muted-foreground); }
+.workbench-desktop-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.workbench-desktop-links { display: flex; flex-wrap: wrap; gap: .5rem; }
 .workbench-kpi { gap: .75rem; overflow: hidden; padding: 1.25rem; background: linear-gradient(160deg, color-mix(in oklab, var(--kpi-color) 11%, var(--card)) 0%, var(--card) 55%); }
 .workbench-kpi-head { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: .75rem; }
 .workbench-kpi-label-group { display: flex; min-width: 0; align-items: center; gap: .625rem; }
@@ -178,6 +183,7 @@
   .workbench-board-row { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 640px) {
+  .workbench-desktop-kpi-grid { grid-template-columns: minmax(0, 1fr); }
   .workbench-kpi-value strong { font-size: 1.5rem; }
   .workbench-setup-item { grid-template-columns: auto minmax(0, 1fr); }
   .workbench-setup-item-action { grid-column: 2; }

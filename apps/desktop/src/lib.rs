@@ -125,7 +125,7 @@ struct DesktopStore { id: String, name: String, client_id: String, client_secret
 fn config_get_desktop_settings(state: State<'_, DesktopState>) -> Result<DesktopSettingsSnapshot, String> {
     let config = config::AppConfig::load(&state.paths.config).map_err(|_| "无法读取本地配置".to_owned())?;
     let stores = match (&config.ozon_store_name, &config.ozon_client_id, &config.ozon_api_key) {
-        (Some(name), Some(client_id), Some(api_key)) => vec![DesktopStore { id: "ozon-local".into(), name: name.clone(), client_id: mask_secret(client_id), client_secret_masked: mask_secret(api_key), environment: "production".into() }],
+        (Some(name), Some(client_id), Some(api_key)) => vec![DesktopStore { id: "ozon".into(), name: name.clone(), client_id: mask_secret(client_id), client_secret_masked: mask_secret(api_key), environment: "production".into() }],
         _ => Vec::new(),
     };
     Ok(DesktopSettingsSnapshot { stores, http_enabled: config.mcp.http_enabled, http_port: config.mcp.port, close_action: match config.ui.close_action { config::CloseAction::Tray => "tray", config::CloseAction::Quit => "quit" }.into(), version: env!("CARGO_PKG_VERSION").into(), updater_status: "尚未检查更新".into() })
@@ -148,13 +148,13 @@ fn config_save_desktop_store(state: State<'_, DesktopState>, input: DesktopStore
     config.ozon_client_id = Some(client_id.clone());
     config.ozon_api_key = Some(secret.clone());
     config.save(&state.paths.config).map_err(|_| "无法保存本地配置".to_owned())?;
-    Ok(DesktopStore { id: "ozon-local".into(), name: input.name.trim().into(), client_id: mask_secret(&client_id), client_secret_masked: mask_secret(&secret), environment: input.environment.unwrap_or_else(|| "production".into()) })
+    Ok(DesktopStore { id: "ozon".into(), name: input.name.trim().into(), client_id: mask_secret(&client_id), client_secret_masked: mask_secret(&secret), environment: input.environment.unwrap_or_else(|| "production".into()) })
 }
 
 /// 删除唯一的本机 Ozon 连接并清除对应凭据。
 #[tauri::command]
 fn config_remove_desktop_store(state: State<'_, DesktopState>, id: String) -> Result<(), String> {
-    if id != "ozon-local" { return Err("门店不存在".into()); }
+    if id != "ozon" { return Err("门店不存在".into()); }
     let _guard = state.config_lock.lock().map_err(|_| "配置锁不可用".to_owned())?;
     let mut config = config::AppConfig::load(&state.paths.config).map_err(|_| "无法读取本地配置".to_owned())?;
     config.ozon_store_name = None;
@@ -174,12 +174,22 @@ fn mcp_rotate_http_token(state: State<'_, DesktopState>) -> Result<TokenOnce, St
     config.mcp_token_hash = Some(digest.iter().map(|byte| format!("{byte:02x}")).collect());
     config.mcp_token_suffix = Some(encoded[encoded.len()-4..].to_owned());
     config.mcp.bearer_token = Some(encoded.clone());
-    config.save(&state.paths.config).map_err(|_| "无法保存本地配置".to_owned())?;
-    if config.mcp.http_enabled {
-        if let Some(previous) = state.http.lock().map_err(|_| "MCP HTTP 锁不可用".to_owned())?.take() { previous.stop(); }
-        let listener = mcp::start_http(state.database.clone(), &config.mcp.bind_host, config.mcp.port, encoded.clone(), env!("CARGO_PKG_VERSION").into())?;
-        *state.http.lock().map_err(|_| "MCP HTTP 锁不可用".to_owned())? = Some(listener);
+    let mut listener_guard = state.http.lock().map_err(|_| "MCP HTTP 锁不可用".to_owned())?;
+    let previous_token = config::AppConfig::load(&state.paths.config).map_err(|_| "无法读取本地配置".to_owned())?.mcp.bearer_token;
+    let mut candidate = None;
+    if config.mcp.http_enabled && listener_guard.is_none() {
+        candidate = Some(mcp::start_http(state.database.clone(), &config.mcp.bind_host, config.mcp.port, encoded.clone(), env!("CARGO_PKG_VERSION").into()).map_err(|error| format!("无法更新 MCP HTTP 监听器：{error}"))?);
+    } else if config.mcp.http_enabled {
+        listener_guard.as_ref().ok_or("MCP HTTP 监听器状态不可用")?.update_token(encoded.clone()).map_err(|error| format!("无法更新 MCP HTTP token：{error}"))?;
     }
+    if let Err(error) = config.save(&state.paths.config) {
+        if let Some(previous_token) = previous_token {
+            if let Some(listener) = listener_guard.as_ref() { let _ = listener.update_token(previous_token); }
+        }
+        if let Some(listener) = candidate { listener.stop(); }
+        return Err(format!("无法保存新 MCP token，本次令牌轮换未生效：{error}"));
+    }
+    if candidate.is_some() { *listener_guard = candidate; }
     Ok(TokenOnce { token: encoded, port: config.mcp.port })
 }
 #[derive(Serialize)]
@@ -192,14 +202,18 @@ fn mcp_set_http_port(state: State<'_, DesktopState>, port: u16) -> Result<u16, S
     if port == 0 { return Err("端口必须在 1–65535 之间".into()); }
     let _guard = state.config_lock.lock().map_err(|_| "配置锁不可用".to_owned())?;
     let mut config = config::AppConfig::load(&state.paths.config).map_err(|_| "无法读取本地配置".to_owned())?;
+    if config.mcp.port == port { return Ok(port); }
     let mut listener_guard = state.http.lock().map_err(|_| "MCP HTTP 锁不可用".to_owned())?;
-    if let Some(previous) = listener_guard.take() { previous.stop(); }
-    config.mcp.port = port;
-    let listener = if config.mcp.http_enabled {
-        Some(mcp::start_http(state.database.clone(), &config.mcp.bind_host, port, config.mcp.bearer_token.clone().ok_or("请先配置 MCP token")?, env!("CARGO_PKG_VERSION").into())?)
+    let candidate = if config.mcp.http_enabled {
+        Some(mcp::start_http(state.database.clone(), &config.mcp.bind_host, port, config.mcp.bearer_token.clone().ok_or("请先配置 MCP token")?, env!("CARGO_PKG_VERSION").into()).map_err(|error| format!("新 MCP HTTP 端口 {port} 无法启动，原监听器和配置保持不变：{error}"))?)
     } else { None };
-    config.save(&state.paths.config).map_err(|_| "无法保存本地配置".to_owned())?;
-    *listener_guard = listener;
+    config.mcp.port = port;
+    if let Err(error) = config.save(&state.paths.config) {
+        if let Some(listener) = candidate { listener.stop(); }
+        return Err(format!("无法保存新 MCP HTTP 端口，原监听器和配置保持不变：{error}"));
+    }
+    let previous = std::mem::replace(&mut *listener_guard, candidate);
+    if let Some(previous) = previous { previous.stop(); }
     Ok(port)
 }
 
@@ -345,7 +359,7 @@ pub fn run() {
                 if action == config::CloseAction::Tray { api.prevent_close(); let _ = window.hide(); }
             }
         })
-        .invoke_handler(tauri::generate_handler![system_desktop_ping, config_get_masked, config_save_ozon_store, mcp_rotate_token, db_health, import_bundle, mcp_get_status, mcp_set_http_enabled, backup_export, backup_restore, updater_check, updater_install, config_get_desktop_settings, config_save_desktop_store, config_remove_desktop_store, mcp_rotate_http_token, mcp_set_http_port, desktop_set_close_action, backup_export_zip, backup_restore_zip, updater_check_for_updates, updater_install_available, sync_now, business::ozon_orders_list, business::ozon_order_detail, business::ozon_order_status_counts, business::ozon_sync_state, business::ozon_sync_now, business::online_products_list, business::procurement_documents_list, business::procurement_document_detail, business::procurement_document_save, business::procurement_import_1688, business::procurement_parse_1688_file, business::procurement_import_1688_file, business::products_list, business::product_save, business::master_data_skus, business::sku_save, business::sku_mapping_save, business::sku_mapping_delete, business::sku_mappings_list, business::suppliers_list, business::supplier_save, business::supplier_deactivate, business::keyword_sku_view, business::keyword_query_view, business::keyword_order_view, business::keyword_serp_view, business::keyword_translation_view, business::keyword_review_write])
+        .invoke_handler(tauri::generate_handler![system_desktop_ping, config_get_masked, config_save_ozon_store, mcp_rotate_token, db_health, import_bundle, mcp_get_status, mcp_set_http_enabled, backup_export, backup_restore, updater_check, updater_install, config_get_desktop_settings, config_save_desktop_store, config_remove_desktop_store, mcp_rotate_http_token, mcp_set_http_port, desktop_set_close_action, backup_export_zip, backup_restore_zip, updater_check_for_updates, updater_install_available, sync_now, business::ozon_orders_list, business::ozon_order_detail, business::ozon_order_status_counts, business::ozon_sync_state, business::ozon_sync_now, business::online_products_list, business::procurement_documents_list, business::procurement_document_detail, business::procurement_document_save, business::procurement_import_1688, business::procurement_parse_1688_file, business::procurement_import_1688_file, business::products_list, business::product_save, business::master_data_skus, business::sku_save, business::sku_mapping_save, business::sku_mapping_delete, business::sku_mappings_list, business::suppliers_list, business::supplier_save, business::supplier_deactivate, business::keyword_sku_view, business::keyword_query_view, business::keyword_order_view, business::keyword_serp_view, business::keyword_translation_view, business::keyword_batch_view, business::keyword_run_view, business::keyword_job_view, business::keyword_review_write])
         .run(tauri::generate_context!())
         .expect("启动 SellYond 桌面应用失败");
 }

@@ -68,7 +68,7 @@
 .user-meta-sr { display: none; }
 .user-chevron { width: 10px; height: 10px; font-size: 10px; line-height: 1; }
 .mobile-menu { display: none; }
-.page { width: 100%; margin: 0; padding: 0 24px 40px; }
+.page { width: 100%; margin: 0; padding: 16px 20px 40px; }
 .backdrop { display: none; }
 .nav-chevron { transition: transform 150ms ease; }
 .nav-chevron-collapsed { transform: rotate(-90deg); }

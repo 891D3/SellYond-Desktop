@@ -292,7 +292,7 @@ function requirementRows(requirements: Record<string, unknown>) {
   })
 }
 
-export function OzonOrdersFeature({ organizationId }: { organizationId: string }) {
+export function OzonOrdersFeature({ organizationId, onOpenDesktopSettings }: { organizationId: string; onOpenDesktopSettings: () => void }) {
   const desktopMode = isDesktopMode()
   const [stores, setStores] = useState<Store[]>([])
   const [storeId, setStoreId] = useState('')
@@ -748,7 +748,7 @@ export function OzonOrdersFeature({ organizationId }: { organizationId: string }
   if (loading && !storesLoaded && !error) return <section className="ozon-orders-page ozon-page" data-testid="ozon-orders-workbench" aria-label="Ozon 订单管理"><h1 className="sr-only">订单管理</h1><LoadingStatus>{isDesktopMode() ? '正在读取当前门店的 Ozon 数据…' : '正在读取当前组织的 Ozon 门店…'}</LoadingStatus></section>
   if (error === '当前组织未向你开放订单查看权限。') return <section className="ozon-orders-page ozon-page" data-testid="ozon-orders-workbench" aria-label="Ozon 订单管理">{ordersHeading}<section className="ozon-orders-no-access" role="alert"><h2>无权查看订单</h2><p>{error}</p></section></section>
   if (error && !stores.length) return <section className="ozon-orders-page ozon-page" data-testid="ozon-orders-workbench" aria-label="Ozon 订单管理">{ordersHeading}<div role="alert" className="ozon-orders-error"><p>{error}</p><Button variant="outline" onClick={() => void loadStores()} size="compact">重试</Button></div></section>
-  if (!stores.length) return <section className="ozon-orders-page ozon-page" data-testid="ozon-orders-workbench" aria-label="Ozon 订单管理">{ordersHeading}<section className="ozon-orders-empty"><p>尚未添加 Ozon 门店，请前往桌面设置添加门店凭据。</p></section></section>
+  if (!stores.length) return <section className="ozon-orders-page ozon-page" data-testid="ozon-orders-workbench" aria-label="Ozon 订单管理">{ordersHeading}<section className="ozon-orders-empty"><p>尚未添加 Ozon 门店，请前往桌面设置添加门店凭据。</p><Button type="button" variant="outline" size="compact" onClick={onOpenDesktopSettings}>前往桌面设置</Button></section></section>
 
   const requirements = selected?.requirements ? requirementRows(selected.requirements) : []
   const orderTableColumns = <colgroup>
@@ -796,7 +796,7 @@ export function OzonOrdersFeature({ organizationId }: { organizationId: string }
         <div className="ozon-orders-table-sticky-header" data-testid="ozon-orders-table-sticky-header">
           <Table aria-label="Ozon 订单清单列标题" className="ozon-orders-table-header ozon-pages-table">
             {orderTableColumns}
-            <TableHeader><TableRow><TableHead className="ozon-order-sticky-id">货件号 / 订单号</TableHead><TableHead className="ozon-order-sticky-product">商品与 SKU</TableHead><TableHead>状态与时效</TableHead><TableHead>订单金额</TableHead><TableHead>配送与仓库</TableHead><TableHead>关键时间</TableHead><TableHead>操作</TableHead></TableRow></TableHeader>
+            <TableHeader><TableRow><TableHead className="ozon-order-sticky-id">货件号 / 订单号</TableHead><TableHead className="ozon-order-sticky-product">商品与 SKU</TableHead><TableHead>状态与时效</TableHead><TableHead className="num">订单金额</TableHead><TableHead>配送与仓库</TableHead><TableHead>关键时间</TableHead><TableHead>操作</TableHead></TableRow></TableHeader>
           </Table>
         </div>
         <div className="ozon-orders-table-body-scroll" data-testid="ozon-orders-table-scroll" ref={ordersTableBodyScrollRef} onScrollCapture={syncOrdersHeaderScroll}>

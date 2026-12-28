@@ -1,5 +1,5 @@
 /* 关键词页面只处理业务布局和响应式约束，颜色及控件状态沿用 COSS 主题。 */
-.ozon-keywords { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 20px; color: var(--foreground); }
+.ozon-keywords { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 0; color: var(--foreground); }
 .ozon-keywords-heading { display: flex; min-width: 0; align-items: end; justify-content: space-between; gap: 16px; }
 .ozon-keywords-heading h1 { margin: 0; font-size: 1.5rem; line-height: 1.25; }
 .ozon-keywords-heading p { margin: 4px 0 0; color: var(--muted-foreground); font-size: 13px; }
@@ -55,12 +55,11 @@
 .ozon-keywords-m3-table-frame > .ozon-keywords-table-wrap { min-width: 0; padding: 0; }
 .ozon-keywords-m3-table-frame > .ozon-keywords-pagination-bar { border: 0; border-top: 1px solid var(--border); border-radius: 0; }
 .ozon-keywords-chart-empty { display: grid; min-height: 180px; place-items: center; color: var(--muted-foreground); text-align: center; }
-.ozon-keywords-table-wrap [data-slot='table-head'] { background: var(--muted); border-bottom: 1px solid var(--border); }
-.ozon-keywords-table-wrap :is([aria-label='关键词表现表'],[aria-label='SKU 排名']) th { height: 40px; padding-block: 8px; vertical-align: middle; }
+.ozon-keywords-table-wrap :is([aria-label='关键词表现表'],[aria-label='SKU 排名']) th { vertical-align: middle; }
 .ozon-keywords-table-wrap thead { position: sticky; z-index: 4; top: 0; }
-.ozon-keywords-table-wrap th { background: var(--muted); }
 .ozon-keywords-table-wrap [data-slot='table-row']:hover { background: var(--muted); }
-.ozon-keywords-table-wrap .is-numeric { text-align: right; font-variant-numeric: tabular-nums; }
+.ozon-keywords-table-wrap .num { text-align: right !important; font-variant-numeric: tabular-nums; }
+.ozon-keywords-table-wrap .is-numeric { font-variant-numeric: tabular-nums; }
 .ozon-keywords-sku-cell { display: flex; min-width: 0; align-items: center; gap: 8px; }
 .ozon-keywords-sku-thumb { display: inline-grid; width: 40px; height: 40px; flex: 0 0 40px; place-items: center; overflow: hidden; border-radius: 8px; object-fit: cover; }
 .ozon-keywords-sku-thumb.is-empty { border: 1px solid var(--border); background: var(--muted); color: var(--muted-foreground); font-size: 11px; }
@@ -128,7 +127,7 @@
 .ozon-keywords-dialog h2 { font-size: 15px; }
 .ozon-keywords-dialog footer { display: flex; justify-content: end; gap: 8px; }
 @media (max-width: 700px) {
-  .ozon-keywords { gap: 12px; padding: 12px; }
+  .ozon-keywords { gap: 12px; padding: 0; }
   .ozon-keywords-heading { align-items: stretch; flex-direction: column; }
   .ozon-keywords-heading > * { width: 100%; min-width: 0; max-width: 100%; }
   .ozon-keywords-store [data-slot='select-trigger'] { width: 100%; }
@@ -196,7 +195,7 @@
 .ozon-keywords-table-frame > .ozon-keywords-table-wrap { padding: 0; }
 .ozon-keywords-table-frame [data-slot='pagination-bar'] { border: 0; border-top: 1px solid var(--border); border-radius: 0; }
 .ozon-keywords-table-wrap table { width: 100%; table-layout: fixed; }
-.ozon-keywords .ozon-keywords-table-wrap [data-slot='table-head'] { box-sizing: border-box; height: 40px !important; min-height: 40px; max-height: 40px; padding-block: 0; vertical-align: middle; white-space: nowrap; }
+.ozon-keywords .ozon-keywords-table-wrap [data-slot='table-head'] { vertical-align: middle; white-space: nowrap; }
 .ozon-keywords-table-wrap [data-slot='table-cell'],.ozon-keywords-table-wrap [data-slot='table-head'] { overflow-wrap: anywhere; }
 .ozon-keywords-filters [data-slot='input-control'],.ozon-keywords-filters [data-slot='select-trigger'] { min-height: var(--control-field-height); }
 .ozon-keywords-panel:has(.ozon-keywords-m3-table-frame) { gap: 12px; border: 0; border-radius: 0; background: transparent; padding: 0; }
@@ -206,3 +205,6 @@
 .ozon-keywords-ops [aria-label='采集运行记录'] th:nth-child(5),.ozon-keywords-ops [aria-label='采集运行记录'] td:nth-child(5) { width: 88px; }
 .ozon-keywords-ops [aria-label='采集运行记录'] td:nth-child(4),.ozon-keywords-ops [aria-label='采集运行记录'] td:nth-child(5),.ozon-keywords-ops [aria-label='采集运行记录'] td:nth-child(9) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ozon-keywords-batch-targets { max-width: 0; overflow-wrap: anywhere; white-space: normal; }
+
+/* 空结果保留表格行距，避免文案贴住粘性表头的底线。 */
+.ozon-keywords-table-wrap .ozon-keywords-empty-cell { padding: 40px 16px !important; text-align: center; vertical-align: middle !important; }

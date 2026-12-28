@@ -463,7 +463,7 @@ function skuVariantLabel(attributes: Record<string, unknown>) {
   return entries.map(([key, value]) => `${key}：${String(value)}`).join('；')
 }
 
-export function OzonOnlineProductsFeature({ organizationId }: { organizationId: string }) {
+export function OzonOnlineProductsFeature({ organizationId, onOpenDesktopSettings }: { organizationId: string; onOpenDesktopSettings: () => void }) {
   const [stores, setStores] = useState<Store[]>([])
   const [storeId, setStoreId] = useState('')
   const [products, setProducts] = useState<Product[]>([])
@@ -784,7 +784,7 @@ export function OzonOnlineProductsFeature({ organizationId }: { organizationId: 
       <h2>暂时无法读取 Ozon 门店列表</h2>
       <p>门店列表读取失败，请重试。{isDesktopMode() ? '当前门店' : '当前组织'}的门店配置状态暂不可用。</p>
       <Button type="button" variant="outline" onClick={() => void loadStores()} size="compact">重试</Button>
-    </div> : !stores.length ? <div className="ozon-empty-state" role="alert"><h2>尚未添加 Ozon 门店</h2><p>请在桌面设置中添加门店凭据。</p></div> : store && <div className="ozon-toolbar ozon-filter-row">
+    </div> : !stores.length ? <div className="ozon-empty-state" role="alert"><h2>尚未添加 Ozon 门店</h2><p>请在桌面设置中添加门店凭据。</p><Button type="button" variant="outline" size="compact" onClick={onOpenDesktopSettings}>前往桌面设置</Button></div> : store && <div className="ozon-toolbar ozon-filter-row">
           <div className="ozon-toolbar-fields">
             <Field className="ozon-toolbar-field">
               <FieldLabel>门店</FieldLabel>
@@ -832,7 +832,7 @@ export function OzonOnlineProductsFeature({ organizationId }: { organizationId: 
                 {productTableColumns}
                 <TableHeader><TableRow>
                   <TableHead className="ozon-sticky-name">商品名称</TableHead><TableHead className="ozon-sticky-code">商品编码</TableHead><TableHead className="ozon-sticky-status">商品状态</TableHead>
-                  <TableHead>商品SKU</TableHead><TableHead>价格信息</TableHead><TableHead>rFBS库存</TableHead><TableHead>评价</TableHead><TableHead>评级</TableHead><TableHead>内容评级</TableHead><TableHead>体积重量</TableHead><TableHead>创建日期</TableHead><TableHead>操作</TableHead>
+                  <TableHead>商品SKU</TableHead><TableHead>价格信息</TableHead><TableHead className="num">rFBS库存</TableHead><TableHead>评价</TableHead><TableHead>评级</TableHead><TableHead>内容评级</TableHead><TableHead>体积重量</TableHead><TableHead>创建日期</TableHead><TableHead>操作</TableHead>
                 </TableRow></TableHeader>
               </Table>
             </div>
@@ -853,7 +853,7 @@ export function OzonOnlineProductsFeature({ organizationId }: { organizationId: 
                   <div className="ozon-price-metric" data-testid="ozon-price-min-price"><span>最低价：</span><OzonMetricCell product={item} source="minPrice" value={priceMetricLabel(item.priceMetrics.minPrice)} /></div>
                   <div className="ozon-price-metric" data-testid="ozon-price-product-price"><span>商品价格：</span><OzonMetricCell product={item} source="productPrice" value={priceMetricLabel(item.priceMetrics.price)} /></div>
                 </div></TableCell>
-                <TableCell><OzonMetricCell product={item} source="rfbsStock" value={item.rfbsStock !== null ? integerQuantityLabel(item.rfbsStock) : '—'} /></TableCell>
+                <TableCell className="num"><OzonMetricCell product={item} source="rfbsStock" value={item.rfbsStock !== null ? integerQuantityLabel(item.rfbsStock) : '—'} /></TableCell>
                 <TableCell><div className="ozon-metric-cell ozon-centered-metric-cell"><span>—</span></div></TableCell>
                 <TableCell><div className="ozon-metric-cell ozon-centered-metric-cell"><span>—</span></div></TableCell>
                 <TableCell><div className="ozon-metric-cell ozon-centered-metric-cell"><span>—</span></div></TableCell>
