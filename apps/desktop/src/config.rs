@@ -25,7 +25,12 @@ impl Default for SyncConfig { fn default() -> Self { Self { interval_hours: 24, 
 #[serde(rename_all = "camelCase")]
 pub struct McpConfig { pub http_enabled: bool, pub bind_host: String, pub port: u16, pub bearer_token: Option<String> }
 
-impl Default for McpConfig { fn default() -> Self { Self { http_enabled: false, bind_host: "127.0.0.1".into(), port: 17890, bearer_token: None } } }
+impl Default for McpConfig { fn default() -> Self { Self { http_enabled: false, bind_host: "127.0.0.1".into(), port: default_mcp_port(), bearer_token: None } } }
+
+/// 开发构建使用独立端口，避免与正式版本机 MCP HTTP 服务冲突。
+const fn default_mcp_port() -> u16 {
+    if cfg!(feature = "dev-build") { 17891 } else { 17890 }
+}
 
 #[derive(Serialize)]
 pub struct MaskedConfig { pub ozon_store_name: Option<String>, pub ozon_client_id: Option<String>, pub ozon_api_key: Option<String>, pub mcp_token: Option<String> }
@@ -102,5 +107,13 @@ mod tests {
         let parsed: AppConfig = serde_json::from_str(r#"{"ui":{"closeAction":"quit"},"sync":{"intervalHours":6}}"#).unwrap();
         assert_eq!(parsed.ui.close_action, CloseAction::Quit);
         assert_eq!(parsed.sync.interval_hours, 6);
+    }
+    #[test]
+    fn default_mcp_port_matches_build_channel() {
+        assert_eq!(McpConfig::default().port, default_mcp_port());
+        #[cfg(feature = "dev-build")]
+        assert_eq!(McpConfig::default().port, 17891);
+        #[cfg(not(feature = "dev-build"))]
+        assert_eq!(McpConfig::default().port, 17890);
     }
 }

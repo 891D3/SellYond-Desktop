@@ -1,6 +1,6 @@
 //! 本机备份导出与校验恢复；归档路径限定在固定白名单内。
 use serde::{Deserialize, Serialize};
-use crate::db::Database;
+use crate::db::{prepare_restore_database, Database};
 use sha2::{Digest, Sha256};
 use std::{fs::{self, File, OpenOptions}, io::{self, Read, Write}, path::{Component, Path, PathBuf}};
 use zip::{write::SimpleFileOptions, ZipArchive, ZipWriter};
@@ -106,6 +106,7 @@ pub fn backup_restore(archive_path: &Path, root: &Path, database: &Database) -> 
         }
         let archive_names = seen.iter().filter(|name| name.as_str() != "manifest.json").cloned().collect::<std::collections::BTreeSet<_>>();
         if !manifest_names.contains("sellyond.sqlite3") || manifest_names != archive_names { return Err(io::Error::new(io::ErrorKind::InvalidData, "manifest 与归档文件清单不一致")); }
+        prepare_restore_database(&stage.join("sellyond.sqlite3")).map_err(|error| io::Error::new(io::ErrorKind::InvalidData, format!("恢复数据库完整性或 schema 校验失败: {error}")))?;
         // 暂存校验成功后才替换文件；若任一步失败，按反序恢复原有文件。
         fs::create_dir_all(root)?;
         let old = stage.join(".previous"); fs::create_dir_all(&old)?;
@@ -137,8 +138,38 @@ pub fn backup_restore(archive_path: &Path, root: &Path, database: &Database) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn synthetic_archive(database: &Path, destination: &Path) {
+        let (bytes, sha256) = hash_file(database).unwrap();
+        let manifest = serde_json::to_vec(&Manifest { schema_version: 1, files: vec![FileRecord { path: "sellyond.sqlite3".into(), bytes, sha256 }] }).unwrap();
+        let mut archive = ZipWriter::new(File::create(destination).unwrap());
+        archive.start_file("sellyond.sqlite3", SimpleFileOptions::default()).unwrap();
+        let mut input = File::open(database).unwrap(); io::copy(&mut input, &mut archive).unwrap();
+        archive.start_file("manifest.json", SimpleFileOptions::default()).unwrap(); archive.write_all(&manifest).unwrap(); archive.finish().unwrap();
+    }
+
+    #[test] fn restoring_v1_backup_upgrades_schema_and_preserves_business_rows() {
+        let dir=tempfile::tempdir().unwrap(); let root=dir.path().join("data"); fs::create_dir_all(&root).unwrap();
+        let old=dir.path().join("v1.sqlite3"); let connection=rusqlite::Connection::open(&old).unwrap();
+        connection.execute_batch(include_str!("../migrations/001_init.sql")).unwrap();
+        connection.execute_batch("CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY,applied_at TEXT NOT NULL); INSERT INTO schema_migrations VALUES(1,'synthetic'); INSERT INTO organizations(id,name) VALUES('local','Old synthetic'); INSERT INTO channel_accounts(id,organization_id,name) VALUES('store','local','Store'); INSERT INTO dim_skus(organization_id,store_id,sku,product_name,listing_status) VALUES('local','store','sku','Synthetic SKU','active'); INSERT INTO collection_runs(run_id,organization_id,store_id,source_type,snapshot_date,collector_version,started_at) VALUES('run','local','store','daily_full','2026-12-27','1','2026-12-27T00:00:00Z'); INSERT INTO fact_sku_window_snapshot(organization_id,store_id,run_id,sku,window_start,window_end,buyers_searched,ordered_items,captured_at) VALUES('local','store','run','sku','2026-12-20','2026-12-27',4,2,'2026-12-27');").unwrap(); drop(connection);
+        let database=Database::open(root.join("sellyond.sqlite3")).unwrap(); let archive=dir.path().join("v1.zip"); synthetic_archive(&old,&archive);
+        backup_restore(&archive,&root,&database).unwrap();
+        let (name,currency):(String,String)=database.with_connection(|c|c.query_row("SELECT o.name,f.currency FROM organizations o JOIN fact_sku_window_snapshot f ON f.organization_id=o.id",[],|r|Ok((r.get(0)?,r.get(1)?)))).unwrap();
+        assert_eq!(name,"Old synthetic"); assert_eq!(currency,"CNY"); assert_eq!(database.health().unwrap().migration_version,3);
+    }
+
+    #[test] fn future_schema_backup_is_rejected_without_replacing_current_database() {
+        let dir=tempfile::tempdir().unwrap(); let root=dir.path().join("data"); fs::create_dir_all(&root).unwrap();
+        let current_path=root.join("sellyond.sqlite3"); let database=Database::open(&current_path).unwrap();
+        database.execute("INSERT INTO organizations(id,name) VALUES('local','Current')",&[]).unwrap();
+        let future=dir.path().join("future.sqlite3"); let future_db=Database::open(&future).unwrap(); future_db.execute("INSERT INTO schema_migrations(version,applied_at) VALUES(99,'future')",&[]).unwrap(); drop(future_db);
+        let archive=dir.path().join("future.zip"); synthetic_archive(&future,&archive);
+        assert!(backup_restore(&archive,&root,&database).is_err());
+        let name:String=database.with_connection(|c|c.query_row("SELECT name FROM organizations WHERE id='local'",[],|r|r.get(0))).unwrap();
+        assert_eq!(name,"Current"); assert_eq!(database.health().unwrap().migration_version,3);
+    }
     #[test] fn default_export_omits_config_secrets() { let dir = tempfile::tempdir().unwrap(); let db = dir.path().join("source.db"); rusqlite::Connection::open(&db).unwrap().execute_batch("CREATE TABLE t(v); INSERT INTO t VALUES(1);").unwrap(); let media=dir.path().join("media"); let imports=dir.path().join("imports"); fs::create_dir_all(&media).unwrap(); fs::create_dir_all(&imports).unwrap(); let config=dir.path().join("config.json"); fs::write(&config,"secret").unwrap(); let out=dir.path().join("backup.zip"); backup_export(&db,&media,&imports,&config,&out,false).unwrap(); let mut zip=ZipArchive::new(File::open(out).unwrap()).unwrap(); assert!(zip.by_name("config.json").is_err()); assert!(zip.by_name("manifest.json").is_ok()); }
     #[test] fn tamper_is_rejected_without_touching_database() { let dir=tempfile::tempdir().unwrap(); let root=dir.path().join("data"); fs::create_dir_all(&root).unwrap(); let db_path=root.join("sellyond.sqlite3"); let database=Database::open(&db_path).unwrap(); database.execute("INSERT INTO organizations(id,name) VALUES('test','A')",&[]).unwrap(); let media=root.join("media"); let imports=root.join("imports"); fs::create_dir_all(&media).unwrap(); fs::create_dir_all(&imports).unwrap(); let backup=dir.path().join("backup.zip"); backup_export(&db_path,&media,&imports,&root.join("config.json"),&backup,false).unwrap(); let bad=dir.path().join("bad.zip"); let mut out=ZipWriter::new(File::create(&bad).unwrap()); let mut input=ZipArchive::new(File::open(&backup).unwrap()).unwrap(); for i in 0..input.len(){let mut entry=input.by_index(i).unwrap();let name=entry.name().unwrap().to_string();let mut bytes=Vec::new();entry.read_to_end(&mut bytes).unwrap();if name=="sellyond.sqlite3"{bytes.push(0);}out.start_file(name,SimpleFileOptions::default()).unwrap();out.write_all(&bytes).unwrap();}out.finish().unwrap();assert!(backup_restore(&bad,&root,&database).is_err());let value:String=database.with_connection(|c|c.query_row("SELECT name FROM organizations WHERE id='test'",[],|r|r.get(0))).unwrap();assert_eq!(value,"A"); }
     #[test] fn zip_slip_is_rejected() { let dir=tempfile::tempdir().unwrap(); let root=dir.path().join("data");fs::create_dir_all(&root).unwrap();let database=Database::open(root.join("sellyond.sqlite3")).unwrap();let bad=dir.path().join("bad.zip"); let mut out=ZipWriter::new(File::create(&bad).unwrap());out.start_file("../escape",SimpleFileOptions::default()).unwrap();out.write_all(b"no").unwrap();out.finish().unwrap();assert!(backup_restore(&bad,&root,&database).is_err());assert!(!dir.path().join("escape").exists()); }
-    #[test] fn restoring_active_database_reopens_connection_without_stale_wal() { let dir=tempfile::tempdir().unwrap();let root=dir.path().join("data");fs::create_dir_all(&root).unwrap();let db_path=root.join("sellyond.sqlite3");let database=Database::open(&db_path).unwrap();database.execute("INSERT INTO organizations(id,name) VALUES('test','A')",&[]).unwrap();let media=root.join("media");let imports=root.join("imports");fs::create_dir_all(&media).unwrap();fs::create_dir_all(&imports).unwrap();let archive=dir.path().join("backup.zip");backup_export(&db_path,&media,&imports,&root.join("config.json"),&archive,false).unwrap();database.execute("UPDATE organizations SET name='B' WHERE id='test'",&[]).unwrap();assert!(db_path.with_file_name("sellyond.sqlite3-wal").exists());backup_restore(&archive,&root,&database).unwrap();let name:String=database.with_connection(|c|c.query_row("SELECT name FROM organizations WHERE id='test'",[],|r|r.get(0))).unwrap();assert_eq!(name,"A");let health=database.health().unwrap();assert!(health.foreign_keys);assert_eq!(health.journal_mode,"wal");assert_eq!(health.synchronous,1); }
+    #[test] fn restoring_active_database_reopens_connection_without_stale_wal() { let dir=tempfile::tempdir().unwrap();let root=dir.path().join("data");fs::create_dir_all(&root).unwrap();let db_path=root.join("sellyond.sqlite3");let database=Database::open(&db_path).unwrap();database.execute("INSERT INTO organizations(id,name) VALUES('test','A')",&[]).unwrap();let media=root.join("media");let imports=root.join("imports");fs::create_dir_all(&media).unwrap();fs::create_dir_all(&imports).unwrap();let archive=dir.path().join("backup.zip");backup_export(&db_path,&media,&imports,&root.join("config.json"),&archive,false).unwrap();database.execute("UPDATE organizations SET name='B' WHERE id='test'",&[]).unwrap();assert!(db_path.with_file_name("sellyond.sqlite3-wal").exists());backup_restore(&archive,&root,&database).unwrap();let name:String=database.with_connection(|c|c.query_row("SELECT name FROM organizations WHERE id='test'",[],|r|r.get(0))).unwrap();assert_eq!(name,"A");let health=database.health().unwrap();assert!(health.foreign_keys);assert_eq!(health.journal_mode,"wal");assert_eq!(health.synchronous,1);assert_eq!(health.migration_version,3); }
 }

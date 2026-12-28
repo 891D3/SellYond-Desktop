@@ -311,8 +311,11 @@ pub fn run() {
         if let Ok(database) = db::Database::open(root.join("sellyond.sqlite3")) { mcp::stdio(Arc::new(database), env!("CARGO_PKG_VERSION")); }
         return;
     }
-    tauri::Builder::default()
-        .plugin(tauri_plugin_updater::Builder::new().build())
+    let builder = tauri::Builder::default();
+    // 开发版不注册 updater 插件，避免误连正式更新源或安装正式构建。
+    #[cfg(not(feature = "dev-build"))]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    builder
         .setup(|app| {
             let app_data_dir = app.path().app_data_dir()?;
             let paths = storage::StoragePaths::initialize(app_data_dir)?;
