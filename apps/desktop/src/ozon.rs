@@ -29,18 +29,19 @@ impl OzonClient {
         Ok(Self { client, root, client_id: client_id.into(), api_key: api_key.into() })
     }
     fn post(&self, path: &str, body: &Value) -> Result<Value, String> {
-        let url = self.root.join(path.trim_start_matches('/')).map_err(|_| "Ozon API 地址无效")?;
+        let endpoint = path.trim_start_matches('/');
+        let url = self.root.join(endpoint).map_err(|_| "Ozon API 地址无效")?;
         for attempt in 0..4 {
             let result = self.client.post(url.clone()).header("Client-Id", &self.client_id).header("Api-Key", &self.api_key).header(header::CONTENT_TYPE, "application/json").json(body).send();
             match result {
                 Ok(response) if response.status() == StatusCode::TOO_MANY_REQUESTS || response.status().is_server_error() => {
                     let status = response.status();
-                    let diagnostic = upstream_error(response, &self.client_id, &self.api_key);
+                    let diagnostic = upstream_error("POST", path, response, &self.client_id, &self.api_key);
                     if status.is_client_error() { return Err(diagnostic); }
                     if attempt == 3 { return Err(diagnostic); }
                     std::thread::sleep(Duration::from_millis(250 * (1_u64 << attempt)));
                 }
-                Ok(response) if !response.status().is_success() => return Err(upstream_error(response, &self.client_id, &self.api_key)),
+                Ok(response) if !response.status().is_success() => return Err(upstream_error("POST", path, response, &self.client_id, &self.api_key)),
                 Ok(response) => return response.json::<Value>().map_err(|_| "Ozon API 响应格式无效".into()),
                 Err(error) if attempt < 3 => {
                     if error.is_timeout() { return Err("Ozon API 请求超时（20 秒）".into()); }
@@ -51,43 +52,174 @@ impl OzonClient {
         }
         Err("Ozon API 暂时不可用".into())
     }
-    fn pages(&self, path: &str, make_body: impl Fn(i64) -> Value) -> Result<Vec<Value>, String> {
-        let mut offset = 0;
+    /// Ozon v4 posting 列表使用 cursor/has_next，不接受 v3 的 offset/result envelope。
+    fn posting_pages(&self, since: &str, to: &str) -> Result<Vec<Value>, String> {
+        let mut cursor = String::new();
         let mut result = Vec::new();
         loop {
-            let value = self.post(path, &make_body(offset))?;
-            let rows = value.pointer("/result").and_then(Value::as_array)
-                .or_else(|| value.pointer("/result/items").and_then(Value::as_array))
-                .or_else(|| value.pointer("/result/postings").and_then(Value::as_array))
-                .cloned().unwrap_or_default();
-            let count = rows.len(); result.extend(rows);
-            if count == 0 || count < 1000 { break; }
-            offset += count as i64;
-            if offset > 1_000_000 { return Err("Ozon 分页数量超过上限".into()); }
+            let body = json!({
+                "filter": { "since": since, "to": to },
+                "sort_dir": "ASC", "cursor": cursor, "limit": 100,
+                "with": { "analytics_data": true, "financial_data": true, "barcodes": true, "legal_info": false }
+            });
+            let value = self.post("/v4/posting/fbs/list", &body)?;
+            let postings = value.get("postings").and_then(Value::as_array).ok_or("Ozon 订单列表响应格式无效")?;
+            let has_next = value.get("has_next").and_then(Value::as_bool).ok_or("Ozon 订单列表响应格式无效")?;
+            result.extend(postings.iter().cloned());
+            if !has_next { break; }
+            let next = value.get("cursor").and_then(Value::as_str).filter(|value| !value.is_empty()).ok_or("Ozon 订单分页游标无效")?;
+            if next == cursor { return Err("Ozon 订单分页游标未前进".into()); }
+            cursor = next.to_owned();
+            if result.len() > 1_000_000 { return Err("Ozon 订单分页数量超过上限".into()); }
         }
         Ok(result)
     }
 
+    /// Ozon v3 FBS detail 是补齐列表响应金额与商品行的只读查询。
+    fn posting_detail(&self, posting_number: &str) -> Result<Value, String> {
+        let value = self.post("/v3/posting/fbs/get", &json!({
+            "posting_number": posting_number,
+            "with": { "analytics_data": true, "financial_data": true, "barcodes": true, "legal_info": false }
+        }))?;
+        value.get("result").filter(|result| result.is_object()).cloned().or_else(|| value.as_object().map(|_| value.clone())).ok_or_else(|| "Ozon 订单详情响应格式无效".into())
+    }
     /// Ozon 商品列表使用响应给出的不透明 last_id 游标，不能通过页大小推造下一游标。
-    fn product_pages(&self) -> Result<Vec<Value>, String> {
+    fn product_pages(&self) -> Result<(Vec<Value>, usize), String> {
         let mut cursor = String::new();
         let mut result = Vec::new();
+        let mut page_count = 0;
         loop {
             let value = self.post("/v3/product/list", &json!({"filter":{"visibility":"ALL"},"last_id":cursor,"limit":1000}))?;
             let items = value.pointer("/result/items").and_then(Value::as_array).cloned().unwrap_or_default();
             if items.is_empty() { break; }
+            page_count += 1;
             result.extend(items);
             let next = value.pointer("/result/last_id").and_then(Value::as_str).unwrap_or_default().to_owned();
             if next.is_empty() || next == cursor { break; }
             cursor = next;
             if result.len() > 1_000_000 { return Err("Ozon 商品分页数量超过上限".into()); }
         }
+        Ok((result, page_count))
+    }
+
+    /// 按已核验的 v3 info/list 合同批量读取商品名称与图片。
+    fn product_info(&self, product_ids: &[String]) -> Result<std::collections::HashMap<String, Value>, String> {
+        let mut result = std::collections::HashMap::new();
+        for batch in product_ids.chunks(1000) {
+            let value = self.post("/v3/product/info/list", &json!({"product_id":batch}))?;
+            let items = value.get("items").and_then(Value::as_array).ok_or("Ozon 商品详情响应格式无效")?;
+            if items.len() > 1000 { return Err("Ozon 商品详情数量超过上限".into()); }
+            for item in items {
+                let id = item.get("id").or_else(|| item.get("product_id")).and_then(numeric_id).ok_or("Ozon 商品详情缺少 ID")?;
+                result.insert(id, item.clone());
+            }
+        }
         Ok(result)
+    }
+
+    /// v5 prices 以 product_id 批量查询并继续使用上游不透明 cursor。
+    fn product_prices(&self, product_ids: &[String]) -> Result<std::collections::HashMap<String, Value>, String> {
+        let mut result = std::collections::HashMap::new();
+        for batch in product_ids.chunks(100) {
+            let mut cursor = String::new();
+            let mut seen = std::collections::HashSet::new();
+            loop {
+                let value = self.post("/v5/product/info/prices", &json!({"cursor":cursor,"filter":{"product_id":batch,"visibility":"ALL"},"limit":100}))?;
+                let items = value.get("items").and_then(Value::as_array).ok_or("Ozon 商品价格响应格式无效")?;
+                if items.len() > 100 { return Err("Ozon 商品价格数量超过上限".into()); }
+                for item in items {
+                    let id = item.get("product_id").and_then(numeric_id).ok_or("Ozon 商品价格缺少 ID")?;
+                    result.insert(id, item.clone());
+                }
+                let next = value.get("cursor").and_then(Value::as_str).ok_or("Ozon 商品价格游标无效")?;
+                if next.is_empty() { break; }
+                if next == cursor || !seen.insert(next.to_owned()) { return Err("Ozon 商品价格游标未前进".into()); }
+                cursor = next.to_owned();
+                if seen.len() >= 100 { return Err("Ozon 商品价格分页超过上限".into()); }
+            }
+        }
+        Ok(result)
+    }
+
+    /// 读取 v4 FBS/rFBS/FBP 库存；只有 API 明确返回 stocks 数组时才计算库存。
+    fn product_stocks(&self, product_ids: &[String]) -> Result<std::collections::HashMap<String, Value>, String> {
+        let mut result = std::collections::HashMap::new();
+        for batch in product_ids.chunks(1000) {
+            let mut cursor = String::new();
+            let mut seen = std::collections::HashSet::new();
+            loop {
+                let value = self.post("/v4/product/info/stocks", &json!({"cursor":cursor,"filter":{"product_id":batch,"visibility":"ALL"},"limit":1000}))?;
+                let items = value.get("items").and_then(Value::as_array).ok_or("Ozon 商品库存响应格式无效")?;
+                if items.len() > 1000 { return Err("Ozon 商品库存数量超过上限".into()); }
+                for item in items {
+                    let id = item.get("product_id").and_then(numeric_id).ok_or("Ozon 商品库存缺少 ID")?;
+                    if item.get("stocks").and_then(Value::as_array).is_none() { return Err("Ozon 商品库存字段缺失".into()); }
+                    result.insert(id, item.clone());
+                }
+                let next = value.get("cursor").and_then(Value::as_str).ok_or("Ozon 商品库存游标无效")?;
+                if next.is_empty() { break; }
+                if next == cursor || !seen.insert(next.to_owned()) { return Err("Ozon 商品库存游标未前进".into()); }
+                cursor = next.to_owned();
+                if seen.len() >= 100 { return Err("Ozon 商品库存分页超过上限".into()); }
+            }
+        }
+        Ok(result)
+    }
+
+    /// 从创建态 rFBS 仓库中按 Ozon SKU 汇总 free_stock，和 FBS/FBO 库存隔离。
+    fn rfbs_stocks(&self, skus: &[String]) -> Result<std::collections::HashMap<String, i64>, String> {
+        let mut cursor = String::new();
+        let mut seen = std::collections::HashSet::new();
+        let mut active = std::collections::HashSet::new();
+        loop {
+            let value = self.post("/v2/warehouse/list", &json!({"limit":100,"cursor":cursor}))?;
+            let warehouses = value.get("warehouses").and_then(Value::as_array).ok_or("Ozon 仓库响应格式无效")?;
+            if warehouses.len() > 100 { return Err("Ozon 仓库数量超过上限".into()); }
+            for warehouse in warehouses {
+                if warehouse.get("is_rfbs").and_then(Value::as_bool) == Some(true) && warehouse.get("status").and_then(Value::as_str) == Some("created") {
+                    active.insert(warehouse.get("warehouse_id").and_then(numeric_id).ok_or("Ozon 仓库缺少 ID")?);
+                }
+            }
+            let has_next = value.get("has_next").and_then(Value::as_bool).ok_or("Ozon 仓库分页状态无效")?;
+            if !has_next { break; }
+            let next = value.get("cursor").and_then(Value::as_str).filter(|value| !value.is_empty()).ok_or("Ozon 仓库游标无效")?;
+            if next == cursor || !seen.insert(next.to_owned()) { return Err("Ozon 仓库分页游标未前进".into()); }
+            cursor = next.to_owned();
+            if seen.len() >= 100 { return Err("Ozon 仓库分页超过上限".into()); }
+        }
+        if active.is_empty() || skus.is_empty() { return Ok(std::collections::HashMap::new()); }
+        let expected = skus.iter().cloned().collect::<std::collections::HashSet<_>>();
+        let mut totals = std::collections::HashMap::new();
+        for batch in skus.chunks(1000) {
+            let mut cursor = String::new();
+            let mut seen = std::collections::HashSet::new();
+            loop {
+                let value = self.post("/v2/product/info/stocks-by-warehouse/fbs", &json!({"cursor":cursor,"limit":1000,"sku":batch}))?;
+                let products = value.get("products").and_then(Value::as_array).ok_or("Ozon 仓库库存响应格式无效")?;
+                if products.len() > 1000 { return Err("Ozon 仓库库存数量超过上限".into()); }
+                for product in products {
+                    let sku = product.get("sku").and_then(numeric_id).ok_or("Ozon 仓库库存缺少 SKU")?;
+                    if !expected.contains(&sku) { continue; }
+                    let warehouse_id = product.get("warehouse_id").and_then(numeric_id).ok_or("Ozon 仓库库存缺少仓库 ID")?;
+                    if !active.contains(&warehouse_id) { continue; }
+                    let free_stock = product.get("free_stock").and_then(amount_count).ok_or("Ozon rFBS 可售库存无效")?;
+                    let total = totals.entry(sku).or_insert(0_i64);
+                    *total = total.checked_add(free_stock).ok_or("Ozon rFBS 可售库存超过上限")?;
+                }
+                let has_next = value.get("has_next").and_then(Value::as_bool).ok_or("Ozon 仓库库存分页状态无效")?;
+                if !has_next { break; }
+                let next = value.get("cursor").and_then(Value::as_str).filter(|value| !value.is_empty()).ok_or("Ozon 仓库库存游标无效")?;
+                if next == cursor || !seen.insert(next.to_owned()) { return Err("Ozon 仓库库存分页游标未前进".into()); }
+                cursor = next.to_owned();
+                if seen.len() >= 100 { return Err("Ozon 仓库库存分页超过上限".into()); }
+            }
+        }
+        Ok(totals)
     }
 }
 
 /// 只从 Ozon 错误 JSON 中提取受限 code/message，并确保店铺凭据不会进入 IPC 错误。
-fn upstream_error(response: reqwest::blocking::Response, client_id: &str, api_key: &str) -> String {
+fn upstream_error(method: &str, path: &str, response: reqwest::blocking::Response, client_id: &str, api_key: &str) -> String {
     let status = response.status().as_u16();
     let body = response.text().unwrap_or_default();
     let parsed = serde_json::from_str::<Value>(&body).unwrap_or(Value::Null);
@@ -96,7 +228,7 @@ fn upstream_error(response: reqwest::blocking::Response, client_id: &str, api_ke
         .map(|value| safe_error_code(&value)).filter(|value| !value.is_empty());
     let message = parsed.get("message").or_else(|| parsed.get("error_description")).or_else(|| parsed.get("error").and_then(|error| error.get("message")))
         .and_then(Value::as_str).map(|value| safe_error_message(value, client_id, api_key));
-    let mut details = format!("Ozon API HTTP {status}");
+    let mut details = format!("Ozon API {method} {} · HTTP {status}", path.split(['?', '#']).next().unwrap_or(path));
     if let Some(code) = code { details.push_str(&format!(" · code {code}")); }
     if let Some(message) = message.filter(|value| !value.is_empty()) { details.push_str(&format!(" · {message}")); }
     details
@@ -111,23 +243,31 @@ fn safe_error_code(value: &str) -> String {
 fn safe_error_message(value: &str, client_id: &str, api_key: &str) -> String {
     let mut safe = value.chars().filter(|character| !character.is_control()).take(320).collect::<String>();
     // 先遮蔽标准授权头及 Bearer 值，再处理配置中的凭证原文。
-    for header in ["Authorization:", "Api-Key:", "Client-Id:"] {
+    for header in ["Authorization", "Api-Key", "Client-Id"] {
         while let Some(start) = find_ascii_case_insensitive(&safe, header) {
             let value_start = start + header.len();
-            let next_header = ["Authorization:", "Api-Key:", "Client-Id:"]
+            let after = &safe[value_start..];
+            let Some(delimiter) = after.find(|ch: char| !ch.is_ascii_whitespace() && !matches!(ch, ':' | '=')) else { break };
+            let token_start = value_start + delimiter;
+            let next_header = ["Authorization", "Api-Key", "Client-Id"]
                 .iter().filter_map(|next| find_ascii_case_insensitive(&safe[value_start..], next).map(|index| value_start + index)).min();
-            let value_end = next_header.unwrap_or(safe.len());
-            safe.replace_range(start..value_end, "[已隐藏] ");
+            let value_end = next_header.unwrap_or_else(|| safe[token_start..].find(char::is_whitespace).map(|index| token_start + index).unwrap_or(safe.len()));
+            safe.replace_range(start..value_end, "[已隐藏]");
         }
     }
     while let Some(start) = find_ascii_case_insensitive(&safe, "Bearer ") {
         let token_start = start + "Bearer ".len();
         let token_end = safe[token_start..].find(char::is_whitespace).map(|index| token_start + index).unwrap_or(safe.len());
-        safe.replace_range(token_start..token_end, "[已隐藏]");
+        safe.replace_range(start..token_end, "[已隐藏]");
     }
     for secret in [client_id, api_key].into_iter().filter(|secret| !secret.is_empty()) {
-        safe = safe.replace(secret, "[已隐藏]");
-        safe = safe.replace(&secret.to_ascii_lowercase(), "[已隐藏]");
+        if secret.is_ascii() {
+            while let Some(start) = find_ascii_case_insensitive(&safe, secret) {
+                safe.replace_range(start..start + secret.len(), "[已隐藏]");
+            }
+        } else {
+            safe = safe.replace(secret, "[已隐藏]");
+        }
     }
     safe
 }
@@ -138,32 +278,77 @@ fn find_ascii_case_insensitive(value: &str, needle: &str) -> Option<usize> {
 }
 
 pub fn sync(db: &Database, config: &AppConfig, media_root: &Path, base_url: Option<&str>) -> Result<Value, String> {
+    sync_operation(db, config, media_root, base_url, "ozon", |db, client, media_root, store| {
+        let orders = sync_orders_inner(db, client, store);
+        let products = sync_products_inner(db, client, media_root, store);
+        match (orders, products) {
+            (Ok(orders), Ok((products,product_pages))) => Ok(json!({"orders":orders,"products":products,"pageCount":product_pages})),
+            (Err(_), Err(_)) => Err("Ozon 订单与商品同步均未完成".into()),
+            (Err(_), Ok(_)) => Err("Ozon 订单同步未完成".into()),
+            (Ok(_), Err(_)) => Err("Ozon 商品同步未完成".into()),
+        }
+    })
+}
+
+pub fn sync_orders(db: &Database, config: &AppConfig, media_root: &Path, base_url: Option<&str>) -> Result<Value, String> {
+    sync_operation(db, config, media_root, base_url, "ozon_orders", |db, client, _media_root, store| {
+        Ok(json!({"orders":sync_orders_inner(db, client, store)?}))
+    })
+}
+
+pub fn sync_products(db: &Database, config: &AppConfig, media_root: &Path, base_url: Option<&str>) -> Result<Value, String> {
+    sync_operation(db, config, media_root, base_url, "ozon_products", |db, client, media_root, store| {
+        let (products,page_count)=sync_products_inner(db, client, media_root, store)?;
+        Ok(json!({"products":products,"pageCount":page_count}))
+    })
+}
+
+fn sync_operation(
+    db: &Database, config: &AppConfig, media_root: &Path, base_url: Option<&str>, source: &str,
+    operation: impl FnOnce(&Database, &OzonClient, &Path, &str) -> Result<Value, String>,
+) -> Result<Value, String> {
     let client = if let Some(base) = base_url { OzonClient::new(base, config.ozon_client_id.as_deref().unwrap_or_default(), config.ozon_api_key.as_deref().unwrap_or_default())? } else { OzonClient::from_config(config)? };
     let store_id = "ozon";
     db.with_connection(|c| {
         c.execute("INSERT INTO organizations(id,name) VALUES('local','本地组织') ON CONFLICT(id) DO NOTHING", [])?;
         c.execute("INSERT INTO channel_accounts(id,organization_id,name,platform,status) VALUES(?1,'local',?2,'ozon','active') ON CONFLICT(organization_id,id) DO UPDATE SET name=excluded.name", params![store_id, config.ozon_store_name.as_deref().unwrap_or("Ozon")])?;
-        c.execute("INSERT INTO sync_state(organization_id,source,status,started_at) VALUES('local','ozon','running',?1) ON CONFLICT(organization_id,source) DO UPDATE SET status='running',started_at=excluded.started_at,error_code=NULL,updated_at=CURRENT_TIMESTAMP", [Utc::now().to_rfc3339()])?;
+        c.execute("INSERT INTO sync_state(organization_id,source,status,started_at) VALUES('local',?1,'running',?2) ON CONFLICT(organization_id,source) DO UPDATE SET status='running',started_at=excluded.started_at,error_code=NULL,updated_at=CURRENT_TIMESTAMP", params![source,Utc::now().to_rfc3339()])?;
         Ok(())
     }).map_err(|_| "无法准备本地同步状态".to_owned())?;
-    let outcome = sync_inner(db, &client, media_root, store_id);
+    let outcome = operation(db, &client, media_root, store_id);
     let now = Utc::now().to_rfc3339();
     let (status, error) = if outcome.is_ok() { ("succeeded", None) } else { ("failed", Some("sync_failed")) };
     let _ = db.with_connection(|c| {
-        c.execute("UPDATE sync_state SET status=?1,finished_at=?2,last_success_at=CASE WHEN ?1='succeeded' THEN ?2 ELSE last_success_at END,error_code=?3,updated_at=CURRENT_TIMESTAMP WHERE organization_id='local' AND source='ozon'", params![status,now,error])?;
-        c.execute("INSERT INTO sync_events(id,organization_id,source,event_type,occurred_at,details_json) VALUES(?1,'local','ozon',?2,?3,?4)", params![format!("sync-{now}"),status,now,json!({"ok":outcome.is_ok()}).to_string()])?;
+        c.execute("UPDATE sync_state SET status=?1,finished_at=?2,last_success_at=CASE WHEN ?1='succeeded' THEN ?2 ELSE last_success_at END,error_code=?3,updated_at=CURRENT_TIMESTAMP WHERE organization_id='local' AND source=?4", params![status,now,error,source])?;
+        c.execute("INSERT INTO sync_events(id,organization_id,source,event_type,occurred_at,details_json) VALUES(?1,'local',?2,?3,?4,?5)", params![format!("sync-{source}-{now}"),source,status,now,json!({"ok":outcome.is_ok()}).to_string()])?;
         Ok(())
     });
     outcome
 }
 
-fn sync_inner(db: &Database, client: &OzonClient, media_root: &Path, store: &str) -> Result<Value, String> {
-    let orders = client.pages("/v3/posting/fbs/list", |offset| json!({"filter":{"since":"2020-01-01T00:00:00Z","to":Utc::now().to_rfc3339(),"status":""},"limit":1000,"offset":offset}))?;
+fn sync_orders_inner(db: &Database, client: &OzonClient, store: &str) -> Result<usize, String> {
+    let mut order_start = chrono::DateTime::parse_from_rfc3339("2020-01-01T00:00:00Z").expect("固定日期有效").with_timezone(&Utc);
+    let order_end = Utc::now();
+    let mut orders = Vec::new();
+    while order_start < order_end {
+        let next_boundary = order_start + chrono::Duration::days(90);
+        let order_window_end = if next_boundary < order_end { next_boundary } else { order_end };
+        orders.extend(client.posting_pages(&order_start.to_rfc3339(), &order_window_end.to_rfc3339())?);
+        order_start = order_window_end;
+        if orders.len() > 1_000_000 { return Err("Ozon 订单数量超过上限".into()); }
+    }
     let mut order_count = 0;
     for item in orders {
         let posting = item["posting_number"].as_str().ok_or("Ozon 订单缺少单号")?;
-        let status = item["status"].as_str().unwrap_or("unknown");
+        let listed_amount = item.get("products_amount").and_then(amount_minor).or_else(|| item["products_amount_minor"].as_i64());
+        let listed_currency = item["currency_code"].as_str();
+        let detail = if listed_amount.is_none() || listed_currency.is_none() { Some(client.posting_detail(posting)?) } else { None };
+        let status = detail.as_ref().and_then(|value| value["status"].as_str()).or_else(|| item["status"].as_str()).unwrap_or("unknown");
         let normalized = normalize_order_status(status);
+        let products = item["products"].as_array().filter(|products| !products.is_empty()).or_else(|| detail.as_ref().and_then(|value| value["products"].as_array()));
+        let products_total = products.and_then(|products| sum_order_products(products));
+        let products_amount_minor = listed_amount.or_else(|| detail.as_ref().and_then(|value| value.get("products_amount")).and_then(amount_minor)).or_else(|| products_total.as_ref().map(|(amount,_)|*amount));
+        let currency_code = listed_currency.or_else(|| detail.as_ref().and_then(|value| value["currency_code"].as_str())).or_else(|| products_total.as_ref().map(|(_,currency)|currency.as_str()));
         db.with_connection(|c| {
             let previous = c.query_row("SELECT raw_status,normalized_status FROM channel_order_postings WHERE organization_id='local' AND channel_account_id=?1 AND posting_number=?2", params![store,posting], |r| Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?))).optional()?;
             let observed = Utc::now().to_rfc3339();
@@ -173,37 +358,95 @@ fn sync_inner(db: &Database, client: &OzonClient, media_root: &Path, store: &str
                     c.execute("INSERT INTO channel_order_status_events(id,organization_id,channel_account_id,posting_id,from_raw_status,to_raw_status,from_normalized_status,to_normalized_status,transition_kind,source,observed_at) VALUES(?1,'local',?2,?3,?4,?5,?6,?7,'sync','manual_sync',?8)", params![event_id,store,posting,old_raw,status,old_normalized,normalized,observed])?;
                 }
             }
-            c.execute("INSERT INTO channel_order_postings(id,organization_id,channel_account_id,posting_number,order_number,raw_status,normalized_status,products_amount_minor,currency_code,observed_at,financial_data_json) VALUES(?1,'local',?2,?3,?4,?5,?6,?7,?8,?9,?10) ON CONFLICT(organization_id,channel_account_id,posting_number) DO UPDATE SET raw_status=excluded.raw_status,normalized_status=excluded.normalized_status,order_number=excluded.order_number,products_amount_minor=excluded.products_amount_minor,currency_code=excluded.currency_code,observed_at=excluded.observed_at,updated_at=CURRENT_TIMESTAMP,financial_data_json=excluded.financial_data_json", params![posting,store,posting,item["order_number"].as_str(),status,normalized,item["products_amount_minor"].as_i64(),item["currency_code"].as_str(),Utc::now().to_rfc3339(),item.get("financial_data").cloned().unwrap_or(json!({})).to_string()])?;
-            if let Some(products) = item["products"].as_array() {
+            c.execute("INSERT INTO channel_order_postings(id,organization_id,channel_account_id,posting_number,order_number,raw_status,normalized_status,products_amount_minor,currency_code,observed_at,financial_data_json) VALUES(?1,'local',?2,?3,?4,?5,?6,?7,?8,?9,?10) ON CONFLICT(organization_id,channel_account_id,posting_number) DO UPDATE SET raw_status=excluded.raw_status,normalized_status=excluded.normalized_status,order_number=excluded.order_number,products_amount_minor=excluded.products_amount_minor,currency_code=excluded.currency_code,observed_at=excluded.observed_at,updated_at=CURRENT_TIMESTAMP,financial_data_json=excluded.financial_data_json", params![posting,store,posting,item["order_number"].as_str().or_else(|| detail.as_ref().and_then(|value| value["order_number"].as_str())),status,normalized,products_amount_minor,currency_code,Utc::now().to_rfc3339(),detail.as_ref().and_then(|value| value.get("financial_data")).or_else(|| item.get("financial_data")).cloned().unwrap_or(json!({})).to_string()])?;
+            if let Some(products) = products {
                 for (line_number, product) in products.iter().enumerate() {
                     let quantity = product["quantity"].as_i64().unwrap_or(0);
                     if quantity < 1 { continue; }
                     let line_id = format!("{posting}-{}", line_number + 1);
-                    c.execute("INSERT INTO channel_order_items(id,organization_id,channel_account_id,posting_id,line_number,quantity,unit_price_minor,currency_code,product_snapshot_json) VALUES(?1,'local',?2,?3,?4,?5,?6,?7,?8) ON CONFLICT(organization_id,posting_id,line_number) DO UPDATE SET quantity=excluded.quantity,unit_price_minor=excluded.unit_price_minor,currency_code=excluded.currency_code,product_snapshot_json=excluded.product_snapshot_json", params![line_id,store,posting,line_number as i64 + 1,quantity,product["price"].as_str().and_then(decimal_to_minor),item["currency_code"].as_str(),product.to_string()])?;
+                    let price = product.get("price").and_then(|value| value.get("amount").or(Some(value))).and_then(amount_minor);
+                    let currency = product["price"]["currency"].as_str().or(product["currency_code"].as_str()).or(currency_code);
+                    c.execute("INSERT INTO channel_order_items(id,organization_id,channel_account_id,posting_id,line_number,quantity,unit_price_minor,currency_code,product_snapshot_json) VALUES(?1,'local',?2,?3,?4,?5,?6,?7,?8) ON CONFLICT(organization_id,posting_id,line_number) DO UPDATE SET quantity=excluded.quantity,unit_price_minor=excluded.unit_price_minor,currency_code=excluded.currency_code,product_snapshot_json=excluded.product_snapshot_json", params![line_id,store,posting,line_number as i64 + 1,quantity,price,currency,product.to_string()])?;
                 }
             }
             Ok(())
         }).map_err(|_| "无法保存 Ozon 订单".to_owned())?;
         order_count += 1;
     }
-    let products = client.product_pages()?;
-    let mut product_count = 0;
+    Ok(order_count)
+}
+
+fn sync_products_inner(db: &Database, client: &OzonClient, media_root: &Path, store: &str) -> Result<(usize,usize), String> {
+    let (products,page_count) = client.product_pages()?;
+    if products.is_empty() { return Ok((0,page_count)); }
+    let product_ids = products.iter().map(|item| item.get("product_id").and_then(numeric_id).ok_or("Ozon 商品缺少 ID")).collect::<Result<Vec<_>,_>>()?;
+    let details = client.product_info(&product_ids)?;
+    let prices = client.product_prices(&product_ids)?;
+    let stocks = client.product_stocks(&product_ids)?;
+    let product_skus = products.iter().filter_map(|item| item.get("sku").and_then(positive_sku)).collect::<std::collections::HashSet<_>>();
+    let rfbs_stocks = client.rfbs_stocks(&product_skus.iter().cloned().collect::<Vec<_>>())?;
+    let mut count = 0;
     for item in products {
-        let id = item["product_id"].as_i64().map(|n| n.to_string()).or_else(|| item["product_id"].as_str().map(str::to_owned)).ok_or("Ozon 商品缺少 ID")?;
-        let offer = item["offer_id"].as_str();
-        let name = item["name"].as_str().unwrap_or("未命名商品");
-        let stock = item["stocks"]["present"].as_i64().unwrap_or(0).max(0);
-        let ready = item["visibility"].as_str() == Some("VISIBLE") || item["status"].as_str() == Some("ready_to_sell");
-        let status = classify_product_status(ready, stock, item["visibility"].as_str());
-        let image_url = item["primary_image"].as_str().or_else(|| item["images"].as_array().and_then(|a| a.first()).and_then(Value::as_str));
-        let cached = if let Some(url) = image_url { download_image(url, media_root, &id).ok().map(|p| p.to_string_lossy().into_owned()) } else { None };
-        db.with_connection(|c| { c.execute("INSERT INTO online_products(organization_id,store_id,product_id,offer_id,name,status,stock,ready_to_sell,main_image_url,image_path,price_minor,currency,raw_json,observed_at) VALUES('local',?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13) ON CONFLICT(organization_id,store_id,product_id) DO UPDATE SET offer_id=excluded.offer_id,name=excluded.name,status=excluded.status,stock=excluded.stock,ready_to_sell=excluded.ready_to_sell,main_image_url=excluded.main_image_url,image_path=coalesce(excluded.image_path,online_products.image_path),price_minor=excluded.price_minor,currency=excluded.currency,raw_json=excluded.raw_json,observed_at=excluded.observed_at", params![store,id,offer,name,status,stock,ready as i64,image_url,cached,item["price"].as_str().and_then(decimal_to_minor),item["currency_code"].as_str(),item.to_string(),Utc::now().to_rfc3339()])?; Ok(()) }).map_err(|_| "无法保存 Ozon 商品".to_owned())?;
-        product_count += 1;
+        let id = item.get("product_id").and_then(numeric_id).ok_or("Ozon 商品缺少 ID")?;
+        let detail = details.get(&id).ok_or("Ozon 商品详情缺失")?;
+        let name = detail.get("name").and_then(Value::as_str).filter(|name| !name.trim().is_empty()).ok_or("Ozon 商品名称缺失")?;
+        let stock_record = stocks.get(&id).ok_or("Ozon 商品库存缺失")?;
+        let stock = available_stock(stock_record)?;
+        let price = prices.get(&id);
+        let price_record = price.and_then(|value| value.get("price"));
+        let price_minor = price_record.and_then(|value| value.get("price")).and_then(amount_minor);
+        let currency = price_record.and_then(|value| value.get("currency_code")).and_then(Value::as_str);
+        let listed_visibility = item.get("visibility").and_then(Value::as_str);
+        let detail_archived = detail.get("is_archived").and_then(Value::as_bool).or_else(|| detail.get("is_autoarchived").and_then(Value::as_bool));
+        let visibility = match (listed_visibility, detail_archived) { (Some("ALL"), Some(true)) => Some("ARCHIVED"), (Some("ALL"), Some(false)) => Some("VISIBLE"), (value, _) => value };
+        let ready = matches!(visibility, Some("IN_SALE" | "VISIBLE")) || item.get("status").and_then(Value::as_str) == Some("ready_to_sell");
+        let status = classify_product_status(ready, stock, visibility);
+        let mut images = Vec::new();
+        for key in ["primary_image", "images"] {
+            if let Some(values) = detail.get(key).and_then(Value::as_array) {
+                for value in values.iter().take(100) {
+                    if let Some(image) = safe_product_image_url(value) {
+                        if !images.contains(&image) { images.push(image); }
+                    }
+                }
+            }
+        }
+        let image_url = images.first().map(String::as_str);
+        let cached = image_url.and_then(|url| download_image(url, media_root, &id).ok().map(|path| path.to_string_lossy().into_owned()));
+        let rfbs_stock = item.get("sku").and_then(positive_sku).and_then(|sku| rfbs_stocks.get(&sku)).copied();
+        let raw = json!({"list":item,"info":detail,"price":price.and_then(|record| record.get("price")),"stocks":stock_record.get("stocks"),"rfbs_stock":rfbs_stock});
+        db.with_connection(|connection| {
+            connection.execute("INSERT INTO online_products(organization_id,store_id,product_id,offer_id,name,status,stock,ready_to_sell,main_image_url,image_path,price_minor,currency,raw_json,observed_at) VALUES('local',?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13) ON CONFLICT(organization_id,store_id,product_id) DO UPDATE SET offer_id=excluded.offer_id,name=excluded.name,status=excluded.status,stock=excluded.stock,ready_to_sell=excluded.ready_to_sell,main_image_url=excluded.main_image_url,image_path=coalesce(excluded.image_path,online_products.image_path),price_minor=excluded.price_minor,currency=excluded.currency,raw_json=excluded.raw_json,observed_at=excluded.observed_at", params![store,id,item.get("offer_id").and_then(Value::as_str),name,status,stock,ready as i64,image_url,cached,price_minor,currency,raw.to_string(),Utc::now().to_rfc3339()])?;
+            Ok(())
+        }).map_err(|_| "无法保存 Ozon 商品".to_owned())?;
+        count += 1;
     }
-    Ok(json!({"orders":order_count,"products":product_count}))
+    Ok((count,page_count))
 }
 
 fn normalize_order_status(status: &str) -> &'static str { match status { "delivered" => "delivered", "cancelled"|"canceled" => "cancelled", "awaiting_packaging"|"awaiting_deliver"|"acceptance_in_progress" => "active", _ => "unknown" } }
+fn amount_minor(value: &Value) -> Option<i64> { value.as_str().and_then(decimal_to_minor).or_else(|| value.as_number().and_then(|number| decimal_to_minor(&number.to_string()))) }
+fn sum_order_products(products:&[Value])->Option<(i64,String)>{let(mut total,mut currency,mut used)=(0_i64,None,0);for product in products{let price=product.get("price");let amount=price.and_then(|value|value.get("amount").or(Some(value))).and_then(amount_minor);let item_currency=price.and_then(|value|value.get("currency")).and_then(Value::as_str).or_else(||product.get("currency_code").and_then(Value::as_str));let quantity=product.get("quantity").and_then(Value::as_i64).filter(|value|*value>0);let(Some(amount),Some(item_currency),Some(quantity))=(amount,item_currency,quantity)else{continue};if let Some(existing)=currency.as_deref(){if existing!=item_currency{return None}}else{currency=Some(item_currency.to_owned())}total=total.checked_add(amount.checked_mul(quantity)?)?;used+=1;}if used==0{None}else{currency.map(|currency|(total,currency))}}
+fn numeric_id(value: &Value) -> Option<String> { value.as_str().filter(|id| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit())).map(str::to_owned).or_else(|| value.as_u64().map(|id| id.to_string())) }
+fn positive_sku(value: &Value) -> Option<String> { let id=numeric_id(value)?;let number=id.parse::<u64>().ok()?;(number>0&&number<=i64::MAX as u64&&number.to_string()==id).then_some(id) }
+fn safe_product_image_url(value: &Value) -> Option<String> {
+    let raw = value.as_str()?;
+    if raw.len() > 4096 { return None; }
+    let url = Url::parse(raw).ok()?;
+    if url.scheme() == "https" && url.host_str().is_some() && url.username().is_empty() && url.password().is_none() { Some(url.to_string()) } else { None }
+}
+fn available_stock(item: &Value) -> Result<i64, String> {
+    let rows = item.get("stocks").and_then(Value::as_array).ok_or("Ozon 商品库存字段缺失")?;
+    rows.iter().try_fold(0_i64, |total, row| {
+        let kind = row.get("type").and_then(Value::as_str).unwrap_or_default();
+        if !matches!(kind, "fbs" | "rfbs" | "fbp") { return Ok(total); }
+        let present = row.get("present").and_then(amount_count).ok_or("Ozon 商品库存数量无效")?;
+        let reserved = row.get("reserved").and_then(amount_count).ok_or("Ozon 商品预留库存无效")?;
+        let available = present.checked_sub(reserved).ok_or("Ozon 商品预留库存超过现货")?;
+        total.checked_add(available).ok_or_else(|| "Ozon 商品可售库存超过上限".into())
+    })
+}
+fn amount_count(value: &Value) -> Option<i64> { value.as_i64().filter(|value| *value >= 0).or_else(|| value.as_str().filter(|value| !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit())).and_then(|value| value.parse::<i64>().ok())) }
 fn digest_short(value: &str) -> String { Sha256::digest(value.as_bytes()).iter().take(8).map(|b| format!("{b:02x}")).collect() }
 
 fn classify_product_status(ready: bool, _stock: i64, visibility: Option<&str>) -> &'static str {
@@ -318,8 +561,9 @@ fn download_image_test_local_host(source: &str, media_root: &Path, product_id: &
                 }
             });
             let client = OzonClient::new(&format!("http://{address}"), "client", "key").unwrap();
-            let items = client.product_pages().unwrap();
+            let (items, page_count) = client.product_pages().unwrap();
             assert_eq!(items.len(), expected_requests);
+            assert_eq!(page_count, expected_requests);
             server.join().unwrap();
         }
     }
@@ -378,6 +622,30 @@ fn download_image_test_local_host(source: &str, media_root: &Path, product_id: &
     }
 
     #[test]
+    fn not_found_error_includes_method_path_reason_and_hides_credentials() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0_u8; 2048];
+            let size = stream.read(&mut request).unwrap();
+            let request = String::from_utf8_lossy(&request[..size]);
+            assert!(request.starts_with("POST /v3/product/list HTTP/1.1"));
+            assert!(request.to_ascii_lowercase().contains("client-id: id-secret"));
+            assert!(request.to_ascii_lowercase().contains("api-key: key-secret"));
+            let body = r#"{"code":"ENDPOINT_MISSING","message":"Authorization: Bearer key-secret Client-Id: id-secret route missing"}"#;
+            write!(stream, "HTTP/1.1 404 Not Found\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+        });
+        let client = OzonClient::new(&format!("http://{address}"), "id-secret", "key-secret").unwrap();
+        let error = client.post("/v3/product/list", &json!({})).unwrap_err();
+        assert!(error.contains("POST /v3/product/list · HTTP 404"), "{error}");
+        assert!(error.contains("ENDPOINT_MISSING"), "{error}");
+        assert!(error.contains("route missing"), "{error}");
+        assert!(!error.contains("id-secret") && !error.contains("key-secret"), "{error}");
+        server.join().unwrap();
+    }
+
+    #[test]
     fn testing_environment_never_falls_back_to_the_production_origin() {
         let config = AppConfig { ozon_environment: Some("testing".into()), ozon_client_id: Some("client".into()), ozon_api_key: Some("key".into()), ..AppConfig::default() };
         assert!(OzonClient::from_config(&config).err().unwrap().contains("测试环境同步已禁用"));
@@ -391,8 +659,11 @@ fn download_image_test_local_host(source: &str, media_root: &Path, product_id: &
         let seen = secrets_seen.clone();
         let cursor_seen = Arc::new(AtomicBool::new(false));
         let seen_cursor = cursor_seen.clone();
+        let order_calls_seen = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let seen_order_calls = order_calls_seen.clone();
         let server = std::thread::spawn(move || {
-            for _ in 0..10 {
+            let (mut order_calls, mut rfbs_calls) = (0, 0);
+            while rfbs_calls < 3 {
                 let (mut stream, _) = listener.accept().unwrap();
                 stream.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
                 let mut request = Vec::new();
@@ -410,22 +681,69 @@ fn download_image_test_local_host(source: &str, media_root: &Path, product_id: &
                 }
                 let headers = String::from_utf8_lossy(&request).to_lowercase();
                 if headers.contains("client-id: local-client") && headers.contains("api-key: local-secret") { seen.store(true, Ordering::Relaxed); }
+                assert!(headers.contains("content-type: application/json"));
                 let path = headers.lines().next().unwrap_or("").to_owned();
-                let (status, body) = if path.contains("/v3/posting/fbs/list") {
-                    let page_offset = headers.contains("\"offset\":1000");
-                    let postings = if page_offset { Vec::new() } else { (0..1000).map(|n| json!({"posting_number":format!("P-{n}"),"status":"awaiting_packaging","products_amount_minor":1234,"currency_code":"RUB"})).collect::<Vec<_>>() };
-                    ("200 OK", json!({"result":{"postings":postings}}).to_string())
+                assert!(path.starts_with("post /v4/posting/fbs/list ") || path.starts_with("post /v3/posting/fbs/get ") || path.starts_with("post /v3/product/list ") || path.starts_with("post /v3/product/info/list ") || path.starts_with("post /v5/product/info/prices ") || path.starts_with("post /v4/product/info/stocks ") || path.starts_with("post /v2/warehouse/list ") || path.starts_with("post /v2/product/info/stocks-by-warehouse/fbs "), "unexpected request: {path}");
+                let (status, body) = if path.contains("/v4/posting/fbs/list") {
+                    order_calls += 1;
+                    seen_order_calls.store(order_calls, Ordering::Relaxed);
+                    assert!(headers.contains("\"cursor\":\"\""));
+                    assert!(headers.contains("\"limit\":100"));
+                    assert!(headers.contains("\"legal_info\":false"));
+                    let header_end = request.windows(4).position(|window| window == b"\r\n\r\n").unwrap();
+                    let body = serde_json::from_slice::<Value>(&request[header_end + 4..]).unwrap();
+                    let since = chrono::DateTime::parse_from_rfc3339(body.pointer("/filter/since").and_then(Value::as_str).unwrap()).unwrap();
+                    let to = chrono::DateTime::parse_from_rfc3339(body.pointer("/filter/to").and_then(Value::as_str).unwrap()).unwrap();
+                    assert!(to > since && to.signed_duration_since(since) <= chrono::Duration::days(90));
+                    let postings = if order_calls == 1 { (0..2).map(|n| json!({"posting_number":format!("P-{n}"),"status":"awaiting_packaging","currency_code":"RUB","products":[{"quantity":1,"price":{"amount":"12.34","currency":"RUB"}}]})).collect::<Vec<_>>() } else { Vec::new() };
+                    ("200 OK", json!({"postings":postings,"has_next":false,"cursor":""}).to_string())
+                } else if path.contains("/v3/posting/fbs/get") {
+                    let header_end = request.windows(4).position(|window| window == b"\r\n\r\n").unwrap();
+                    let request_body = serde_json::from_slice::<Value>(&request[header_end + 4..]).unwrap();
+                    assert!(request_body["with"]["financial_data"].as_bool()==Some(true));
+                    ("200 OK", json!({"result":{"posting_number":request_body["posting_number"],"status":"awaiting_packaging","currency_code":"RUB","products":[{"quantity":1,"price":{"amount":"12.34","currency":"RUB"}}]}}).to_string())
                 } else if path.contains("/v3/product/list") {
+                    assert!(headers.contains("\"filter\":{\"visibility\":\"all\"}"));
+                    assert!(headers.contains("\"limit\":1000"));
                     let items = if headers.contains("\"last_id\":\"cursor-a\"") {
                         seen_cursor.store(true, Ordering::Relaxed);
-                        vec![json!({"product_id":19,"offer_id":"SYN-19","name":"Third","visibility":"VISIBLE","status":"ready_to_sell","stocks":{"present":1},"price":"12.34","currency_code":"RUB"})]
+                        vec![json!({"product_id":19,"offer_id":"SYN-19","sku":70019,"visibility":"IN_SALE"})]
                     } else if headers.contains("\"last_id\":\"cursor-b\"") {
                         Vec::new()
                     } else {
-                        vec![json!({"product_id":17,"offer_id":"SYN-17","name":"Synthetic","visibility":"VISIBLE","status":"ready_to_sell","stocks":{"present":0},"primary_image":format!("http://{address}/bad-image"),"price":"12.34","currency_code":"RUB"}), json!({"product_id":18,"offer_id":"SYN-18","name":"Second","visibility":"VISIBLE","status":"ready_to_sell","stocks":{"present":1},"price":"12.34","currency_code":"RUB"})]
+                        vec![json!({"product_id":17,"offer_id":"SYN-17","sku":70017,"visibility":"IN_SALE"}), json!({"product_id":18,"offer_id":"SYN-18","sku":70018,"visibility":"IN_SALE"})]
                     };
                     let last_id = if headers.contains("\"last_id\":\"cursor-a\"") { "cursor-b" } else if headers.contains("\"last_id\":\"cursor-b\"") { "" } else { "cursor-a" };
                     ("200 OK", json!({"result":{"items":items,"last_id":last_id}}).to_string())
+                } else if path.contains("/v3/product/info/list") {
+                    let header_end = request.windows(4).position(|window| window == b"\r\n\r\n").unwrap();
+                    let body = serde_json::from_slice::<Value>(&request[header_end + 4..]).unwrap();
+                    let ids = body["product_id"].as_array().unwrap();
+                    let items = ids.iter().map(|id| { let id = numeric_id(id).unwrap(); json!({"id":id,"name":format!("Synthetic {id}"),"primary_image":[format!("https://127.0.0.1/{id}.jpg")],"images":[format!("https://127.0.0.1/{id}.jpg"),format!("https://127.0.0.1/{id}-2.jpg")],"is_archived":false,"visibility_details":{"has_price":true,"has_stock":true}}) }).collect::<Vec<_>>();
+                    ("200 OK", json!({"items":items}).to_string())
+                } else if path.contains("/v5/product/info/prices") {
+                    assert!(headers.contains("\"visibility\":\"all\""));
+                    let header_end = request.windows(4).position(|window| window == b"\r\n\r\n").unwrap();
+                    let body = serde_json::from_slice::<Value>(&request[header_end + 4..]).unwrap();
+                    let ids = body.pointer("/filter/product_id").and_then(Value::as_array).unwrap();
+                    let items = ids.iter().map(|id| { let id = numeric_id(id).unwrap(); json!({"product_id":id,"price":{"price":"12.34","marketing_seller_price":"11.99","min_price":"10.00","currency_code":"RUB"}}) }).collect::<Vec<_>>();
+                    ("200 OK", json!({"items":items,"cursor":""}).to_string())
+                } else if path.contains("/v4/product/info/stocks") {
+                    assert!(headers.contains("\"limit\":1000"));
+                    let header_end = request.windows(4).position(|window| window == b"\r\n\r\n").unwrap();
+                    let body = serde_json::from_slice::<Value>(&request[header_end + 4..]).unwrap();
+                    let ids = body.pointer("/filter/product_id").and_then(Value::as_array).unwrap();
+                    let items = ids.iter().map(|id| { let id = numeric_id(id).unwrap(); json!({"product_id":id,"stocks":[{"type":"fbs","present":3,"reserved":1}]}) }).collect::<Vec<_>>();
+                    ("200 OK", json!({"items":items,"cursor":""}).to_string())
+                } else if path.contains("/v2/warehouse/list") {
+                    ("200 OK", json!({"warehouses":[{"warehouse_id":91,"is_rfbs":true,"status":"created"}],"has_next":false,"cursor":""}).to_string())
+                } else if path.contains("/v2/product/info/stocks-by-warehouse/fbs") {
+                    rfbs_calls += 1;
+                    let header_end = request.windows(4).position(|window| window == b"\r\n\r\n").unwrap();
+                    let body = serde_json::from_slice::<Value>(&request[header_end + 4..]).unwrap();
+                    let skus = body["sku"].as_array().unwrap();
+                    let products = skus.iter().map(|sku| json!({"sku":sku,"warehouse_id":91,"present":5,"reserved":1,"free_stock":4})).collect::<Vec<_>>();
+                    ("200 OK", json!({"products":products,"has_next":false,"cursor":""}).to_string())
                 } else {
                     ("503 Service Unavailable", String::new())
                 };
@@ -436,16 +754,30 @@ fn download_image_test_local_host(source: &str, media_root: &Path, product_id: &
         let db = Database::open(directory.path().join("synthetic.sqlite3")).unwrap();
         let config = AppConfig { ozon_client_id: Some("local-client".into()), ozon_api_key: Some("local-secret".into()), ..AppConfig::default() };
         let root = format!("http://{address}");
-        for _ in 0..2 { let value = sync(&db, &config, &directory.path().join("media"), Some(&root)).unwrap(); let output = value.to_string(); assert!(!output.contains("local-secret")); }
+        let media_root = directory.path().join("media");
+        let value = sync(&db, &config, &media_root, Some(&root)).unwrap();
+        assert!(!value.to_string().contains("local-secret"));
+        let order_calls_before_product_sync = order_calls_seen.load(Ordering::Relaxed);
+        let value = sync_products(&db, &config, &media_root, Some(&root)).unwrap();
+        assert!(!value.to_string().contains("local-secret"));
+        assert_eq!(order_calls_seen.load(Ordering::Relaxed), order_calls_before_product_sync, "商品同步不得调用订单 endpoint");
+        let value = sync(&db, &config, &media_root, Some(&root)).unwrap();
+        assert!(!value.to_string().contains("local-secret"));
         server.join().unwrap();
         assert!(secrets_seen.load(Ordering::Relaxed));
         assert!(cursor_seen.load(Ordering::Relaxed));
         let (count, status, stock, image): (i64, String, i64, Option<String>) = db.with_connection(|c| c.query_row(
             "SELECT (SELECT count(*) FROM online_products WHERE organization_id='local'),status,stock,image_path FROM online_products WHERE organization_id='local' AND product_id='17'",
             [], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?)))).unwrap();
-        assert_eq!((count,status,stock,image), (3,"on_sale".into(),0,None));
-        let order_count: i64 = db.with_connection(|c| c.query_row("SELECT count(*) FROM channel_order_postings WHERE organization_id='local'", [], |r| r.get(0))).unwrap();
-        assert_eq!(order_count, 1000);
+        assert_eq!((count,status,stock,image), (3,"on_sale".into(),2,None));
+        let (named, priced, currency, sku, image_url, marketing, rfbs): (i64,i64,i64,i64,i64,i64,i64) = db.with_connection(|c| c.query_row(
+            "SELECT count(*),sum(price_minor=1234),sum(currency='RUB'),sum(CAST(json_extract(raw_json,'$.list.sku') AS TEXT) IS NOT NULL),sum(main_image_url IS NOT NULL),sum(CAST(json_extract(raw_json,'$.price.marketing_seller_price') AS TEXT)='11.99'),sum(CAST(json_extract(raw_json,'$.rfbs_stock') AS TEXT)='4') FROM online_products WHERE organization_id='local'",
+            [], |r| Ok((r.get(0)?,r.get::<_,Option<i64>>(1)?.unwrap_or(0),r.get::<_,Option<i64>>(2)?.unwrap_or(0),r.get::<_,Option<i64>>(3)?.unwrap_or(0),r.get::<_,Option<i64>>(4)?.unwrap_or(0),r.get::<_,Option<i64>>(5)?.unwrap_or(0),r.get::<_,Option<i64>>(6)?.unwrap_or(0))))).unwrap();
+        assert_eq!((named,priced,currency,sku,image_url,marketing,rfbs),(3,3,3,3,3,3,3));
+        let (order_count, priced_orders, order_currency, item_count, priced_items, item_currency): (i64,i64,i64,i64,i64,i64) = db.with_connection(|c| c.query_row(
+            "SELECT (SELECT count(*) FROM channel_order_postings WHERE organization_id='local'),(SELECT count(*) FROM channel_order_postings WHERE organization_id='local' AND products_amount_minor=1234),(SELECT count(*) FROM channel_order_postings WHERE organization_id='local' AND currency_code='RUB'),(SELECT count(*) FROM channel_order_items WHERE organization_id='local'),(SELECT count(*) FROM channel_order_items WHERE organization_id='local' AND unit_price_minor=1234),(SELECT count(*) FROM channel_order_items WHERE organization_id='local' AND currency_code='RUB')",
+            [], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?)))).unwrap();
+        assert_eq!((order_count,priced_orders,order_currency,item_count,priced_items,item_currency),(2,2,2,2,2,2));
         let failures: i64 = db.with_connection(|c| c.query_row("SELECT count(*) FROM sync_events WHERE organization_id='local' AND source='ozon' AND event_type='succeeded'", [], |r| r.get(0))).unwrap();
         assert_eq!(failures, 2);
     }

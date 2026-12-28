@@ -844,7 +844,7 @@ export function OzonOnlineProductsFeature({ organizationId, onOpenDesktopSetting
                   {products.map((item) => <TableRow className="ozon-product-row" key={item.id}>
                 <TableCell className="ozon-sticky-name"><div className="ozon-product-name-cell">
                   {(item.primaryImageUrl ?? item.imageUrls[0]) ? <button className="ozon-image-button" type="button" aria-label={`查看 ${item.title ?? item.offerId} 的商品图片`} onClick={() => openGallery(item)}><img src={item.primaryImageUrl ?? item.imageUrls[0] ?? ''} alt="" loading="lazy" /></button> : <div className="ozon-image-placeholder" aria-label="暂无商品主图">图</div>}
-                  <button className="ozon-product-name-trigger" type="button" aria-label={`查看商品 ${item.title ?? item.offerId} 详情`} title={`查看商品 ${item.title ?? item.offerId} 详情`} onClick={() => openGallery(item)}><span className="ozon-product-name-trigger-label">{item.title || '商品名称待 Ozon 详情接口核验'}</span></button>
+                  <button className="ozon-product-name-trigger" type="button" aria-label={`查看商品 ${item.title ?? item.offerId} 详情`} title={`查看商品 ${item.title ?? item.offerId} 详情`} onClick={() => openGallery(item)}><span className="ozon-product-name-trigger-label">{item.title || item.offerId || '—'}</span></button>
                 </div></TableCell>
                 <TableCell className="ozon-sticky-code"><div className="ozon-code-cell"><span>货号：{item.offerId}</span><span>SKU：{item.ozonSku ?? '—'}</span></div></TableCell>
                 <TableCell className="ozon-sticky-status"><div className="ozon-status-cell"><Badge variant={statusVariant(item.status)}>{statusLabel(item.status)}</Badge></div></TableCell>

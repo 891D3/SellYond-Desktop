@@ -8,6 +8,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatProcurementAmount, formatProcurementQuantity } from '../procurement-format.js'
 import { countMissingExternalLineDetail, missingExternalLineDetailNotice } from './procurement-import-errors.js'
+import { isDesktopRuntime } from '@/lib/ipc-client'
 
 type SupplierMatchItem = { name: string; supplierId: string; supplierCode: string; orderCount: number; lineCount: number }
 type UnmatchedSupplierItem = { name: string; orderCount: number; lineCount: number }
@@ -30,9 +31,20 @@ type Preview = {
   supplierSummary: SupplierPreviewSummary
   lines: Array<{ rowNumber: number; externalOrderId: string; externalLineId: string; supplierName: string; matchedSupplierId: string | null; matchedSupplierCode: string | null; matchedSupplierName: string | null; sourceOrderStatus: string; orderStatus: string; externalProductId: string; externalSkuId: string; productTitle: string; specText: string | null; unitCode: string | null; orderedQty: string; lineGoodsAmountRaw: string; lineGoodsAmountNet: string; shippingFeeAmount: string; implicitDiscountAmount: string; paidTotalAmount: string; partialRefundSuspected: boolean; suspectedRefundDiffAmount: string }>
 }
-type ImportStats = { createdCount: number; updatedCount: number; skippedCount: number; failedCount: number; errors?: Array<{ rowNumber: number; code: string }>; warnings?: Array<{ externalOrderId: string; code: string; diffAmount: string }>; skippedClosedOrders?: string[]; supplierSummary?: ImportSupplierSummary }
+type ImportStats = { createdCount: number; updatedCount: number; skippedCount: number; skippedClosedCount?: number; failedCount: number; errors?: Array<{ rowNumber: number; code: string }>; warnings?: Array<{ externalOrderId: string; code: string; diffAmount: string }>; skippedClosedOrders?: string[]; supplierSummary?: ImportSupplierSummary }
 
 const steps = ['选择文件', '解析预览', '校验确认', '入库'] as const
+const maximumImportFileBytes = 10 * 1024 * 1024
+const supplierMatchScope = isDesktopRuntime() ? '本机已有合作供应商' : '组织合作中供应商'
+
+/** 统一校验选择器与拖放文件，避免桌面和浏览器入口产生不同的文件边界。 */
+function importFileError(candidate: File): string | null {
+  const extension = candidate.name.split('.').at(-1)?.toLocaleLowerCase()
+  if (extension !== 'xlsx' && extension !== 'csv') return '文件格式不受支持，请选择 .xlsx 或 .csv 文件。'
+  if (candidate.size > maximumImportFileBytes) return '文件超过 10 MB 上限，请压缩文件或拆分后重试。'
+  if (candidate.size === 0) return '文件为空，请选择含有订单数据的 .xlsx 或 .csv 文件。'
+  return null
+}
 
 /** 将解析器稳定错误码转换为面向操作人员的中文说明；未映射的行级错误回退为“数据校验失败”。 */
 const importErrorLabels: Record<string, string> = {
@@ -79,7 +91,7 @@ const supplierErrorLabels: Record<string, string> = {
   catalog_supplier_name_conflict: '供应商名称与现有档案冲突（含已停用或名称大小写不同的记录），未创建供应商，请调整供应商主数据或取消勾选后重试。',
   procurement_supplier_migration_required: '供应商关联数据库迁移尚未应用，暂不能新建并关联供应商。',
   invalid_procurement_supplier_selection: '未匹配供应商选择无效，请重新预览后再提交。',
-  not_authorized: '当前组织未向你开放所需操作权限。',
+  not_authorized: '当前工作区未向你开放所需操作权限。',
 }
 
 /** 采购导入工作台分步呈现解析预览、供应商匹配确认与提交 API；错误行不会进入可入库集合。 */
@@ -106,6 +118,25 @@ export function ProcurementImportFeature({ organizationId, canCreateSupplier, sh
   const fileInput = useRef<HTMLInputElement>(null)
   const noticeSummary = useRef<HTMLDivElement>(null)
   const busyRef = useRef(false)
+
+  /** 校验文件后统一更新选择状态，并清除上一次解析结果。 */
+  function chooseFile(candidate: File | null) {
+    setPreview(null)
+    resetSupplierSelection()
+    setConfirmed(false)
+    setStep(0)
+    setCommitted(false)
+    if (!candidate) {
+      setFile(null)
+      setNotice('')
+      setNoticeError(false)
+      return
+    }
+    const error = importFileError(candidate)
+    setFile(error ? null : candidate)
+    setNotice(error ?? '')
+    setNoticeError(Boolean(error))
+  }
 
   useEffect(() => {
     if (noticeError) noticeSummary.current?.focus()
@@ -148,6 +179,10 @@ export function ProcurementImportFeature({ organizationId, canCreateSupplier, sh
       if (path === 'import' && selectedSupplierNames.length > 0) {
         body.set('createSupplierNames', JSON.stringify(selectedSupplierNames))
       }
+      if (path === 'import' && preview) {
+        body.set('matchedSupplierNames', JSON.stringify(preview.supplierSummary.matched.map((item) => item.name)))
+        body.set('unmatchedSupplierNames', JSON.stringify(preview.supplierSummary.unmatched.map((item) => item.name)))
+      }
       const response = await fetch(`/api/organizations/${organizationId}/procurement/${path}`, { method: 'POST', body, credentials: 'same-origin' })
       const result = await response.json() as { error?: string; preview?: Preview; result?: ImportStats }
       if (!response.ok) {
@@ -161,7 +196,7 @@ export function ProcurementImportFeature({ organizationId, canCreateSupplier, sh
         setStep(1)
       }
       if (result.result) {
-        const summary = result.result.supplierSummary
+        const summary = result.result.supplierSummary ?? { matchedSupplierCount: 0, createdSuppliers: [], unlinkedSupplierNames: [], supplierLinkAvailable: false }
         const supplierNotes: string[] = []
         if (summary?.supplierLinkAvailable) {
           if (summary.matchedSupplierCount > 0) supplierNotes.push(`已关联 ${summary.matchedSupplierCount} 家供应商`)
@@ -176,8 +211,9 @@ export function ProcurementImportFeature({ organizationId, canCreateSupplier, sh
           createdCount: result.result.createdCount,
           updatedCount: result.result.updatedCount,
           skippedCount: result.result.skippedCount,
+          skippedClosedCount: result.result.skippedClosedCount ?? result.result.skippedClosedOrders?.length ?? 0,
           failedCount: result.result.failedCount,
-          supplierSummary: result.result.supplierSummary,
+          supplierSummary: summary,
           missingExternalLineDetailCount: countMissingExternalLineDetail(result.result.errors ?? []),
         })
       }
@@ -210,13 +246,14 @@ export function ProcurementImportFeature({ organizationId, canCreateSupplier, sh
           })}
         </ol>
         {step === 0 && <div className="grid gap-4">
-          <label htmlFor="procurement-import-file" data-testid="procurement-import-dropzone" className={`grid cursor-pointer place-content-center gap-2 rounded-xl border border-dashed px-5 py-9 text-center ${dragging ? 'bg-accent' : ''}`}
-            onDragOver={(event) => { event.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)} onDrop={(event) => { event.preventDefault(); setDragging(false); const dropped = event.dataTransfer.files[0]; if (dropped) { setFile(dropped); setPreview(null); resetSupplierSelection(); setConfirmed(false); setNotice(''); setStep(0) } }}>
+          <label htmlFor="procurement-import-file" data-testid="procurement-import-dropzone" data-dragging={dragging} className={`grid cursor-pointer place-content-center gap-2 rounded-xl border border-dashed px-5 py-9 text-center ${dragging ? 'bg-accent' : ''}`}
+            onDragEnter={(event) => { event.preventDefault(); setDragging(true) }} onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; setDragging(true) }} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false) }} onDrop={(event) => { event.preventDefault(); setDragging(false); chooseFile(event.dataTransfer.files[0] ?? null) }}>
             <strong className="text-base font-semibold">选择或拖入 1688 买家订单导出文件</strong>
             <span className="justify-self-center"><Button type="button" variant="outline" onClick={(event) => { event.preventDefault(); fileInput.current?.click() }}>选择文件 (.xlsx / .csv)</Button></span>
             <span className="text-xs text-muted-foreground">{file ? `已选择：${file.name} · ${(file.size / 1024).toFixed(1)} KB` : '也可以将文件拖放到此处'}</span>
-            <input ref={fileInput} id="procurement-import-file" className="sr-only" aria-label="1688 订单文件" type="file" accept=".xlsx,.csv" onChange={(event) => { setFile(event.target.files?.[0] ?? null); setPreview(null); resetSupplierSelection(); setConfirmed(false); setNotice(''); setStep(0) }}/>
+            <input ref={fileInput} id="procurement-import-file" className="sr-only" aria-label="1688 订单文件" type="file" accept=".xlsx,.csv" onChange={(event) => chooseFile(event.target.files?.[0] ?? null)}/>
           </label>
+          {noticeError && <Alert role="alert" variant="error" data-testid="procurement-import-file-error"><AlertDescription>{notice}</AlertDescription></Alert>}
         </div>}
 
         {step === 1 && preview && <div className="grid gap-4" data-testid="procurement-import-summary" aria-live="polite">
@@ -225,7 +262,7 @@ export function ProcurementImportFeature({ organizationId, canCreateSupplier, sh
           <Alert variant="warning" data-testid="procurement-source-fields-warning"><AlertDescription>{preview.sourceSnapshotNotice}</AlertDescription></Alert>
           <div className="flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-xs" data-testid="procurement-supplier-match-summary">
             <strong className="text-sm">供应商匹配</strong>
-            <Badge variant="success" className="tabular-nums">已匹配 {preview.supplierSummary.matched.length} 家</Badge>
+            <Badge variant={preview.supplierSummary.matched.length === 0 ? 'secondary' : preview.supplierSummary.unmatched.length > 0 ? 'warning' : 'success'} className="tabular-nums">已匹配 {preview.supplierSummary.matched.length} 家</Badge>
             <Badge variant={preview.supplierSummary.unmatched.length > 0 ? 'warning' : 'secondary'} className="tabular-nums">未匹配 {preview.supplierSummary.unmatched.length} 家</Badge>
             {preview.supplierSummary.matched.map((item) => <span key={item.name} className="text-muted-foreground">已匹配供应商 {item.name}（{item.supplierCode}）· {item.orderCount} 笔订单 / {item.lineCount} 行</span>)}
             {preview.supplierSummary.unmatched.length > 0 && <span className="text-muted-foreground">未匹配：{preview.supplierSummary.unmatched.map((item) => `${item.name}（${item.orderCount} 笔订单 / ${item.lineCount} 行）`).join('、')}</span>}
@@ -243,20 +280,20 @@ export function ProcurementImportFeature({ organizationId, canCreateSupplier, sh
         {step === 2 && preview && <section className="grid gap-4" data-testid="procurement-import-confirmation">
           <div><h2 className="font-semibold">校验确认</h2><p>将入库 {preview.validCount} 行采购来源快照；{preview.failedCount} 行错误记录会保留在导入结果中并排除在订单数据之外。</p><p>行级用途仍为“待判定”，此步骤不绑定 SKU、不确认收货，也不生成成本流水。</p></div>
           <div className="grid gap-3 rounded-xl border p-4" data-testid="procurement-supplier-confirm-section">
-            <div><strong>供应商匹配确认</strong><p className="mt-1 text-sm text-muted-foreground">按名称去除首尾空白后与组织内合作中供应商精确匹配（区分大小写）。已匹配供应商会自动关联到导入订单；未匹配名称仅在确认新建后创建供应商并关联。</p></div>
+            <div><strong>供应商匹配确认</strong><p className="mt-1 text-sm text-muted-foreground">按名称去除首尾空白后与{supplierMatchScope}精确匹配（区分大小写）。已匹配供应商会自动关联到导入订单；未匹配名称仅在确认新建后创建供应商并关联。</p></div>
             <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="success" className="tabular-nums">已匹配 {preview.supplierSummary.matched.length} 家</Badge>
+              <Badge variant={preview.supplierSummary.matched.length === 0 ? 'secondary' : preview.supplierSummary.unmatched.length > 0 ? 'warning' : 'success'} className="tabular-nums">已匹配 {preview.supplierSummary.matched.length} 家</Badge>
               {preview.supplierSummary.matched.map((item) => <span key={item.name} className="text-xs text-muted-foreground">已匹配供应商 {item.name}（{item.supplierCode}）</span>)}
             </div>
             {unmatchedSuppliers.length > 0 ? <>
               <div className="flex flex-wrap items-center gap-2"><Badge variant="warning" className="tabular-nums">未匹配 {unmatchedSuppliers.length} 家</Badge><span className="text-xs text-muted-foreground">共 {unmatchedSuppliers.reduce((total, item) => total + item.orderCount, 0)} 笔订单 / {unmatchedSuppliers.reduce((total, item) => total + item.lineCount, 0)} 行</span></div>
-              {!canCreateSupplier ? <Alert variant="warning" data-testid="procurement-supplier-no-permission"><AlertDescription>当前组织未向你开放 catalog.edit 能力，无法新建供应商；未匹配供应商名称将仅保留来源快照，请联系组织 Admin 开通权限。</AlertDescription></Alert> : <div className="flex flex-wrap items-center gap-2">
+              {!canCreateSupplier ? <Alert variant="warning" data-testid="procurement-supplier-no-permission"><AlertDescription>{isDesktopRuntime() ? '当前桌面工作区没有新建供应商权限' : '当前组织未向你开放 catalog.edit 能力'}，未匹配供应商名称将仅保留来源快照。</AlertDescription></Alert> : <div className="flex flex-wrap items-center gap-2">
                 <Button type="button" size="compact" variant="outline" disabled={busy} onClick={openUnmatchedDialog}>{selectedSupplierNames.length > 0 ? `调整未匹配供应商（${unmatchedSuppliers.length}）` : `处理未匹配供应商（${unmatchedSuppliers.length}）`}</Button>
                 {selectedSupplierNames.length > 0 ? <Badge variant="success">将新建 {selectedSupplierNames.length} 家并关联</Badge> : <Badge variant="secondary">仅保留名称快照</Badge>}
               </div>}
             </> : <Badge variant="success">全部供应商已精确匹配</Badge>}
           </div>
-          <label htmlFor="procurement-import-confirm" className="flex cursor-pointer items-start gap-3 rounded-xl border p-4"><Checkbox id="procurement-import-confirm" aria-label="确认采购导入内容" checked={confirmed} onCheckedChange={(checked) => setConfirmed(checked === true)}/><span><strong>我已检查预览和隔离错误行</strong><span className="mt-1 block text-sm text-muted-foreground">确认将可导入行写入当前组织；不会绑定 SKU、收货或生成成本流水。</span></span></label>
+          <label htmlFor="procurement-import-confirm" className="flex cursor-pointer items-start gap-3 rounded-xl border p-4"><Checkbox id="procurement-import-confirm" aria-label="确认采购导入内容" checked={confirmed} onCheckedChange={(checked) => setConfirmed(checked === true)}/><span><strong>我已检查预览和隔离错误行</strong><span className="mt-1 block text-sm text-muted-foreground">{isDesktopRuntime() ? '确认将可导入行写入本机；不会绑定 SKU、收货或生成成本流水。' : '确认将可导入行写入当前组织；不会绑定 SKU、收货或生成成本流水。'}</span></span></label>
         </section>}
 
         {step === 3 && preview && <section className="grid gap-4" data-testid="procurement-import-commit">
@@ -287,11 +324,11 @@ export function ProcurementImportFeature({ organizationId, canCreateSupplier, sh
       <DialogPopup data-testid="procurement-unmatched-suppliers-dialog" portalProps={{ style: { position: 'relative', zIndex: 60 } }} className="w-[min(720px,calc(100vw-2rem))] max-sm:w-[calc(100vw-16px)] max-h-[min(86dvh,48rem)] max-w-none rounded-[14px] procurement-supplier-match-dialog" closeProps={{ 'aria-label': '关闭未匹配供应商确认' }}>
         <DialogHeader className="pr-16">
           <DialogTitle>未匹配供应商确认</DialogTitle>
-          <DialogDescription className="text-xs text-muted-foreground">以下名称未在组织合作中供应商中精确匹配。勾选并确认后将按现有供应商编码规则新建档案并自动关联；未勾选、取消或关闭弹层时仅保留供应商名称快照，不创建也不关联。</DialogDescription>
+          <DialogDescription className="text-xs text-muted-foreground">以下名称未在{supplierMatchScope}中精确匹配。勾选并确认后将按现有供应商编码规则新建档案并自动关联；未勾选、取消或关闭弹层时仅保留供应商名称快照，不创建也不关联。</DialogDescription>
         </DialogHeader>
         <DialogPanel className="min-h-0 flex-1 overflow-y-auto" data-testid="procurement-unmatched-suppliers-panel">
           {unmatchedSuppliers.length === 0 ? <p className="text-sm text-muted-foreground">没有未匹配的供应商。</p> : <>
-            {!canCreateSupplier && <Alert variant="warning" className="mb-3"><AlertDescription>当前组织未向你开放 catalog.edit 能力，无法新建供应商；本次仅保留名称快照。</AlertDescription></Alert>}
+            {!canCreateSupplier && <Alert variant="warning" className="mb-3"><AlertDescription>{isDesktopRuntime() ? '当前桌面工作区没有新建供应商权限' : '当前组织未向你开放 catalog.edit 能力'}；本次仅保留名称快照。</AlertDescription></Alert>}
             <div className="overflow-x-auto rounded-lg border">
               <Table className="min-w-[440px]" data-testid="procurement-unmatched-suppliers-table">
                 <TableHeader className="sticky top-0 z-10"><TableRow>

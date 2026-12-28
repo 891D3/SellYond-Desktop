@@ -42,6 +42,13 @@ async function command<T>(name: string, args: JsonObject | undefined, fallback: 
   return result.data
 }
 
+/** 对导入解析和写入不提供兜底数据，确保 IPC 失败时向用户报告真实错误。 */
+async function requiredCommand<T>(name: string, args: JsonObject): Promise<T> {
+  const result = await invoke<T>(name, args)
+  if (result.ok === false) throw new Error(result.message)
+  return result.data
+}
+
 /** 将现有页面的 API 形状适配到本机命令；浏览器预览读取合成数据、写入固定拒绝。 */
 async function localApi(url: URL, init?: RequestInit): Promise<Response> {
   const path = url.pathname
@@ -96,11 +103,11 @@ async function localApi(url: URL, init?: RequestInit): Promise<Response> {
   }
   if (/^\/api\/ozon\/stores\/[^/]+\/orders\/sync$/.test(path) && method === 'POST') {
     if (!isDesktopRuntime()) return readOnly()
-    const result = await command<JsonObject>('ozon_sync_now', undefined, { status: 'succeeded', pageCount: 0, itemCount: 0 })
-    return response({ run: { status: result.status ?? 'succeeded', page_count: result.pageCount ?? 0, item_count: result.itemCount ?? 0, error_category: null } })
+    const result = await command<JsonObject>('ozon_orders_sync_now', undefined, { status: 'succeeded', pageCount: 0, itemCount: 0 })
+    return response({ run: { status: result.status ?? 'succeeded', page_count: result.pageCount ?? 0, item_count: result.orders ?? result.itemCount ?? 0, error_category: null } })
   }
   if (/^\/api\/ozon\/order-sync-runs\//.test(path)) return response({ run: { status: 'succeeded', page_count: 0, item_count: 0, error_category: null } })
-  if (/^\/api\/ozon\/stores\/[^/]+\/orders\/(label-candidates|labels)$/.test(path)) return response({ candidates: [], labels: [] })
+  if (/^\/api\/ozon\/stores\/[^/]+\/orders\/(label-candidates|labels)$/.test(path)) return isDesktopRuntime() ? response({ error: 'desktop_label_api_not_connected' }, 501) : response({ candidates: [], labels: [] })
   if (/^\/api\/organizations\/[^/]+\/ozon-order-sync-settings$/.test(path)) return response({ enabled: false })
 
   const productList = path.match(/^\/api\/ozon\/stores\/[^/]+\/products$/)
@@ -129,8 +136,8 @@ async function localApi(url: URL, init?: RequestInit): Promise<Response> {
   }
   if (/^\/api\/ozon\/stores\/[^/]+\/sync$/.test(path) && method === 'POST') {
     if (!isDesktopRuntime()) return readOnly()
-    const result = await command<JsonObject>('ozon_sync_now', undefined, { status: 'succeeded', pageCount: 0, itemCount: 0 })
-    return response({ run: { id: 'local-sync', status: result.status ?? 'succeeded', pageCount: result.pageCount ?? 0, itemCount: result.itemCount ?? 0, errorCategory: null } })
+    const result = await command<JsonObject>('ozon_products_sync_now', undefined, { status: 'succeeded', pageCount: 0, itemCount: 0 })
+    return response({ run: { id: 'local-sync', status: result.status ?? 'succeeded', pageCount: result.pageCount ?? 0, itemCount: result.products ?? result.itemCount ?? 0, errorCategory: null } })
   }
   if (/^\/api\/ozon\/sync-runs\//.test(path)) return response({ run: { id: 'local-sync', status: 'succeeded', pageCount: 0, itemCount: 0, errorCategory: null } })
   if (path === '/api/ozon/skus') {
@@ -207,10 +214,13 @@ async function localApi(url: URL, init?: RequestInit): Promise<Response> {
 
   if (/^\/api\/organizations\/[^/]+\/procurement\/orders$/.test(path) && method === 'GET') {
     const result = await command<{ items: JsonObject[] }>('procurement_documents_list', { search: query.get('q') ?? '' }, { items: [] })
-    const lines = result.items.map(procurementLineForWeb)
+    const lines = result.items.flatMap(procurementLinesForWeb)
     const orderCodes = [...new Set(lines.map((line) => String(line.orderCode ?? '')).filter(Boolean))]
+    const statusByOrder = new Map(lines.map((line) => [String(line.orderCode ?? ''), String(line.lifecycleStatus ?? line.orderStatus ?? '')]))
+    const successfulOrders = [...statusByOrder.values()].filter((status) => status === 'successful').length
+    const closedOrders = [...statusByOrder.values()].filter((status) => status === 'closed').length
     const latestImportAt = result.items.map((item) => String(item.updatedAt ?? '')).filter(Boolean).sort().at(-1) ?? null
-    return response({ filter: query.get('filter') ?? 'all', counts: { all: lines.length, unclassified: 0, unclassifiedOrders: 0, pendingSku: 0, awaitingReceipt: 0, giftConsumable: 0, personalUse: 0, received: 0, successful: 0, closed: 0 }, pagination: { page: Number(query.get('page') ?? 1), pageSize: Number(query.get('pageSize') ?? 50), totalCount: lines.length, totalPages: 1 }, orderSummary: { totalOrders: orderCodes.length, pageOrderRanks: orderCodes.map((_, index) => index + 1), latestImportAt }, sourcePlatforms: ['1688'], lines })
+    return response({ filter: query.get('filter') ?? 'all', counts: { all: lines.length, unclassified: lines.length, unclassifiedOrders: statusByOrder.size, pendingSku: 0, awaitingReceipt: 0, giftConsumable: 0, personalUse: 0, received: 0, successful: successfulOrders, closed: closedOrders }, pagination: { page: Number(query.get('page') ?? 1), pageSize: Number(query.get('pageSize') ?? 50), totalCount: lines.length, totalPages: 1 }, orderSummary: { totalOrders: orderCodes.length, pageOrderRanks: orderCodes.map((_, index) => index + 1), latestImportAt }, sourcePlatforms: ['1688'], lines })
   }
   const procurementDocument = path.match(/^\/api\/organizations\/[^/]+\/procurement\/orders\/([^/]+)$/)
   if (procurementDocument && method === 'GET') {
@@ -253,20 +263,45 @@ async function localApi(url: URL, init?: RequestInit): Promise<Response> {
 }
 
 function orderForWeb(item: JsonObject): JsonObject {
+  const items = Array.isArray(item.items) ? item.items as JsonObject[] : []
   return {
-    id: item.id, postingNumber: item.postingNumber, orderNumber: item.orderNumber ?? null, fulfillmentScheme: 'fbs', fulfillmentSubtype: 'unknown', deliveryMethod: null, trackingNumber: null, destinationCity: null, tplIntegrationType: null, tplProviderId: null, tplProviderName: null, warehouseName: null, rawStatus: item.rawStatus ?? 'unknown', rawSubstatus: null, normalizedStatus: item.status ?? 'unknown', observedAt: item.observedAt ?? '', shipmentDate: null, inProcessAt: null, currencyCode: item.currency ?? null, productsAmount: item.amountMinor === null ? null : (Number(item.amountMinor) / 100).toFixed(2), items: [], requirements: null, barcodes: null, availableActions: [], cancellationStage: null, cancelReasonId: null, cancellationInitiator: 'unknown', affectCancellationRating: null, wasRegressed: false,
+    id: item.id, postingNumber: item.postingNumber, orderNumber: item.orderNumber ?? null, fulfillmentScheme: 'fbs', fulfillmentSubtype: 'unknown', deliveryMethod: null, trackingNumber: null, destinationCity: null, tplIntegrationType: null, tplProviderId: null, tplProviderName: null, warehouseName: null, rawStatus: item.rawStatus ?? 'unknown', rawSubstatus: null, normalizedStatus: item.status ?? 'unknown', observedAt: item.observedAt ?? '', shipmentDate: null, inProcessAt: null, currencyCode: item.currency ?? null, productsAmount: item.amountMinor === null ? null : (Number(item.amountMinor) / 100).toFixed(2), items: items.map((line) => ({ id: line.id, offerId: line.offerId ?? null, ozonSku: line.ozonSku ?? null, name: line.name ?? null, quantity: line.quantity ?? 0, price: line.price ?? null, currencyCode: line.currencyCode ?? item.currency ?? null, imageUrl: line.imageUrl ?? null, internalSkuCode: line.internalSkuCode ?? null })), requirements: null, barcodes: null, availableActions: [], cancellationStage: null, cancelReasonId: null, cancellationInitiator: 'unknown', affectCancellationRating: null, wasRegressed: false,
   }
 }
 
 function productForWeb(item: JsonObject, mapping?: JsonObject): JsonObject {
   const live = item.readyToSell === true || item.status === 'on_sale'
   const amount = item.priceMinor === null ? null : (Number(item.priceMinor) / 100).toFixed(2)
+  const images = Array.isArray(item.imageUrls) ? item.imageUrls.filter((value): value is string => typeof value === 'string') : []
+  const marketingAmount = typeof item.marketingSellerPrice === 'string' ? item.marketingSellerPrice : null
+  const minimumAmount = typeof item.minPrice === 'string' ? item.minPrice : null
   const localImage = desktopAssetUrl(typeof item.imagePath === 'string' ? item.imagePath : null)
-  return { id: item.productId, productId: item.productId, offerId: item.offerId ?? '', ozonSku: null, title: item.name ?? null, observedVisibility: live ? 'VISIBLE' : 'ARCHIVED', status: live ? 'on_sale' : 'archived', observedAt: item.observedAt ?? null, primaryImageUrl: localImage ?? (isDesktopRuntime() ? null : item.mainImageUrl ?? null), imageUrls: [], websitePrice: amount, currencyCode: item.currency ?? null, warehouseStock: String(item.stock ?? 0), rfbsStock: null, priceMetrics: { price: { amount, currencyCode: item.currency ?? null }, marketingSellerPrice: { amount: null, currencyCode: item.currency ?? null }, minPrice: { amount: null, currencyCode: item.currency ?? null } }, reviewCount: null, rating: null, contentRating: null, volumeWeightValue: null, volumeWeightUnit: null, warehouseStockDetails: {}, metricSourceState: {}, sourceCreatedAt: null, linkedSku: mapping ? { id: mapping.skuId, code: mapping.externalSku, productName: '' } : null }
+  return { id: item.productId, productId: item.productId, offerId: item.offerId ?? '', ozonSku: item.ozonSku ?? null, title: item.name ?? null, observedVisibility: live ? 'VISIBLE' : 'ARCHIVED', status: live ? 'on_sale' : 'archived', observedAt: item.observedAt ?? null, primaryImageUrl: localImage ?? item.mainImageUrl ?? null, imageUrls: images, websitePrice: amount, currencyCode: item.currency ?? null, warehouseStock: String(item.stock), rfbsStock: item.rfbsStock ?? null, priceMetrics: { price: { amount, currencyCode: item.currency ?? null }, marketingSellerPrice: { amount: marketingAmount, currencyCode: item.currency ?? null }, minPrice: { amount: minimumAmount, currencyCode: item.currency ?? null } }, reviewCount: null, rating: null, contentRating: null, volumeWeightValue: null, volumeWeightUnit: null, warehouseStockDetails: {}, metricSourceState: {}, sourceCreatedAt: null, linkedSku: mapping ? { id: mapping.skuId, code: mapping.externalSku, productName: '' } : null }
 }
 
-function procurementLineForWeb(item: JsonObject): JsonObject {
-  return { id: item.id, orderCode: item.orderNumber, externalOrderId: item.orderNumber, supplierName: item.supplierName ?? '未知供应商', sourceOrderStatus: '交易成功', orderStatus: 'successful', logisticsCompany: null, trackingNumber: null, orderedAt: item.createdAt ?? null, orderLineCount: 0, orderLineIds: [], goodsTotalAmount: String(Number(item.totalAmountMinor ?? 0) / 100), shippingFeeAmount: '0', implicitDiscountAmount: '0', paidTotalAmount: String(Number(item.totalAmountMinor ?? 0) / 100), partialRefundSuspected: item.partialRefundSuspected === true, suspectedRefundDiffAmount: null, sourceLineMissing: true, productTitle: '—', externalProductId: '', externalSkuId: '', externalSpecText: null, externalSupplierSkuCode: null, externalModel: null, sourcePlatform: '1688', unitCode: null, externalLineId: `${item.id}-line`, orderedQty: '0', lineGoodsAmountRaw: '0', lineGoodsAmountNet: '0', lineTrackingNumber: null, purpose: 'unclassified', skuId: null, receivedGoodQty: '0', sourceIsReceived: null, sourceIsReturned: null, sourceReturnedQty: null, sourceReceiptStatus: null, sourceReturnStatus: null, actualReceivedQty: null, receiptKnowledge: 'unknown', lifecycleStatus: 'successful', fullyReturned: null, orderClosedBySource: false, lineUpdatedAt: item.updatedAt ?? '', unitPriceRaw: '0', skuLinkStatus: 'pending', skuLinkMethod: null, skuCode: null, linkedProductName: null, fulfillmentStatus: 'unknown', suggestedPurpose: null, expenseType: null }
+/** 将 SQLite 的单据头和真实采购行展平为现有表格行契约；不补造缺失明细或费用项。 */
+function procurementLinesForWeb(order: JsonObject): JsonObject[] {
+  const lines = Array.isArray(order.lines) ? order.lines as JsonObject[] : []
+  const amount = Number(order.totalAmountMinor ?? 0) / 100
+  // migration 005 的新增列是 NOT NULL DEFAULT 0：旧 v4 行恢复后这些列会是 0，
+  // 不能用 ?? 让 0 覆盖旧列里的真实金额；当新列为 0 且旧值 > 0 时回退旧值。
+  const goodsTotalFallback = lines.reduce((sum, line) => sum + Number(line.lineGoodsAmountNetMinor || Number(line.quantity ?? 0) * Number(line.unitAmountMinor || 0)), 0)
+  const lineGoodsTotal = Number(order.goodsTotalMinor || goodsTotalFallback) / 100
+  const lineIds = lines.map((line) => String(line.id ?? ''))
+  return lines.map((line) => {
+    const quantity = Number(line.quantity ?? 0)
+    const unitPrice = Number(line.unitPriceMinor || line.unitAmountMinor || 0) / 100
+    const lineAmount = Number(line.lineGoodsAmountRawMinor || quantity * Number(line.unitAmountMinor || 0)) / 100
+    const lineNet = Number(line.lineGoodsAmountNetMinor || line.lineGoodsAmountRawMinor || line.unitAmountMinor || 0) / 100
+    const sourceOrderStatus = String(order.sourceOrderStatus ?? '')
+    const orderStatus = order.orderStatus === 'closed' || sourceOrderStatus === '交易关闭' ? 'closed' : sourceOrderStatus === '交易成功' ? 'successful' : 'in_transit'
+    return {
+      id: line.id, orderCode: order.orderNumber, externalOrderId: order.orderNumber, supplierName: order.supplierName ?? '未知供应商', sourceOrderStatus: sourceOrderStatus || (orderStatus === 'closed' ? '交易关闭' : '交易成功'), orderStatus, logisticsCompany: null, trackingNumber: null, orderedAt: order.orderedAt ?? order.createdAt ?? null,
+      orderLineCount: lines.length, orderLineIds: lineIds, goodsTotalAmount: lineGoodsTotal.toFixed(2), shippingFeeAmount: (Number(line.shippingFeeMinor ?? 0) / 100).toFixed(2), implicitDiscountAmount: (Number(order.sellerAdjustmentMinor ?? 0) / 100).toFixed(2), paidTotalAmount: amount.toFixed(2),
+      partialRefundSuspected: order.partialRefundSuspected === true, suspectedRefundDiffAmount: null, sourceLineMissing: line.sourceLineMissing === true, productTitle: line.productName ?? '未命名商品', externalProductId: line.externalProductId ?? '', externalSkuId: line.externalSkuId ?? '', externalSpecText: line.specText ?? null, externalSupplierSkuCode: line.supplierSkuCode ?? null, externalModel: line.model ?? null, sourcePlatform: '1688', unitCode: line.unitCode ?? null,
+      externalLineId: line.externalLineId ?? line.id, orderedQty: String(quantity), lineGoodsAmountRaw: lineAmount.toFixed(2), lineGoodsAmountNet: lineNet.toFixed(2), lineTrackingNumber: null, purpose: 'unclassified', skuId: line.skuId ?? null, receivedGoodQty: '0', sourceIsReceived: null, sourceIsReturned: null, sourceReturnedQty: null, sourceReceiptStatus: null, sourceReturnStatus: null, actualReceivedQty: null, receiptKnowledge: 'unknown', lifecycleStatus: orderStatus, fullyReturned: null, orderClosedBySource: orderStatus === 'closed', lineUpdatedAt: order.updatedAt ?? '', unitPriceRaw: unitPrice.toFixed(2), skuLinkStatus: line.skuId ? 'linked' : 'pending', skuLinkMethod: null, skuCode: null, linkedProductName: null, fulfillmentStatus: 'unknown', suggestedPurpose: null, expenseType: null,
+    }
+  })
 }
 
 function supplierFromInput(input: JsonObject, id: string): JsonObject {
@@ -396,11 +431,50 @@ async function importPreview(init?: RequestInit): Promise<Response> {
   const input = await bodyObject(init)
   const file = input.file instanceof File ? input.file : null
   if (!file) return response({ error: 'procurement_import_file_required' }, 400)
-  if (!isDesktopRuntime()) return response({ preview: { rowCount: 0, validCount: 0, failedCount: 0, sourceSnapshotAvailable: false, sourceSnapshotNotice: '浏览器预览只读，导入解析仅在桌面运行时执行。', errors: [], warnings: [], skippedClosedOrders: [], supplierSummary: { matched: [], unmatched: [] }, lines: [] } })
+  if (!isDesktopRuntime()) return response({ error: 'desktop_preview_read_only' }, 403)
   const bytes = Array.from(new Uint8Array(await file.arrayBuffer()))
-  const parsed = await command<JsonObject>('procurement_parse_1688_file', { fileName: file.name, bytes }, { documents: [], errors: [] })
+  const parsed = await requiredCommand<JsonObject>('procurement_parse_1688_file', { fileName: file.name, bytes })
+  if (!Array.isArray(parsed.documents) || parsed.documents.length === 0) throw new Error('1688 文件解析未返回有效订单，请检查文件内容后重试。')
   const documents = Array.isArray(parsed.documents) ? parsed.documents as JsonObject[] : []
-  return response({ preview: { rowCount: documents.length, validCount: documents.length, failedCount: 0, sourceSnapshotAvailable: false, sourceSnapshotNotice: '来源快照仅保留本机 SQLite 记录。', errors: [], warnings: [], skippedClosedOrders: documents.filter((row) => ['交易关闭', '已关闭', 'closed', 'cancelled'].includes(String(row.status))).map((row) => String(row.orderNumber)), supplierSummary: { matched: [], unmatched: [] }, lines: documents.map((row, index) => ({ rowNumber: index + 2, externalOrderId: row.orderNumber, externalLineId: row.sourceKey, supplierName: row.supplierName ?? '', matchedSupplierId: null, matchedSupplierCode: null, matchedSupplierName: null, sourceOrderStatus: row.status ?? '', orderStatus: row.status ?? '', externalProductId: '', externalSkuId: '', productTitle: row.productName ?? '', specText: null, unitCode: null, orderedQty: '0', lineGoodsAmountRaw: String(Number(row.totalAmountMinor ?? 0) / 100), lineGoodsAmountNet: String(Number(row.totalAmountMinor ?? 0) / 100), shippingFeeAmount: '0', implicitDiscountAmount: '0', paidTotalAmount: String(Number(row.totalAmountMinor ?? 0) / 100), partialRefundSuspected: Number(row.refundAmountMinor ?? 0) > 0, suspectedRefundDiffAmount: String(Number(row.refundAmountMinor ?? 0) / 100) })) } })
+  const supplierResult = await requiredCommand<{ items: JsonObject[] }>('suppliers_list', {})
+  const activeSuppliers = supplierResult.items.filter((supplier) => supplier.status === 'active')
+  const sourceLines = documents.flatMap((order) => (Array.isArray(order.lines) ? order.lines as JsonObject[] : []).map((line) => ({ order, line })))
+  const supplierGroups = new Map<string, { orderIds: Set<string>; lineCount: number }>()
+  for (const { order } of sourceLines) {
+    const name = String(order.supplierName ?? '').trim()
+    if (!name) continue
+    const group = supplierGroups.get(name) ?? { orderIds: new Set<string>(), lineCount: 0 }
+    group.orderIds.add(String(order.orderNumber ?? ''))
+    group.lineCount += 1
+    supplierGroups.set(name, group)
+  }
+  const matched = [...supplierGroups].flatMap(([name, group]) => {
+    const supplier = activeSuppliers.find((item) => item.name === name)
+    return supplier ? [{ name, supplierId: String(supplier.id), supplierCode: String(supplier.id), orderCount: group.orderIds.size, lineCount: group.lineCount }] : []
+  })
+  const unmatched = [...supplierGroups].flatMap(([name, group]) => activeSuppliers.some((item) => item.name === name) ? [] : [{ name, orderCount: group.orderIds.size, lineCount: group.lineCount }])
+  const lines = sourceLines.map(({ order, line }) => ({
+    rowNumber: line.rowNumber,
+    externalOrderId: order.orderNumber,
+    externalLineId: line.externalLineId,
+    supplierName: order.supplierName ?? '',
+    matchedSupplierId: activeSuppliers.find((item) => item.name === order.supplierName)?.id ?? null,
+    matchedSupplierCode: activeSuppliers.find((item) => item.name === order.supplierName)?.id ?? null,
+    matchedSupplierName: activeSuppliers.find((item) => item.name === order.supplierName)?.name ?? null,
+    sourceOrderStatus: order.status ?? '', orderStatus: order.status ?? '',
+    externalProductId: line.externalProductId ?? '', externalSkuId: line.externalSkuId ?? '',
+    productTitle: line.productTitle ?? '', specText: line.specText ?? null,
+    unitCode: line.unitCode ?? null, orderedQty: String(line.orderedQty ?? '0'),
+    lineGoodsAmountRaw: String(Number(line.lineGoodsAmountRawMinor ?? 0) / 100),
+    lineGoodsAmountNet: String(Number(line.lineGoodsAmountNetMinor ?? 0) / 100),
+    shippingFeeAmount: String(Number(order.shippingFeeMinor ?? 0) / 100),
+    implicitDiscountAmount: '0', paidTotalAmount: String(Number(order.totalAmountMinor ?? 0) / 100),
+    partialRefundSuspected: Number(order.refundAmountMinor ?? 0) > 0,
+    suspectedRefundDiffAmount: String(Number(order.refundAmountMinor ?? 0) / 100),
+  }))
+  const skippedClosedOrders = documents.filter((row) => ['交易关闭', '已关闭', 'closed', 'cancelled'].includes(String(row.status).trim().toLowerCase())).map((row) => String(row.orderNumber))
+  const errors = Array.isArray(parsed.errors) ? parsed.errors as Array<{ rowNumber: number; code: string }> : []
+  return response({ preview: { rowCount: Number(parsed.rowCount ?? lines.length + skippedClosedOrders.length), validCount: lines.length, failedCount: errors.length, sourceSnapshotAvailable: false, sourceSnapshotNotice: '来源快照仅保留在本机；商品、规格与订单状态均来自原始导出。', errors, warnings: [], skippedClosedOrders, supplierSummary: { matched, unmatched }, lines } })
 }
 
 async function importCommit(init?: RequestInit): Promise<Response> {
@@ -409,8 +483,21 @@ async function importCommit(init?: RequestInit): Promise<Response> {
   if (!file) return response({ error: 'procurement_import_file_required' }, 400)
   if (!isDesktopRuntime()) return readOnly()
   const bytes = Array.from(new Uint8Array(await file.arrayBuffer()))
-  const result = await command<JsonObject>('procurement_import_1688_file', { fileName: file.name, bytes }, { imported: 0, skippedClosed: 0, duplicateSuspected: 0, warnings: [] })
-  return response({ result: { createdCount: result.imported ?? 0, updatedCount: 0, skippedCount: result.skippedClosed ?? 0, failedCount: 0, warnings: result.warnings ?? [], skippedClosedOrders: [], supplierSummary: { matchedSupplierCount: 0, createdSuppliers: [], unlinkedSupplierNames: [], supplierLinkAvailable: true } } })
+  const selected = parseJsonArray(input.createSupplierNames).filter((value): value is string => typeof value === 'string').map((value) => value.trim()).filter(Boolean)
+  const matchedNames = parseJsonArray(input.matchedSupplierNames).filter((value): value is string => typeof value === 'string').map((value) => value.trim()).filter(Boolean)
+  const unmatchedNames = parseJsonArray(input.unmatchedSupplierNames).filter((value): value is string => typeof value === 'string').map((value) => value.trim()).filter(Boolean)
+  const result = await requiredCommand<JsonObject>('procurement_import_1688_file', { fileName: file.name, bytes, createSupplierNames: selected })
+  const supplierResult = await requiredCommand<{ items: JsonObject[] }>('suppliers_list', {})
+  const createdSuppliers = selected.flatMap((name) => {
+    const supplier = supplierResult.items.find((item) => item.name === name && item.status === 'active')
+    return supplier ? [{ id: String(supplier.id), supplierCode: String(supplier.id), name }] : []
+  })
+  const confirmedSupplierNames = new Set([...matchedNames, ...createdSuppliers.map((supplier) => supplier.name)])
+  const unlinkedSupplierNames = Array.isArray(result.unlinkedSupplierNames)
+    ? result.unlinkedSupplierNames.filter((value): value is string => typeof value === 'string')
+    : unmatchedNames.filter((name) => !confirmedSupplierNames.has(name))
+  const summary = { matchedSupplierCount: Math.max(0, confirmedSupplierNames.size - unlinkedSupplierNames.length), createdSuppliers, unlinkedSupplierNames, supplierLinkAvailable: true }
+  return response({ result: { createdCount: result.imported ?? 0, updatedCount: 0, skippedCount: result.duplicateSuspected ?? 0, skippedClosedCount: result.skippedClosed ?? 0, failedCount: 0, warnings: Array.isArray(result.warnings) ? result.warnings : [], skippedClosedOrders: Array.isArray(result.skippedClosedOrders) ? result.skippedClosedOrders : [], supplierSummary: summary } })
 }
 
 function readOnly(): Response { return response({ error: 'desktop_preview_read_only' }, 403) }

@@ -12,7 +12,7 @@
 .ozon-brand-icon { width: 16px; height: 16px; object-fit: contain; }
 .nav { display: grid; align-content: start; gap: 4px; margin-top: 21px; }
 .app-sidebar-context { display: contents; }
-.nav-link { position: relative; display: flex; gap: 9px; align-items: center; }
+.nav-link { position: relative; display: flex; height: 34px; min-height: 34px; gap: 9px; align-items: center; }
 .nav-link[aria-current="page"]::before { display: none; }
 .nav-group { display: grid; gap: 2px; }
 .platform-nav-heading { margin: 8px 8px 3px; color: var(--muted-foreground); font-size: .6875rem; font-weight: 600; letter-spacing: .04em; }
@@ -52,7 +52,7 @@
 .sidebar-collapsed .sidebar-organization > span:last-child { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
 .main-column { min-width: 0; min-height: 0; overflow-y: auto; scrollbar-width: none; }
 .main-column::-webkit-scrollbar, .page-tabs-list::-webkit-scrollbar { display: none; }
-.topbar { position: sticky; z-index: 5; top: 0; height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--border); background: var(--background); padding: 0 clamp(18px, 2vw, 32px); }
+.topbar { position: sticky; z-index: 5; top: 0; height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--border); background: var(--background); padding: 0 16px; }
 .topbar-left { min-width: 0; flex: 1; display: flex; align-items: center; gap: 14px; }
 .crumb { min-width: 0; display: flex; align-items: center; gap: .5rem; color: var(--muted-foreground); font-size: .8125rem; }
 .crumb > span:first-child { min-width: 0; max-width: min(36vw, 420px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -98,7 +98,7 @@
 
 @media (max-width: 1120px) {
   .sidebar { padding-inline: 12px; }
-  .topbar { padding-inline: 22px; }
+  .topbar { padding-inline: 16px; }
   .page { padding-inline: 22px; }
 }
 
