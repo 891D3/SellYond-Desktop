@@ -404,7 +404,7 @@
 }
 
 .procurement-orders-page .order-group-meta-row { display: flex; min-width: max-content; align-items: center; gap: 6px; }
-.procurement-orders-page .order-group-primary-row { min-height: 24px; }
+.procurement-orders-page .order-group-primary-row { min-width: 0; min-height: 24px; }
 .procurement-orders-page .order-group-secondary-row { min-height: 22px; }
 
 .procurement-orders-page .order-group-actions {
@@ -434,12 +434,13 @@
 }
 
 .procurement-orders-page .order-group-supplier {
-  flex: 0 0 auto;
-  max-width: none;
-  overflow: visible;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: min(52vw, 620px);
+  overflow: hidden;
   font-size: 12px;
   text-align: right;
-  text-overflow: clip;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 

@@ -6,7 +6,7 @@
 .ozon-keywords-eyebrow { font-weight: 600; }
 .ozon-keywords-store,.ozon-keywords-filters label,.ozon-keywords-switches label { display: grid; min-width: 0; gap: 4px; color: var(--muted-foreground); font-size: 12px; }
 .ozon-keywords-store { font-size: 13px; }
-.ozon-keywords-store [data-slot='select-trigger'] { width: 210px; }
+.ozon-keywords-store [data-slot='select-trigger'] { width: 260px; }
 .ozon-keywords-tabs [data-slot='tabs-list'] { width: 100%; max-width: 480px; }
 .ozon-keywords-tabs [data-slot='tabs-tab'] { min-width: 0; flex: 1; }
 .ozon-keywords-soon { margin-left: 4px; border-radius: 4px; padding: 1px 4px; background: var(--muted); color: var(--muted-foreground); font-size: 9px; }

@@ -265,7 +265,7 @@ async function localApi(url: URL, init?: RequestInit): Promise<Response> {
 function orderForWeb(item: JsonObject): JsonObject {
   const items = Array.isArray(item.items) ? item.items as JsonObject[] : []
   return {
-    id: item.id, postingNumber: item.postingNumber, orderNumber: item.orderNumber ?? null, fulfillmentScheme: 'fbs', fulfillmentSubtype: 'unknown', deliveryMethod: null, trackingNumber: null, destinationCity: null, tplIntegrationType: null, tplProviderId: null, tplProviderName: null, warehouseName: null, rawStatus: item.rawStatus ?? 'unknown', rawSubstatus: null, normalizedStatus: item.status ?? 'unknown', observedAt: item.observedAt ?? '', shipmentDate: null, inProcessAt: null, currencyCode: item.currency ?? null, productsAmount: item.amountMinor === null ? null : (Number(item.amountMinor) / 100).toFixed(2), items: items.map((line) => ({ id: line.id, offerId: line.offerId ?? null, ozonSku: line.ozonSku ?? null, name: line.name ?? null, quantity: line.quantity ?? 0, price: line.price ?? null, currencyCode: line.currencyCode ?? item.currency ?? null, imageUrl: line.imageUrl ?? null, internalSkuCode: line.internalSkuCode ?? null })), requirements: null, barcodes: null, availableActions: [], cancellationStage: null, cancelReasonId: null, cancellationInitiator: 'unknown', affectCancellationRating: null, wasRegressed: false,
+    id: item.id, postingNumber: item.postingNumber, orderNumber: item.orderNumber ?? null, fulfillmentScheme: 'fbs', fulfillmentSubtype: 'unknown', deliveryMethod: item.deliveryMethodName ?? null, trackingNumber: item.trackingNumber ?? null, destinationCity: null, tplIntegrationType: null, tplProviderId: item.tplProviderId ?? null, tplProviderName: item.tplProviderName ?? null, warehouseName: item.warehouseName ?? null, rawStatus: item.rawStatus ?? 'unknown', rawSubstatus: null, normalizedStatus: item.status ?? 'unknown', observedAt: item.observedAt ?? '', shipmentDate: item.shipmentDate ?? null, inProcessAt: item.inProcessAt ?? null, deliveringDate: item.deliveringDate ?? null, currencyCode: item.currency ?? null, productsAmount: item.amountMinor === null ? null : (Number(item.amountMinor) / 100).toFixed(2), items: items.map((line) => ({ id: line.id, offerId: line.offerId ?? null, ozonSku: line.ozonSku ?? null, name: line.name ?? null, quantity: line.quantity ?? 0, price: line.price ?? null, currencyCode: line.currencyCode ?? item.currency ?? null, imageUrl: line.imageUrl ?? null, internalSkuCode: line.internalSkuCode ?? null })), requirements: null, barcodes: null, availableActions: [], cancellationStage: null, cancelReasonId: null, cancellationInitiator: 'unknown', affectCancellationRating: null, wasRegressed: false,
   }
 }
 
@@ -276,7 +276,7 @@ function productForWeb(item: JsonObject, mapping?: JsonObject): JsonObject {
   const marketingAmount = typeof item.marketingSellerPrice === 'string' ? item.marketingSellerPrice : null
   const minimumAmount = typeof item.minPrice === 'string' ? item.minPrice : null
   const localImage = desktopAssetUrl(typeof item.imagePath === 'string' ? item.imagePath : null)
-  return { id: item.productId, productId: item.productId, offerId: item.offerId ?? '', ozonSku: item.ozonSku ?? null, title: item.name ?? null, observedVisibility: live ? 'VISIBLE' : 'ARCHIVED', status: live ? 'on_sale' : 'archived', observedAt: item.observedAt ?? null, primaryImageUrl: localImage ?? item.mainImageUrl ?? null, imageUrls: images, websitePrice: amount, currencyCode: item.currency ?? null, warehouseStock: String(item.stock), rfbsStock: item.rfbsStock ?? null, priceMetrics: { price: { amount, currencyCode: item.currency ?? null }, marketingSellerPrice: { amount: marketingAmount, currencyCode: item.currency ?? null }, minPrice: { amount: minimumAmount, currencyCode: item.currency ?? null } }, reviewCount: null, rating: typeof item.rating === 'string' ? item.rating : null, contentRating: typeof item.contentRating === 'string' ? item.contentRating : null, volumeWeightValue: typeof item.volumeWeightValue === 'string' ? item.volumeWeightValue : null, volumeWeightUnit: typeof item.volumeWeightValue === 'string' ? 'kg' : null, warehouseStockDetails: {}, metricSourceState: {}, sourceCreatedAt: null, linkedSku: mapping ? { id: mapping.skuId, code: mapping.externalSku, productName: '' } : null }
+  return { id: item.productId, productId: item.productId, offerId: item.offerId ?? '', ozonSku: item.ozonSku ?? null, title: item.name ?? null, observedVisibility: live ? 'VISIBLE' : 'ARCHIVED', status: live ? 'on_sale' : 'archived', observedAt: item.observedAt ?? null, primaryImageUrl: localImage ?? item.mainImageUrl ?? null, localImageProductId: typeof item.imagePath === 'string' ? item.productId : null, imageUrls: images, websitePrice: amount, currencyCode: item.currency ?? null, warehouseStock: String(item.stock), rfbsStock: item.rfbsStock ?? null, priceMetrics: { price: { amount, currencyCode: item.currency ?? null }, marketingSellerPrice: { amount: marketingAmount, currencyCode: item.currency ?? null }, minPrice: { amount: minimumAmount, currencyCode: item.currency ?? null } }, reviewCount: typeof item.reviewCount === 'number' ? item.reviewCount : null, rating: typeof item.rating === 'string' ? item.rating : null, contentRating: typeof item.contentRating === 'string' ? item.contentRating : null, volumeWeightValue: typeof item.volumeWeightValue === 'string' ? item.volumeWeightValue : null, volumeWeightUnit: typeof item.volumeWeightValue === 'string' ? 'kg' : null, warehouseStockDetails: {}, metricSourceState: {}, sourceCreatedAt: null, linkedSku: mapping ? { id: mapping.skuId, code: mapping.externalSku, productName: '' } : null }
 }
 
 /** 将 SQLite 的单据头和真实采购行展平为现有表格行契约；不补造缺失明细或费用项。 */
@@ -438,14 +438,16 @@ async function importPreview(init?: RequestInit): Promise<Response> {
   const documents = Array.isArray(parsed.documents) ? parsed.documents as JsonObject[] : []
   const supplierResult = await requiredCommand<{ items: JsonObject[] }>('suppliers_list', {})
   const activeSuppliers = supplierResult.items.filter((supplier) => supplier.status === 'active')
-  const sourceLines = documents.flatMap((order) => (Array.isArray(order.lines) ? order.lines as JsonObject[] : []).map((line) => ({ order, line })))
+  const isClosedOrder = (order: JsonObject) => ['交易关闭', '已关闭', 'closed', 'cancelled'].includes(String(order.status ?? '').trim().toLocaleLowerCase())
+  const activeDocuments = documents.filter((order) => !isClosedOrder(order))
+  const sourceLines = activeDocuments.flatMap((order) => (Array.isArray(order.lines) ? order.lines as JsonObject[] : []).map((line) => ({ order, line })))
   const supplierGroups = new Map<string, { orderIds: Set<string>; lineCount: number }>()
-  for (const { order } of sourceLines) {
+  for (const order of activeDocuments) {
     const name = String(order.supplierName ?? '').trim()
     if (!name) continue
     const group = supplierGroups.get(name) ?? { orderIds: new Set<string>(), lineCount: 0 }
-    group.orderIds.add(String(order.orderNumber ?? ''))
-    group.lineCount += 1
+    group.orderIds.add(String(order.sourceKey ?? order.orderNumber ?? ''))
+    group.lineCount += Array.isArray(order.lines) ? order.lines.length : 0
     supplierGroups.set(name, group)
   }
   const matched = [...supplierGroups].flatMap(([name, group]) => {
@@ -467,12 +469,13 @@ async function importPreview(init?: RequestInit): Promise<Response> {
     unitCode: line.unitCode ?? null, orderedQty: String(line.orderedQty ?? '0'),
     lineGoodsAmountRaw: String(Number(line.lineGoodsAmountRawMinor ?? 0) / 100),
     lineGoodsAmountNet: String(Number(line.lineGoodsAmountNetMinor ?? 0) / 100),
-    shippingFeeAmount: String(Number(order.shippingFeeMinor ?? 0) / 100),
-    implicitDiscountAmount: '0', paidTotalAmount: String(Number(order.totalAmountMinor ?? 0) / 100),
+    shippingFeeAmount: String(Number(line.shippingFeeMinor ?? 0) / 100),
+    implicitDiscountAmount: String(Math.max(0, Number(order.goodsTotalMinor ?? 0) + Number(order.shippingFeeMinor ?? 0) + Number(order.sellerAdjustmentMinor ?? 0) - Number(order.totalAmountMinor ?? 0)) / 100),
+    paidTotalAmount: String(Number(order.totalAmountMinor ?? 0) / 100),
     partialRefundSuspected: Number(order.refundAmountMinor ?? 0) > 0,
     suspectedRefundDiffAmount: String(Number(order.refundAmountMinor ?? 0) / 100),
   }))
-  const skippedClosedOrders = documents.filter((row) => ['交易关闭', '已关闭', 'closed', 'cancelled'].includes(String(row.status).trim().toLowerCase())).map((row) => String(row.orderNumber))
+  const skippedClosedOrders = documents.filter(isClosedOrder).map((row) => String(row.orderNumber ?? ''))
   const errors = Array.isArray(parsed.errors) ? parsed.errors as Array<{ rowNumber: number; code: string }> : []
   return response({ preview: { rowCount: Number(parsed.rowCount ?? lines.length + skippedClosedOrders.length), validCount: lines.length, failedCount: errors.length, sourceSnapshotAvailable: false, sourceSnapshotNotice: '来源快照仅保留在本机；商品、规格与订单状态均来自原始导出。', errors, warnings: [], skippedClosedOrders, supplierSummary: { matched, unmatched }, lines } })
 }

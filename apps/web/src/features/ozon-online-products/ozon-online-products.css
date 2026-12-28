@@ -37,7 +37,7 @@
 }
 
 /* 紧凑筛选条沿用既有门店/关联/状态控件宽度，关键词桌面基准为 260px。 */
-.ozon-toolbar-field:nth-child(1) > [data-slot='select-trigger'] { width: 7.5rem; min-width: 0; flex: 0 0 auto; }
+.ozon-toolbar-field:nth-child(1) > [data-slot='select-trigger'] { width: 16.25rem; min-width: 0; flex: 0 0 auto; }
 .ozon-toolbar-field:nth-child(2) > [data-slot='input-control'] { width: 16.25rem; min-width: 0; flex: 0 0 auto; }
 .ozon-toolbar-field:nth-child(3) > [data-slot='select-trigger'] { width: 8rem; min-width: 0; flex: 0 0 auto; }
 .ozon-toolbar-field:nth-child(4) > [data-slot='select-trigger'] { width: 7.5rem; min-width: 0; flex: 0 0 auto; }
