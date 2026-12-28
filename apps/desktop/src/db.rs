@@ -7,6 +7,7 @@ const MIGRATION_002: &str = include_str!("../migrations/002_business_ipc.sql");
 const MIGRATION_003: &str = include_str!("../migrations/003_keyword_currency.sql");
 const MIGRATION_004: &str = include_str!("../migrations/004_keyword_store_id_merge.sql");
 const MIGRATION_005: &str = include_str!("../migrations/005_procurement_import_detail.sql");
+const MIGRATION_006: &str = include_str!("../migrations/006_ozon_order_delivery_detail.sql");
 
 /// 在隔离的恢复暂存库上完整性检查并从旧版本顺序升级到当前版本。
 pub(crate) fn prepare_restore_database(path: &Path) -> rusqlite::Result<()> {
@@ -15,8 +16,8 @@ pub(crate) fn prepare_restore_database(path: &Path) -> rusqlite::Result<()> {
     let integrity: String = connection.query_row("PRAGMA integrity_check", [], |row| row.get(0))?;
     if integrity != "ok" { return Err(rusqlite::Error::InvalidQuery); }
     let version: i64 = connection.query_row("SELECT coalesce(max(version),0) FROM schema_migrations", [], |row| row.get(0))?;
-    if version > 5 { return Err(rusqlite::Error::InvalidQuery); }
-    for (next, migration) in [(1, MIGRATION_001), (2, MIGRATION_002), (3, MIGRATION_003), (4, MIGRATION_004), (5, MIGRATION_005)] {
+    if version > 6 { return Err(rusqlite::Error::InvalidQuery); }
+    for (next, migration) in [(1, MIGRATION_001), (2, MIGRATION_002), (3, MIGRATION_003), (4, MIGRATION_004), (5, MIGRATION_005), (6, MIGRATION_006)] {
         let applied: Option<i64> = connection.query_row("SELECT version FROM schema_migrations WHERE version=?1", [next], |row| row.get(0)).optional()?;
         if applied.is_none() {
             let transaction = connection.unchecked_transaction()?;
@@ -26,7 +27,7 @@ pub(crate) fn prepare_restore_database(path: &Path) -> rusqlite::Result<()> {
         }
     }
     let final_version: i64 = connection.query_row("SELECT coalesce(max(version),0) FROM schema_migrations", [], |row| row.get(0))?;
-    if final_version != 5 { return Err(rusqlite::Error::InvalidQuery); }
+    if final_version != 6 { return Err(rusqlite::Error::InvalidQuery); }
     Ok(())
 }
 
@@ -86,6 +87,13 @@ impl Database {
             let transaction = connection.unchecked_transaction()?;
             transaction.execute_batch(MIGRATION_005)?;
             transaction.execute("INSERT INTO schema_migrations(version, applied_at) VALUES (5, strftime('%Y-%m-%dT%H:%M:%fZ','now'))", [])?;
+            transaction.commit()?;
+        }
+        let applied: Option<i64> = connection.query_row("SELECT version FROM schema_migrations WHERE version=6", [], |row| row.get(0)).optional()?;
+        if applied.is_none() {
+            let transaction = connection.unchecked_transaction()?;
+            transaction.execute_batch(MIGRATION_006)?;
+            transaction.execute("INSERT INTO schema_migrations(version, applied_at) VALUES (6, strftime('%Y-%m-%dT%H:%M:%fZ','now'))", [])?;
             transaction.commit()?;
         }
         Ok(Self { path, connection: Mutex::new(Some(connection)) })
@@ -177,7 +185,7 @@ fn open_existing(path: &Path) -> rusqlite::Result<Connection> {
     connection.pragma_update(None, "foreign_keys", "ON")?;
     connection.pragma_update(None, "synchronous", "NORMAL")?;
     let version: i64 = connection.query_row("SELECT coalesce(max(version),0) FROM schema_migrations", [], |row| row.get(0))?;
-    if version != 5 { return Err(rusqlite::Error::InvalidQuery); }
+    if version != 6 { return Err(rusqlite::Error::InvalidQuery); }
     Ok(connection)
 }
 
@@ -200,11 +208,11 @@ mod tests {
         assert!(health.foreign_keys);
         assert_eq!(health.journal_mode.to_lowercase(), "wal");
         assert_eq!(health.synchronous, 1);
-        assert_eq!(health.migration_version, 5);
+        assert_eq!(health.migration_version, 6);
         let table_count: i64 = db.with_connection(|connection| connection.query_row("SELECT count(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name<>'schema_migrations'", [], |row| row.get(0))).unwrap();
         assert!(table_count >= 22);
         let count: i64 = db.with_connection(|connection| connection.query_row("SELECT count(*) FROM schema_migrations", [], |row| row.get(0))).unwrap();
-        assert_eq!(count, 5);
+        assert_eq!(count, 6);
     }
 
     #[test]
@@ -237,7 +245,7 @@ mod tests {
         drop(connection);
 
         let database = Database::open(&path).unwrap();
-        assert_eq!(database.health().unwrap().migration_version, 5);
+        assert_eq!(database.health().unwrap().migration_version, 6);
         database.with_connection(|connection| {
             let legacy_notes: i64 = connection.query_row("SELECT count(*) FROM keyword_review_notes WHERE organization_id='local' AND store_id='ozon-local'", [], |row| row.get(0))?;
             let legacy_translations: i64 = connection.query_row("SELECT count(*) FROM dim_term_translations WHERE organization_id='local' AND store_id='ozon-local'", [], |row| row.get(0))?;

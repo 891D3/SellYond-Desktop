@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Component, useEffect, useRef, useState, type ErrorInfo, type ReactNode } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -32,6 +32,54 @@ type Preview = {
   lines: Array<{ rowNumber: number; externalOrderId: string; externalLineId: string; supplierName: string; matchedSupplierId: string | null; matchedSupplierCode: string | null; matchedSupplierName: string | null; sourceOrderStatus: string; orderStatus: string; externalProductId: string; externalSkuId: string; productTitle: string; specText: string | null; unitCode: string | null; orderedQty: string; lineGoodsAmountRaw: string; lineGoodsAmountNet: string; shippingFeeAmount: string; implicitDiscountAmount: string; paidTotalAmount: string; partialRefundSuspected: boolean; suspectedRefundDiffAmount: string }>
 }
 type ImportStats = { createdCount: number; updatedCount: number; skippedCount: number; skippedClosedCount?: number; failedCount: number; errors?: Array<{ rowNumber: number; code: string }>; warnings?: Array<{ externalOrderId: string; code: string; diffAmount: string }>; skippedClosedOrders?: string[]; supplierSummary?: ImportSupplierSummary }
+
+/** 导入步骤渲染失败时保留可见恢复入口，避免采购弹窗变成空白。 */
+class ProcurementImportErrorBoundary extends Component<{ children: ReactNode; onClose: () => void }, { failed: boolean }> {
+  state = { failed: false }
+
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+
+  componentDidCatch(_error: Error, _info: ErrorInfo) {
+    // 不记录导入响应或组件堆栈，避免来源订单数据进入日志。
+  }
+
+  render() {
+    if (this.state.failed) {
+      return <section role="alert" data-testid="procurement-import-render-error" className="grid gap-3 rounded-lg border p-4">
+        <strong>导入页面暂时无法显示</strong>
+        <p className="m-0 text-sm text-muted-foreground">当前导入响应不完整或页面状态异常。关闭后重新选择文件并预览。</p>
+        <Button type="button" variant="outline" size="compact" onClick={this.props.onClose}>关闭导入</Button>
+      </section>
+    }
+    return this.props.children
+  }
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+/** 校验 IPC/HTTP JSON 外壳后再进入 React 状态，避免半成品响应触发整页异常。 */
+function importResponse(value: unknown): { error?: string; preview?: Preview; result?: ImportStats } {
+  if (!isObject(value)) throw new Error('采购导入响应格式异常，请重新选择文件并预览。')
+  if (typeof value.error === 'string') return { error: value.error }
+  if (value.preview !== undefined) {
+    const preview = value.preview
+    if (!isObject(preview) || !Array.isArray(preview.lines) || !Array.isArray(preview.errors) || !Array.isArray(preview.warnings) || !Array.isArray(preview.skippedClosedOrders) || !isObject(preview.supplierSummary) || !Array.isArray(preview.supplierSummary.matched) || !Array.isArray(preview.supplierSummary.unmatched)) {
+      throw new Error('采购导入预览响应不完整，请重新选择文件并预览。')
+    }
+    return { preview: preview as unknown as Preview }
+  }
+  if (value.result !== undefined) {
+    if (!isObject(value.result) || !Number.isFinite(value.result.createdCount) || !Number.isFinite(value.result.updatedCount) || !Number.isFinite(value.result.skippedCount) || !Number.isFinite(value.result.failedCount)) {
+      throw new Error('采购导入结果响应不完整，请重新提交或关闭导入。')
+    }
+    return { result: value.result as unknown as ImportStats }
+  }
+  throw new Error('采购导入响应缺少预览或提交结果，请重新操作。')
+}
 
 const steps = ['选择文件', '解析预览', '校验确认', '入库'] as const
 const maximumImportFileBytes = 10 * 1024 * 1024
@@ -184,7 +232,7 @@ export function ProcurementImportFeature({ organizationId, canCreateSupplier, sh
         body.set('unmatchedSupplierNames', JSON.stringify(preview.supplierSummary.unmatched.map((item) => item.name)))
       }
       const response = await fetch(`/api/organizations/${organizationId}/procurement/${path}`, { method: 'POST', body, credentials: 'same-origin' })
-      const result = await response.json() as { error?: string; preview?: Preview; result?: ImportStats }
+      const result = importResponse(await response.json() as unknown)
       if (!response.ok) {
         const code = result.error || ''
         // 同时保留导入稳定错误码中文映射与供应商操作错误说明。
@@ -221,6 +269,7 @@ export function ProcurementImportFeature({ organizationId, canCreateSupplier, sh
       setNotice(error instanceof Error ? error.message : '采购导入请求失败。')
       setNoticeError(true)
       setCommitted(false)
+      if (path === 'import') setStep(3)
     } finally {
       busyRef.current = false
       setBusy(false)
@@ -232,7 +281,7 @@ export function ProcurementImportFeature({ organizationId, canCreateSupplier, sh
   const allUnmatchedSelected = unmatchedSuppliers.length > 0 && unmatchedSuppliers.every((item) => selectedSupplierNames.includes(item.name))
   const missingExternalLineDetailCount = preview ? countMissingExternalLineDetail(preview.errors) : 0
 
-  return <section className="flex min-h-0 flex-1 flex-col" data-testid="procurement-import-workbench">
+  return <ProcurementImportErrorBoundary onClose={onClose}><section className="flex min-h-0 flex-1 flex-col" data-testid="procurement-import-workbench">
     <DialogHeader className="shrink-0 flex-row items-start justify-between gap-3 pr-16 max-sm:flex-wrap"><div className="min-w-0"><DialogTitle>导入 1688 订单</DialogTitle><DialogDescription className="text-xs text-muted-foreground">支持 XLSX 与 CSV，单文件不超过 10 MB。确认入库只保存订单来源快照，不会自动收货或生成成本流水。</DialogDescription></div>{showQueueReturn && <Button type="button" size="compact" variant="outline" className="shrink-0" disabled={busy} onClick={onReturnToQueue}>返回待判定清单</Button>}</DialogHeader>
     <DialogPanel className="min-h-0 flex-1 overflow-y-auto" data-testid="procurement-import-panel">
       <div className="grid gap-4">
@@ -355,5 +404,5 @@ export function ProcurementImportFeature({ organizationId, canCreateSupplier, sh
         </DialogFooter>
       </DialogPopup>
     </Dialog>
-  </section>
+  </section></ProcurementImportErrorBoundary>
 }

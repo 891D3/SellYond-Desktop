@@ -14,7 +14,7 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/c
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { toastManager } from '@/components/ui/toast'
 import { createClientId } from '@/lib/client-id'
-import { isDesktopMode } from '@/lib/ipc-client'
+import { invoke, isDesktopMode, isDesktopRuntime } from '@/lib/ipc-client'
 import { TableScrollbar } from '../ozon-shared/table-scrollbar'
 import '../ozon-shared/ozon-pages.css'
 import './ozon-online-products.css'
@@ -38,6 +38,7 @@ type Product = {
   status: 'on_sale' | 'archived' | 'unknown'
   observedAt: string | null
   primaryImageUrl: string | null
+  localImageProductId?: string | null
   imageUrls: string[]
   websitePrice: string | null
   currencyCode: string | null
@@ -79,6 +80,39 @@ async function api<T>(url: string, init?: RequestInit): Promise<T> {
 /** 主图优先，附图按 Ozon 顺序追加，并仅按完整 URL 去除重复项。 */
 function uniqueProductImageUrls(product: Pick<Product, 'primaryImageUrl' | 'imageUrls'>) {
   return [...new Set([product.primaryImageUrl, ...product.imageUrls].filter((url): url is string => Boolean(url)))]
+}
+
+/** 桌面缓存图片改用 WebView 同源 Blob URL，规避 macOS WKWebView 的 asset:// 跨协议子资源限制。 */
+function CachedProductImage({ productId, src, className, alt = '' }: { productId?: string | null; src: string | null; className?: string; alt?: string }) {
+  const imageRef = useRef<HTMLImageElement | null>(null)
+  const [resolvedSrc, setResolvedSrc] = useState(src)
+  useEffect(() => {
+    if (!productId || !isDesktopRuntime()) return
+    let cancelled = false
+    let objectUrl: string | null = null
+    const loadCachedImage = async () => {
+      const result = await invoke<{ contentType: string; bytes: number[] }>('online_product_image', { productId })
+      if (!result.ok || !Array.isArray(result.data.bytes) || !result.data.contentType.startsWith('image/')) return
+      const bytes = Uint8Array.from(result.data.bytes)
+      if (cancelled) return
+      objectUrl = URL.createObjectURL(new Blob([bytes], { type: result.data.contentType }))
+      setResolvedSrc(objectUrl)
+    }
+    const element = imageRef.current
+    if (!element || typeof IntersectionObserver === 'undefined') {
+      void loadCachedImage()
+      return () => { cancelled = true; if (objectUrl) URL.revokeObjectURL(objectUrl) }
+    }
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        observer.disconnect()
+        void loadCachedImage()
+      }
+    }, { rootMargin: '120px' })
+    observer.observe(element)
+    return () => { cancelled = true; observer.disconnect(); if (objectUrl) URL.revokeObjectURL(objectUrl) }
+  }, [productId])
+  return <img ref={imageRef} className={className} src={resolvedSrc ?? undefined} alt={alt} loading="lazy" />
 }
 
 function notify(title: string, description: string, type: 'success' | 'error') {
@@ -843,7 +877,7 @@ export function OzonOnlineProductsFeature({ organizationId, onOpenDesktopSetting
                 <TableBody>
                   {products.map((item) => <TableRow className="ozon-product-row" key={item.id}>
                 <TableCell className="ozon-sticky-name"><div className="ozon-product-name-cell">
-                  {(item.primaryImageUrl ?? item.imageUrls[0]) ? <button className="ozon-image-button" type="button" aria-label={`查看 ${item.title ?? item.offerId} 的商品图片`} onClick={() => openGallery(item)}><img src={item.primaryImageUrl ?? item.imageUrls[0] ?? ''} alt="" loading="lazy" /></button> : <div className="ozon-image-placeholder" aria-label="暂无商品主图">图</div>}
+                  {(item.primaryImageUrl ?? item.imageUrls[0] ?? item.localImageProductId) ? <button className="ozon-image-button" type="button" aria-label={`查看 ${item.title ?? item.offerId} 的商品图片`} onClick={() => openGallery(item)}><CachedProductImage productId={item.localImageProductId} src={item.primaryImageUrl ?? item.imageUrls[0] ?? null} /></button> : <div className="ozon-image-placeholder" aria-label="暂无商品主图">图</div>}
                   <button className="ozon-product-name-trigger" type="button" aria-label={`查看商品 ${item.title ?? item.offerId} 详情`} title={`查看商品 ${item.title ?? item.offerId} 详情`} onClick={() => openGallery(item)}><span className="ozon-product-name-trigger-label">{item.title || item.offerId || '—'}</span></button>
                 </div></TableCell>
                 <TableCell className="ozon-sticky-code"><div className="ozon-code-cell"><span>货号：{item.offerId}</span><span>SKU：{item.ozonSku ?? '—'}</span></div></TableCell>
@@ -855,7 +889,7 @@ export function OzonOnlineProductsFeature({ organizationId, onOpenDesktopSetting
                   <div className="ozon-price-metric" data-testid="ozon-price-product-price"><span>商品价格：</span><OzonMetricCell product={item} source="productPrice" value={priceMetricLabel(item.priceMetrics.price)} /></div>
                 </div></TableCell>
                 <TableCell className="num"><OzonMetricCell product={item} source="rfbsStock" value={item.rfbsStock !== null ? integerQuantityLabel(item.rfbsStock) : '—'} /></TableCell>
-                <TableCell><div className="ozon-metric-cell ozon-centered-metric-cell"><span>{item.reviewCount !== null ? integerQuantityLabel(String(item.reviewCount)) : '—'}</span></div></TableCell>
+                <TableCell><div className="ozon-metric-cell ozon-centered-metric-cell" data-testid="ozon-reviews-count"><span>{item.reviewCount !== null ? integerQuantityLabel(String(item.reviewCount)) : '—'}</span></div></TableCell>
                 <TableCell><div className="ozon-metric-cell ozon-centered-metric-cell"><span>{item.rating ?? '—'}</span></div></TableCell>
                 <TableCell><div className="ozon-metric-cell ozon-centered-metric-cell"><span>{item.contentRating ?? '—'}</span></div></TableCell>
                 <TableCell><OzonMetricCell product={item} source="volumeWeight" value={item.volumeWeightValue !== null && item.volumeWeightUnit ? `${exactDecimalLabel(item.volumeWeightValue)} ${item.volumeWeightUnit}` : '—'} /></TableCell>
@@ -940,7 +974,7 @@ export function OzonOnlineProductsFeature({ organizationId, onOpenDesktopSetting
             <section className="ozon-gallery-viewer" aria-label="商品图片预览">
               <div className="ozon-gallery-stage">
                 {galleryImages[visibleGalleryIndex]
-                  ? <img src={galleryImages[visibleGalleryIndex]} alt={`商品图片 ${visibleGalleryIndex + 1}，共 ${galleryImages.length} 张`} />
+                  ? <CachedProductImage productId={visibleGalleryIndex === 0 ? galleryProduct?.localImageProductId : null} src={galleryImages[visibleGalleryIndex] ?? null} alt={`商品图片 ${visibleGalleryIndex + 1}，共 ${galleryImages.length} 张`} />
                   : <div className="ozon-gallery-empty">暂无商品图片</div>}
                 {galleryImages.length > 1 && <>
                   <Button type="button" variant="outline" size="icon" className="ozon-gallery-previous" aria-label="上一张图片" onClick={() => setGalleryIndex((current) => (current - 1 + galleryImages.length) % galleryImages.length)}><ChevronLeftIcon /></Button>
@@ -954,7 +988,7 @@ export function OzonOnlineProductsFeature({ organizationId, onOpenDesktopSetting
                 const isPrimary = Boolean(galleryProduct?.primaryImageUrl) && url === galleryProduct?.primaryImageUrl
                 const imageLabel = isPrimary ? `主图，第 ${index + 1} 张` : `商品图 ${index + 1}，第 ${index + 1} 张`
                 return <button key={`${url}-${index}`} type="button" className={`ozon-gallery-thumbnail${index === visibleGalleryIndex ? ' is-selected' : ''}`} aria-label={imageLabel} aria-pressed={index === visibleGalleryIndex} onClick={() => setGalleryIndex(index)}>
-                <img src={url} alt="" loading="lazy" />
+                <CachedProductImage productId={isPrimary ? galleryProduct?.localImageProductId : null} src={url} />
                 {isPrimary && <span>主图</span>}
               </button>})}
             </div>}

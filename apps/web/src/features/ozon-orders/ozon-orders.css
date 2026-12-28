@@ -50,8 +50,8 @@
 }
 
 .ozon-orders-fields .ozon-orders-store-trigger {
-  width: clamp(8rem, 15vw, 12rem);
-  max-width: 12rem;
+  width: 16.25rem;
+  max-width: 100%;
 }
 
 .ozon-orders-period-controls {
@@ -251,8 +251,8 @@
 
 .ozon-orders-table,
 .ozon-orders-table-header {
-  width: max(100%, 1634px);
-  min-width: 1634px;
+  width: max(100%, 1190px);
+  min-width: 1190px;
   table-layout: fixed;
 }
 
@@ -273,21 +273,21 @@
 
 /* 列宽定义与原实现保持逐列一致。 */
 .ozon-orders-table .ozon-orders-column-id,
-.ozon-orders-table-header .ozon-orders-column-id { width: 250px; }
+.ozon-orders-table-header .ozon-orders-column-id { width: 170px; }
 .ozon-orders-table .ozon-orders-column-product,
-.ozon-orders-table-header .ozon-orders-column-product { width: 400px; }
+.ozon-orders-table-header .ozon-orders-column-product { width: 260px; }
 .ozon-orders-table .ozon-orders-column-status,
-.ozon-orders-table-header .ozon-orders-column-status { width: 250px; }
+.ozon-orders-table-header .ozon-orders-column-status { width: 175px; }
 .ozon-orders-table .ozon-orders-column-money,
 .ozon-orders-table-header .ozon-orders-column-money {
-  width: 108px;
+  width: 85px;
 }
 .ozon-orders-table .ozon-orders-column-delivery,
-.ozon-orders-table-header .ozon-orders-column-delivery { width: 180px; }
+.ozon-orders-table-header .ozon-orders-column-delivery { width: 130px; }
 .ozon-orders-table .ozon-orders-column-time,
-.ozon-orders-table-header .ozon-orders-column-time { width: 250px; }
+.ozon-orders-table-header .ozon-orders-column-time { width: 160px; }
 .ozon-orders-table .ozon-orders-column-actions,
-.ozon-orders-table-header .ozon-orders-column-actions { width: max(196px, calc(100% - 1438px)); }
+.ozon-orders-table-header .ozon-orders-column-actions { width: 210px; }
 .ozon-orders-table th:nth-child(4),
 .ozon-orders-table-header th:nth-child(4) {
   padding-inline: 0.5rem;

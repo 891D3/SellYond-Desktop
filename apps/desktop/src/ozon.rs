@@ -1,6 +1,6 @@
 //! Ozon 同步适配；凭证只用于请求头，不进入事件、错误或 IPC 返回值。
 use crate::{config::AppConfig, db::Database};
-use chrono::Utc;
+use chrono::{DateTime, SecondsFormat, Utc};
 use reqwest::{blocking::Client, header, StatusCode, Url};
 use rusqlite::{params, OptionalExtension};
 use serde_json::{json, Value};
@@ -161,6 +161,25 @@ impl OzonClient {
                 if next == cursor || !seen.insert(next.to_owned()) { return Err("Ozon 商品库存游标未前进".into()); }
                 cursor = next.to_owned();
                 if seen.len() >= 100 { return Err("Ozon 商品库存分页超过上限".into()); }
+            }
+        }
+        Ok(result)
+    }
+
+    /// 按 SKU 读取 Ozon 内容评级；该字段不代表消费者星级。
+    fn content_ratings(&self, skus: &[String]) -> Result<std::collections::HashMap<String, String>, String> {
+        let mut result = std::collections::HashMap::new();
+        for batch in skus.chunks(100) {
+            let value = self.post("/v1/product/rating-by-sku", &json!({"skus":batch}))?;
+            let products = value.get("products").and_then(Value::as_array).ok_or("Ozon 内容评级响应格式无效")?;
+            if products.len() > 1000 { return Err("Ozon 内容评级数量超过上限".into()); }
+            for product in products {
+                let Some(sku) = product.get("sku").and_then(positive_sku) else { continue };
+                if !batch.contains(&sku) { continue; }
+                let Some(rating) = product.get("rating").and_then(|value| value.as_str().map(str::to_owned).or_else(|| value.as_number().map(|number| number.to_string()))) else { continue };
+                if decimal_to_minor(&rating).is_some_and(|value| (0..=10_000).contains(&value)) {
+                    result.insert(sku, rating);
+                }
             }
         }
         Ok(result)
@@ -350,6 +369,12 @@ fn sync_orders_inner(db: &Database, client: &OzonClient, store: &str) -> Result<
         let products_total = products.and_then(|products| sum_order_products(products));
         let products_amount_minor = listed_amount.or_else(|| detail.as_ref().and_then(|value| value.get("products_amount")).and_then(amount_minor)).or_else(|| products_total.as_ref().map(|(amount,_)|*amount));
         let currency_code = listed_currency.or_else(|| detail.as_ref().and_then(|value| value["currency_code"].as_str())).or_else(|| products_total.as_ref().map(|(_,currency)|currency.as_str()));
+        let delivery_method = item.get("delivery_method").or_else(|| detail.as_ref().and_then(|value|value.get("delivery_method"))).cloned().unwrap_or(json!({}));
+        let analytics_data = item.get("analytics_data").or_else(|| detail.as_ref().and_then(|value|value.get("analytics_data"))).cloned().unwrap_or(json!({}));
+        let tracking_number = item.get("tracking_number").and_then(Value::as_str).or_else(||item.pointer("/delivery_method/tracking_number").and_then(Value::as_str)).or_else(||detail.as_ref().and_then(|value|value.get("tracking_number").and_then(Value::as_str).or_else(||value.pointer("/delivery_method/tracking_number").and_then(Value::as_str))));
+        let in_process_at = item.get("in_process_at").and_then(normalize_platform_timestamp).or_else(||detail.as_ref().and_then(|value|value.get("in_process_at")).and_then(normalize_platform_timestamp));
+        let shipment_date = item.get("shipment_date").and_then(normalize_platform_timestamp).or_else(||detail.as_ref().and_then(|value|value.get("shipment_date")).and_then(normalize_platform_timestamp));
+        let delivering_date = item.get("delivering_date").and_then(normalize_platform_timestamp).or_else(||detail.as_ref().and_then(|value|value.get("delivering_date")).and_then(normalize_platform_timestamp));
         db.with_connection(|c| {
             let previous = c.query_row("SELECT raw_status,normalized_status FROM channel_order_postings WHERE organization_id='local' AND channel_account_id=?1 AND posting_number=?2", params![store,posting], |r| Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?))).optional()?;
             let observed = Utc::now().to_rfc3339();
@@ -359,7 +384,7 @@ fn sync_orders_inner(db: &Database, client: &OzonClient, store: &str) -> Result<
                     c.execute("INSERT INTO channel_order_status_events(id,organization_id,channel_account_id,posting_id,from_raw_status,to_raw_status,from_normalized_status,to_normalized_status,transition_kind,source,observed_at) VALUES(?1,'local',?2,?3,?4,?5,?6,?7,'sync','manual_sync',?8)", params![event_id,store,posting,old_raw,status,old_normalized,normalized,observed])?;
                 }
             }
-            c.execute("INSERT INTO channel_order_postings(id,organization_id,channel_account_id,posting_number,order_number,raw_status,normalized_status,products_amount_minor,currency_code,observed_at,financial_data_json) VALUES(?1,'local',?2,?3,?4,?5,?6,?7,?8,?9,?10) ON CONFLICT(organization_id,channel_account_id,posting_number) DO UPDATE SET raw_status=excluded.raw_status,normalized_status=excluded.normalized_status,order_number=excluded.order_number,products_amount_minor=excluded.products_amount_minor,currency_code=excluded.currency_code,observed_at=excluded.observed_at,updated_at=CURRENT_TIMESTAMP,financial_data_json=excluded.financial_data_json", params![posting,store,posting,item["order_number"].as_str().or_else(|| detail.as_ref().and_then(|value| value["order_number"].as_str())),status,normalized,products_amount_minor,currency_code,Utc::now().to_rfc3339(),detail.as_ref().and_then(|value| value.get("financial_data")).or_else(|| item.get("financial_data")).cloned().unwrap_or(json!({})).to_string()])?;
+            c.execute("INSERT INTO channel_order_postings(id,organization_id,channel_account_id,posting_number,order_number,raw_status,normalized_status,products_amount_minor,currency_code,observed_at,financial_data_json,delivery_method_json,analytics_data_json,in_process_at,shipment_date,delivering_date,tracking_number) VALUES(?1,'local',?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16) ON CONFLICT(organization_id,channel_account_id,posting_number) DO UPDATE SET raw_status=excluded.raw_status,normalized_status=excluded.normalized_status,order_number=excluded.order_number,products_amount_minor=excluded.products_amount_minor,currency_code=excluded.currency_code,observed_at=excluded.observed_at,updated_at=CURRENT_TIMESTAMP,financial_data_json=excluded.financial_data_json,delivery_method_json=excluded.delivery_method_json,analytics_data_json=excluded.analytics_data_json,in_process_at=excluded.in_process_at,shipment_date=excluded.shipment_date,delivering_date=excluded.delivering_date,tracking_number=excluded.tracking_number", params![posting,store,posting,item["order_number"].as_str().or_else(|| detail.as_ref().and_then(|value| value["order_number"].as_str())),status,normalized,products_amount_minor,currency_code,Utc::now().to_rfc3339(),detail.as_ref().and_then(|value| value.get("financial_data")).or_else(|| item.get("financial_data")).cloned().unwrap_or(json!({})).to_string(),delivery_method.to_string(),analytics_data.to_string(),in_process_at,shipment_date,delivering_date,tracking_number])?;
             if let Some(products) = products {
                 for (line_number, product) in products.iter().enumerate() {
                     let quantity = product["quantity"].as_i64().unwrap_or(0);
@@ -377,6 +402,24 @@ fn sync_orders_inner(db: &Database, client: &OzonClient, store: &str) -> Result<
     Ok(order_count)
 }
 
+/// 将平台时间校验为 RFC 3339 后统一转 UTC；不带时区或格式错误的值保持缺失。
+fn normalize_platform_timestamp(value: &Value) -> Option<String> {
+    let timestamp = value.as_str()?;
+    DateTime::parse_from_rfc3339(timestamp).ok().map(|parsed| parsed.with_timezone(&Utc).to_rfc3339_opts(SecondsFormat::AutoSi, true))
+}
+
+#[cfg(test)]
+mod order_timestamp_tests {
+    use super::normalize_platform_timestamp;
+    use serde_json::json;
+
+    #[test]
+    fn order_times_keep_instants_and_reject_timezone_free_values() {
+        assert_eq!(normalize_platform_timestamp(&json!("2026-12-28T03:30:00+03:00")).as_deref(), Some("2026-12-28T00:30:00Z"));
+        assert_eq!(normalize_platform_timestamp(&json!("2026-12-28 03:30:00")), None);
+    }
+}
+
 fn sync_products_inner(db: &Database, client: &OzonClient, media_root: &Path, store: &str) -> Result<(usize,usize), String> {
     let (products,page_count) = client.product_pages()?;
     if products.is_empty() { return Ok((0,page_count)); }
@@ -386,6 +429,8 @@ fn sync_products_inner(db: &Database, client: &OzonClient, media_root: &Path, st
     let stocks = client.product_stocks(&product_ids)?;
     let product_skus = products.iter().filter_map(|item| item.get("sku").and_then(positive_sku)).collect::<std::collections::HashSet<_>>();
     let rfbs_stocks = client.rfbs_stocks(&product_skus.iter().cloned().collect::<Vec<_>>())?;
+    let requested_skus = product_skus.iter().cloned().collect::<Vec<_>>();
+    let content_ratings = if requested_skus.is_empty() { std::collections::HashMap::new() } else { client.content_ratings(&requested_skus)? };
     let mut count = 0;
     for item in products {
         let id = item.get("product_id").and_then(numeric_id).ok_or("Ozon 商品缺少 ID")?;
@@ -402,6 +447,7 @@ fn sync_products_inner(db: &Database, client: &OzonClient, media_root: &Path, st
         let visibility = match (listed_visibility, detail_archived) { (Some("ALL"), Some(true)) => Some("ARCHIVED"), (Some("ALL"), Some(false)) => Some("VISIBLE"), (value, _) => value };
         let ready = matches!(visibility, Some("IN_SALE" | "VISIBLE"))
             || ready_to_sell(&item)
+            || ready_to_sell(detail)
             || detail.pointer("/visibility_details/has_price").and_then(Value::as_bool) == Some(true);
         let status = classify_product_status(ready, stock, visibility);
         let mut images = Vec::new();
@@ -417,7 +463,8 @@ fn sync_products_inner(db: &Database, client: &OzonClient, media_root: &Path, st
         let image_url = images.first().map(String::as_str);
         let cached = image_url.and_then(|url| download_image(url, media_root, &id).ok().map(|path| path.to_string_lossy().into_owned()));
         let rfbs_stock = item.get("sku").and_then(positive_sku).and_then(|sku| rfbs_stocks.get(&sku)).copied();
-        let raw = json!({"list":item,"info":detail,"price":price.and_then(|record| record.get("price")),"stocks":stock_record.get("stocks"),"rfbs_stock":rfbs_stock});
+        let content_rating = item.get("sku").and_then(positive_sku).and_then(|sku| content_ratings.get(&sku));
+        let raw = json!({"list":item,"info":detail,"price":price.and_then(|record| record.get("price")),"stocks":stock_record.get("stocks"),"rfbs_stock":rfbs_stock,"content_rating":content_rating});
         db.with_connection(|connection| {
             connection.execute("INSERT INTO online_products(organization_id,store_id,product_id,offer_id,name,status,stock,ready_to_sell,main_image_url,image_path,price_minor,currency,raw_json,observed_at) VALUES('local',?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13) ON CONFLICT(organization_id,store_id,product_id) DO UPDATE SET offer_id=excluded.offer_id,name=excluded.name,status=excluded.status,stock=excluded.stock,ready_to_sell=excluded.ready_to_sell,main_image_url=excluded.main_image_url,image_path=coalesce(excluded.image_path,online_products.image_path),price_minor=excluded.price_minor,currency=excluded.currency,raw_json=excluded.raw_json,observed_at=excluded.observed_at", params![store,id,item.get("offer_id").and_then(Value::as_str),name,status,stock,ready as i64,image_url,cached,price_minor,currency,raw.to_string(),Utc::now().to_rfc3339()])?;
             Ok(())
@@ -454,8 +501,10 @@ fn safe_product_image_url(value: &Value) -> Option<String> {
 /// Ozon 可售状态可能位于主状态或细化 statuses 数组；库存为零不否定 ready_to_sell。
 fn ready_to_sell(item: &Value) -> bool {
     item.get("status").and_then(Value::as_str) == Some("ready_to_sell")
-        || item.get("statuses").and_then(Value::as_array).is_some_and(|statuses| {
-            statuses.iter().any(|status| status.get("status").and_then(Value::as_str) == Some("ready_to_sell"))
+        || item.get("statuses").is_some_and(|statuses| {
+            statuses.as_str() == Some("ready_to_sell")
+                || statuses.get("status").and_then(Value::as_str) == Some("ready_to_sell")
+                || statuses.as_array().is_some_and(|values| values.iter().any(|status| status.as_str() == Some("ready_to_sell") || status.get("status").and_then(Value::as_str) == Some("ready_to_sell")))
         })
 }
 fn available_stock(item: &Value) -> Result<i64, String> {
@@ -578,6 +627,9 @@ fn download_image_test_local_host(source: &str, media_root: &Path, product_id: &
         assert_eq!(normalize_order_status("totally_unknown_status", None), "unknown");
         assert_eq!(normalize_order_status("canceled", None), "unknown");
         assert_eq!(classify_product_status(true, 0, Some("VISIBLE")), "on_sale");
+        let zero_stock_ready_product = json!({"statuses":{"status":"ready_to_sell"}});
+        assert!(ready_to_sell(&zero_stock_ready_product));
+        assert_eq!(classify_product_status(ready_to_sell(&zero_stock_ready_product), 0, Some("UNKNOWN")), "on_sale");
         assert_eq!(decimal_to_minor("12.34"), Some(1234));
     }
     #[test] fn image_path_rejects_unsafe_product_ids_and_non_http_urls() { let root=std::env::temp_dir().join("sellyond-image-test"); assert!(download_image("file:///etc/passwd",&root,"safe").is_err()); assert!(download_image("http://127.0.0.1/",&root,"safe").is_err()); assert!(download_image("http://localhost/",&root,"safe").is_err()); for blocked in ["10.0.0.1","127.0.0.1","127.0.0.1","169.254.169.254","100.64.0.1","0.0.0.0","224.0.0.1","::1","::","ff02::1","fc00::1","fe80::1","::ffff:8.8.8.8"] { assert!(!is_public_ip(blocked.parse().unwrap()),"{blocked}"); } assert!(is_public_ip("8.8.8.8".parse().unwrap())); }
@@ -598,6 +650,25 @@ fn download_image_test_local_host(source: &str, media_root: &Path, product_id: &
         });
         let path = std::env::temp_dir().join("sellyond-redirect-test");
         assert!(download_image_test_local_host(&format!("http://{address}/redirect"), &path, "safe").is_err());
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn accepted_image_download_is_cached_without_changing_source_urls() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let image = vec![137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0];
+        let response_image = image.clone();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0_u8; 1024];
+            let _ = stream.read(&mut request);
+            write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", response_image.len()).unwrap();
+            stream.write_all(&response_image).unwrap();
+        });
+        let directory = tempfile::tempdir().unwrap();
+        let path = download_image_test_local_host(&format!("http://{address}/synthetic.png"), directory.path(), "synthetic-image").unwrap();
+        assert_eq!(fs::read(path).unwrap(), image);
         server.join().unwrap();
     }
 
@@ -718,8 +789,8 @@ fn download_image_test_local_host(source: &str, media_root: &Path, product_id: &
         let order_calls_seen = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let seen_order_calls = order_calls_seen.clone();
         let server = std::thread::spawn(move || {
-            let (mut order_calls, mut rfbs_calls) = (0, 0);
-            while rfbs_calls < 3 {
+            let (mut order_calls, mut rating_calls) = (0, 0);
+            while rating_calls < 3 {
                 let (mut stream, _) = listener.accept().unwrap();
                 stream.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
                 let mut request = Vec::new();
@@ -739,7 +810,7 @@ fn download_image_test_local_host(source: &str, media_root: &Path, product_id: &
                 if headers.contains("client-id: local-client") && headers.contains("api-key: local-secret") { seen.store(true, Ordering::Relaxed); }
                 assert!(headers.contains("content-type: application/json"));
                 let path = headers.lines().next().unwrap_or("").to_owned();
-                assert!(path.starts_with("post /v4/posting/fbs/list ") || path.starts_with("post /v3/posting/fbs/get ") || path.starts_with("post /v3/product/list ") || path.starts_with("post /v3/product/info/list ") || path.starts_with("post /v5/product/info/prices ") || path.starts_with("post /v4/product/info/stocks ") || path.starts_with("post /v2/warehouse/list ") || path.starts_with("post /v2/product/info/stocks-by-warehouse/fbs "), "unexpected request: {path}");
+                assert!(path.starts_with("post /v4/posting/fbs/list ") || path.starts_with("post /v3/posting/fbs/get ") || path.starts_with("post /v3/product/list ") || path.starts_with("post /v3/product/info/list ") || path.starts_with("post /v5/product/info/prices ") || path.starts_with("post /v4/product/info/stocks ") || path.starts_with("post /v2/warehouse/list ") || path.starts_with("post /v2/product/info/stocks-by-warehouse/fbs ") || path.starts_with("post /v1/product/rating-by-sku "), "unexpected request: {path}");
                 let (status, body) = if path.contains("/v4/posting/fbs/list") {
                     order_calls += 1;
                     seen_order_calls.store(order_calls, Ordering::Relaxed);
@@ -775,7 +846,7 @@ fn download_image_test_local_host(source: &str, media_root: &Path, product_id: &
                     let header_end = request.windows(4).position(|window| window == b"\r\n\r\n").unwrap();
                     let body = serde_json::from_slice::<Value>(&request[header_end + 4..]).unwrap();
                     let ids = body["product_id"].as_array().unwrap();
-                    let items = ids.iter().map(|id| { let id = numeric_id(id).unwrap(); json!({"id":id,"name":format!("Synthetic {id}"),"primary_image":[format!("https://127.0.0.1/{id}.jpg")],"images":[format!("https://127.0.0.1/{id}.jpg"),format!("https://127.0.0.1/{id}-2.jpg")],"is_archived":false,"visibility_details":{"has_price":true,"has_stock":false}}) }).collect::<Vec<_>>();
+                    let items = ids.iter().map(|id| { let id = numeric_id(id).unwrap(); json!({"id":id,"name":format!("Synthetic {id}"),"primary_image":[format!("https://127.0.0.1/{id}.jpg")],"images":[format!("https://127.0.0.1/{id}.jpg"),format!("https://127.0.0.1/{id}-2.jpg")],"is_archived":false,"statuses":{"status":"ready_to_sell"},"volume_weight":1.25,"visibility_details":{"has_price":true,"has_stock":false}}) }).collect::<Vec<_>>();
                     ("200 OK", json!({"items":items}).to_string())
                 } else if path.contains("/v5/product/info/prices") {
                     assert!(headers.contains("\"visibility\":\"all\""));
@@ -794,12 +865,17 @@ fn download_image_test_local_host(source: &str, media_root: &Path, product_id: &
                 } else if path.contains("/v2/warehouse/list") {
                     ("200 OK", json!({"warehouses":[{"warehouse_id":91,"is_rfbs":true,"status":"created"}],"has_next":false,"cursor":""}).to_string())
                 } else if path.contains("/v2/product/info/stocks-by-warehouse/fbs") {
-                    rfbs_calls += 1;
                     let header_end = request.windows(4).position(|window| window == b"\r\n\r\n").unwrap();
                     let body = serde_json::from_slice::<Value>(&request[header_end + 4..]).unwrap();
                     let skus = body["sku"].as_array().unwrap();
                     let products = skus.iter().map(|sku| json!({"sku":sku,"warehouse_id":91,"present":5,"reserved":1,"free_stock":4})).collect::<Vec<_>>();
                     ("200 OK", json!({"products":products,"has_next":false,"cursor":""}).to_string())
+                } else if path.contains("/v1/product/rating-by-sku") {
+                    rating_calls += 1;
+                    let header_end = request.windows(4).position(|window| window == b"\r\n\r\n").unwrap();
+                    let body = serde_json::from_slice::<Value>(&request[header_end + 4..]).unwrap();
+                    let products = body["skus"].as_array().unwrap().iter().map(|sku| json!({"sku":sku,"rating":87})).collect::<Vec<_>>();
+                    ("200 OK", json!({"products":products}).to_string())
                 } else {
                     ("503 Service Unavailable", String::new())
                 };
@@ -830,6 +906,10 @@ fn download_image_test_local_host(source: &str, media_root: &Path, product_id: &
             "SELECT count(*),sum(price_minor=1234),sum(currency='RUB'),sum(CAST(json_extract(raw_json,'$.list.sku') AS TEXT) IS NOT NULL),sum(main_image_url IS NOT NULL),sum(CAST(json_extract(raw_json,'$.price.marketing_seller_price') AS TEXT)='11.99'),sum(CAST(json_extract(raw_json,'$.rfbs_stock') AS TEXT)='4') FROM online_products WHERE organization_id='local'",
             [], |r| Ok((r.get(0)?,r.get::<_,Option<i64>>(1)?.unwrap_or(0),r.get::<_,Option<i64>>(2)?.unwrap_or(0),r.get::<_,Option<i64>>(3)?.unwrap_or(0),r.get::<_,Option<i64>>(4)?.unwrap_or(0),r.get::<_,Option<i64>>(5)?.unwrap_or(0),r.get::<_,Option<i64>>(6)?.unwrap_or(0))))).unwrap();
         assert_eq!((named,priced,currency,sku,image_url,marketing,rfbs),(3,3,3,3,3,3,3));
+        let (content_ratings, on_sale_ready): (i64,i64) = db.with_connection(|c| c.query_row(
+            "SELECT sum(CAST(json_extract(raw_json,'$.content_rating') AS INTEGER)=87),sum(status='on_sale' AND ready_to_sell=1 AND stock=0) FROM online_products WHERE organization_id='local'",
+            [], |r| Ok((r.get::<_,Option<i64>>(0)?.unwrap_or(0),r.get::<_,Option<i64>>(1)?.unwrap_or(0))))).unwrap();
+        assert_eq!((content_ratings,on_sale_ready),(3,1));
         let (order_count, priced_orders, order_currency, item_count, priced_items, item_currency): (i64,i64,i64,i64,i64,i64) = db.with_connection(|c| c.query_row(
             "SELECT (SELECT count(*) FROM channel_order_postings WHERE organization_id='local'),(SELECT count(*) FROM channel_order_postings WHERE organization_id='local' AND products_amount_minor=1234),(SELECT count(*) FROM channel_order_postings WHERE organization_id='local' AND currency_code='RUB'),(SELECT count(*) FROM channel_order_items WHERE organization_id='local'),(SELECT count(*) FROM channel_order_items WHERE organization_id='local' AND unit_price_minor=1234),(SELECT count(*) FROM channel_order_items WHERE organization_id='local' AND currency_code='RUB')",
             [], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?)))).unwrap();

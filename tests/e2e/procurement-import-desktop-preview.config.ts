@@ -12,7 +12,7 @@ export default defineConfig({
   reporter: 'list',
   use: { baseURL: origin, ...devices['Desktop Chrome'] },
   webServer: {
-    command: `node ./node_modules/vite/bin/vite.js --host 127.0.0.1 --port ${webPort}`,
+    command: `node ./node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port ${webPort}`,
     cwd: resolve(process.cwd(), 'apps/web'),
     url: origin,
     reuseExistingServer: false,
