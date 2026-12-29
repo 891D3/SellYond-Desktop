@@ -23,6 +23,7 @@ import { ProcurementSkuLinkModal } from './sku-link-modal.js'
 import type { SkuCandidate } from './sku-link-helpers.js'
 import { createClientId } from '@/lib/client-id'
 import { TableScrollbar } from '../ozon-shared/table-scrollbar'
+import { StickyTableHorizontalProxy } from '../ozon-shared/sticky-table-horizontal-proxy'
 import { IconGlyph } from '@/components/ui/icon-glyph'
 import { isDesktopRuntime } from '@/lib/ipc-client'
 import '../ozon-shared/ozon-pages.css'
@@ -140,7 +141,7 @@ export function ProcurementOrdersFeature({ organizationId, canEdit, canCreateCat
   const [queuePage, setQueuePage] = useState(1)
   const [queueQuery, setQueueQuery] = useState('')
   const purposeQueueRequestRef = useRef(0)
-  const [importFeedback, setImportFeedback] = useState<{ createdCount: number; updatedCount: number; skippedCount: number; skippedClosedCount?: number; failedCount: number; missingExternalLineDetailCount: number; supplierSummary?: { matchedSupplierCount: number; createdSuppliers: Array<{ id: string; supplierCode: string; name: string }>; unlinkedSupplierNames: string[]; supplierLinkAvailable: boolean } } | null>(null)
+  const [importFeedback, setImportFeedback] = useState<{ createdCount: number; updatedCount: number; skippedCount: number; skippedClosedCount?: number; failedCount: number; missingExternalLineDetailCount: number; supplierSummary?: { matchedSupplierCount: number; createdSuppliers: Array<{ id: string; supplierCode: string; name: string }>; linkedOrderCount: number; unlinkedSupplierNames: string[]; supplierLinkAvailable: boolean } } | null>(null)
   const [result, setResult] = useState<Result | null>(null)
   const [selected, setSelected] = useState<string[]>([])
   const [collapsedOrders, setCollapsedOrders] = useState<string[]>([])
@@ -159,11 +160,10 @@ export function ProcurementOrdersFeature({ organizationId, canEdit, canCreateCat
   const [notice, setNotice] = useState('')
   const [activeLogisticsTooltip, setActiveLogisticsTooltip] = useState<string | null>(null)
   const logisticsTooltipSource = useRef<'pointer' | 'focus' | null>(null)
-  const [tableHasHorizontalScroll, setTableHasHorizontalScroll] = useState(false)
   const [confirmingOrderCode, setConfirmingOrderCode] = useState<string | null>(null)
   const tableScrollRef = useRef<HTMLDivElement>(null)
+  const tableFrameRef = useRef<HTMLDivElement>(null)
   const memoryTableFrameRef = useRef<HTMLDivElement>(null)
-  const tableHeaderStickyRef = useRef<HTMLDivElement>(null)
   const [skuLine, setSkuLine] = useState<Line | null>(null)
   const [skuCandidates, setSkuCandidates] = useState<SkuCandidate[]>([])
   const [skuCandidatesLoading, setSkuCandidatesLoading] = useState(false)
@@ -339,23 +339,6 @@ export function ProcurementOrdersFeature({ organizationId, canEdit, canCreateCat
     }
   }
 
-  /** 主列表表头与表体分属两个横向滚动容器，滚动时同步偏移以保持列对齐和冻结列一致。 */
-  const syncTableHeaderScroll = useCallback((scrollLeft: number) => {
-    const headerScroller = tableHeaderStickyRef.current?.querySelector<HTMLElement>('[data-slot="table-container"]')
-    if (headerScroller && headerScroller.scrollLeft !== scrollLeft) headerScroller.scrollLeft = scrollLeft
-  }, [])
-
-  useEffect(() => {
-    function handleResize() {
-      const bodyScroller = tableScrollRef.current?.querySelector<HTMLElement>('[data-slot="table-container"]')
-      if (!bodyScroller) return
-      syncTableHeaderScroll(bodyScroller.scrollLeft)
-      setTableHasHorizontalScroll(bodyScroller.scrollLeft > 0)
-    }
-    window.addEventListener('resize', handleResize)
-    return () => window.removeEventListener('resize', handleResize)
-  }, [syncTableHeaderScroll])
-
   async function confirmRecommendation(line: Line) {
     const response = await fetch(`/api/organizations/${organizationId}/procurement/lines/${line.id}/sku-candidates`, { credentials: 'same-origin' })
     const body = await response.json() as SkuRecommendation & { error?: string }
@@ -511,19 +494,15 @@ export function ProcurementOrdersFeature({ organizationId, canEdit, canCreateCat
         <FilterSelect className="procurement-attribute-select w-[96px] min-w-[96px] shrink-0" label="商品属性" value={productAttribute} options={[{value:'all',label:'全部属性'},{value:'cross_border_stock',label:'跨境备货'},{value:'gift',label:'赠品'},{value:'consumable',label:'耗材'},{value:'personal_use',label:'自用'}]} onChange={(value) => { setProductAttribute(value); setPage(1) }} placeholder="全部属性"/>
     </div>
     {notice && <p role="status" className="procurement-status-notice">{notice}</p>}{error && <p role="alert">{error}</p>}
-    {loading ? <LoadingStatus>正在读取采购单据…</LoadingStatus> : <div className="procurement-orders-table-frame table-frame border" data-testid="procurement-orders-table-frame">
+    {loading ? <LoadingStatus>正在读取采购单据…</LoadingStatus> : <div className="procurement-orders-table-frame table-frame border" data-testid="procurement-orders-table-frame" ref={tableFrameRef}>
       {visibleLines.length ? <>
-      <div className="procurement-orders-table-sticky-header w-full" data-testid="procurement-orders-table-sticky-header" ref={tableHeaderStickyRef}>
-        <Table className="procurement-orders-table ozon-pages-table min-w-[1150px] table-fixed" data-testid="procurement-orders-table-header">
+      <div className="procurement-orders-table-sticky-header w-full" data-testid="procurement-orders-table-sticky-header">
+        <Table className="procurement-orders-table ozon-pages-table min-w-[1150px] table-fixed" data-testid="procurement-orders-table-header" data-horizontal-sync-table>
           <colgroup><col className="procurement-col-check"/><col className="procurement-col-product"/><col className="procurement-col-quantity"/><col className="procurement-col-amount"/><col className="procurement-col-purpose"/><col className="procurement-col-sku"/><col className="procurement-col-fulfillment"/></colgroup>
           <TableHeader><TableRow><TableHead className="sticky left-0 z-40 procurement-sticky-check-head"><Checkbox aria-label="全选当前视图（最多 100 行）" checked={allVisibleSelected} indeterminate={someVisibleSelected && !allVisibleSelected} disabled={busy || selectableVisibleLines.length === 0 || selectableVisibleLines.length > maximumBulkSelection} onCheckedChange={(checked) => setSelected(checked === true ? selectableVisibleLines.map((line) => line.id) : [])}/></TableHead><TableHead>商品与规格 / 来源留档</TableHead><TableHead className="num">数量</TableHead><TableHead className="num">单价 / 净额</TableHead><TableHead className="procurement-purpose-head text-center">用途判定</TableHead><TableHead className="procurement-sku-head text-center">内部 SKU 关联</TableHead><TableHead className="procurement-fulfillment-head text-center">履约 / 状态</TableHead></TableRow></TableHeader>
         </Table>
       </div>
-      <div className="w-full" data-testid="procurement-orders-table-scroll" data-horizontal-scrolled={tableHasHorizontalScroll} ref={tableScrollRef} tabIndex={0} aria-label="采购单据表格横向滚动区" onScrollCapture={(event) => {
-        const target = event.target as HTMLElement
-        setTableHasHorizontalScroll(target.scrollLeft > 0)
-        syncTableHeaderScroll(target.scrollLeft)
-      }}><Table className="procurement-orders-table ozon-pages-table min-w-[1150px] table-fixed" data-testid="procurement-orders-table">
+      <div className="w-full" data-testid="procurement-orders-table-scroll" ref={tableScrollRef} tabIndex={0} aria-label="采购单据表格横向滚动区"><Table className="procurement-orders-table ozon-pages-table min-w-[1150px] table-fixed" data-testid="procurement-orders-table" data-horizontal-sync-table>
         <colgroup><col className="procurement-col-check"/><col className="procurement-col-product"/><col className="procurement-col-quantity"/><col className="procurement-col-amount"/><col className="procurement-col-purpose"/><col className="procurement-col-sku"/><col className="procurement-col-fulfillment"/></colgroup>
         <TableBody>{groups.map(([orderCode, lines]) => {
           const order = lines[0]!
@@ -621,7 +600,7 @@ export function ProcurementOrdersFeature({ organizationId, canEdit, canCreateCat
         })}</TableBody>
       </Table></div>
       </> : filter === 'received' && !hasActiveFilters ? <Empty data-testid="procurement-received-empty"><EmptyHeader><EmptyTitle>暂无已收货订单</EmptyTitle><EmptyDescription>当前没有符合条件的已收货采购订单。</EmptyDescription></EmptyHeader></Empty> : hasActiveFilters ? <Empty><EmptyHeader><EmptyTitle>筛选无匹配</EmptyTitle><EmptyDescription>当前筛选条件没有可展示的采购行，请调整条件或重置筛选。</EmptyDescription></EmptyHeader><EmptyContent><Button type="button" variant="outline" onClick={() => { const dates=initialDateRange();setKeyword('');setProductAttribute('all');setDateFrom(dates.dateFrom);setDateTo(dates.dateTo);setPage(1) }} size="compact">重置筛选</Button></EmptyContent></Empty> : <Empty><EmptyHeader><EmptyTitle>暂无采购单据</EmptyTitle><EmptyDescription>当前筛选条件下没有采购订单。</EmptyDescription></EmptyHeader>{canEdit && <EmptyContent data-testid="procurement-empty-actions"><Button type="button" onClick={() => void openProcurementDialog()} size="compact">1688订单导入</Button></EmptyContent>}</Empty>}
-      {result && <ProcurementPaginationBar result={result} pageSize={pageSize} onPageChange={(nextPage) => setPage(nextPage)} onPageSizeChange={(nextPageSize) => { setPageSize(nextPageSize); setPage(1) }} />}
+      {result && <div className="sticky-list-footer" data-short-list={result.lines.length <= 6 ? 'true' : undefined}><StickyTableHorizontalProxy rootRef={tableFrameRef} label="采购单据表格横向滚动"/><ProcurementPaginationBar result={result} pageSize={pageSize} onPageChange={(nextPage) => setPage(nextPage)} onPageSizeChange={(nextPageSize) => { setPageSize(nextPageSize); setPage(1) }} /></div>}
     </div>}
     <Dialog open={importOpen} disablePointerDismissal onOpenChange={(open, details) => { if (!open && (dialogBusy || !['close-press', 'escape-key'].includes(details.reason))) { details.cancel(); return }; setImportOpen(open); if (!open) { purposeQueueRequestRef.current += 1; setQueueLoading(false); setQueueSelection([]); setQueueQuery(''); setQueuePage(1); setImportFeedback(null) } }}>
       <DialogPopup data-dialog-mode={dialogMode} className="w-[min(1280px,calc(100vw-2rem))] max-sm:w-[calc(100vw-16px)] max-h-[min(86dvh,56rem)] max-w-none rounded-[14px] procurement-dialog-popup" closeProps={{ 'aria-label': '关闭 1688 订单导入与用途清单' }}>
@@ -633,7 +612,7 @@ export function ProcurementOrdersFeature({ organizationId, canEdit, canCreateCat
           <DialogPanel className="min-h-0 flex-1 overflow-auto" data-testid="procurement-purpose-queue-panel">
             {importFeedback && <Alert role="status" variant={importFeedback.failedCount > 0 ? 'warning' : 'success'} className="mb-3" data-testid="procurement-import-result-notice"><AlertDescription>{importFeedback.failedCount > 0
               ? `入库完成：新增 ${importFeedback.createdCount} 行、更新 ${importFeedback.updatedCount} 行、跳过 ${importFeedback.skippedCount} 行，另有 ${importFeedback.failedCount} 行校验失败已隔离（未入库）。`
-              : `入库完成：新增 ${importFeedback.createdCount} 行、更新 ${importFeedback.updatedCount} 行、重复跳过 ${importFeedback.skippedCount} 行。`}{(importFeedback.skippedClosedCount ?? 0) > 0 && <span className="mt-1 block">另有 {importFeedback.skippedClosedCount} 笔交易关闭订单已跳过，未入库。</span>}{importFeedback.supplierSummary?.supplierLinkAvailable && <span className="mt-1 block">已关联 {importFeedback.supplierSummary.matchedSupplierCount} 家供应商；新建 {importFeedback.supplierSummary.createdSuppliers.length} 家；未关联 {importFeedback.supplierSummary.unlinkedSupplierNames.length} 家。</span>}{importFeedback.missingExternalLineDetailCount > 0 && <span className="mt-1 block font-medium" data-testid="procurement-import-missing-line-detail-result-notice">{missingExternalLineDetailNotice(importFeedback.missingExternalLineDetailCount)}</span>}</AlertDescription></Alert>}
+              : `入库完成：新增 ${importFeedback.createdCount} 行、更新 ${importFeedback.updatedCount} 行、重复跳过 ${importFeedback.skippedCount} 行。`}{(importFeedback.skippedClosedCount ?? 0) > 0 && <span className="mt-1 block">另有 {importFeedback.skippedClosedCount} 笔交易关闭订单已跳过，未入库。</span>}{importFeedback.supplierSummary?.supplierLinkAvailable && <span className="mt-1 block">新建供应商 {importFeedback.supplierSummary.createdSuppliers.length} 家；本次关联 {importFeedback.supplierSummary.linkedOrderCount} 笔订单；未匹配 {importFeedback.supplierSummary.unlinkedSupplierNames.length} 家。</span>}{importFeedback.missingExternalLineDetailCount > 0 && <span className="mt-1 block font-medium" data-testid="procurement-import-missing-line-detail-result-notice">{missingExternalLineDetailNotice(importFeedback.missingExternalLineDetailCount)}</span>}</AlertDescription></Alert>}
             <Input className="mb-3 w-full" aria-label="筛选待判定用途" placeholder="搜索订单号、商品或供应商" value={queueQuery} onChange={(event) => { setQueueQuery(event.target.value); setQueuePage(1); void loadPurposeQueue(event.target.value, 1) }} size="compact"/>
             {queueLoading ? <LoadingStatus>正在读取待判定用途清单…</LoadingStatus> : queueResult?.lines.length ? <div id="procurement-purpose-queue-frame" className="table-frame procurement-purpose-queue-frame" data-testid="procurement-purpose-queue-frame"><Table className="procurement-purpose-queue-table ozon-pages-table min-w-[1040px] table-fixed" data-testid="procurement-purpose-queue-table">
               <colgroup><col className="procurement-queue-col-check"/><col className="procurement-queue-col-product"/><col className="procurement-queue-col-quantity"/><col className="procurement-queue-col-amount"/><col className="procurement-queue-col-purpose"/></colgroup>

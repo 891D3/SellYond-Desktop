@@ -12,7 +12,7 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/c
 import { PaginationBar } from '@/components/ui/pagination-bar'
 import { Pagination, PaginationContent, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from '@/components/ui/pagination'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { TableScrollbar } from '../ozon-shared/table-scrollbar'
+import { StickyTableHorizontalProxy } from '../ozon-shared/sticky-table-horizontal-proxy'
 import { toastManager } from '@/components/ui/toast'
 import '../ozon-shared/ozon-pages.css'
 import './supplier-master-data.css'
@@ -212,6 +212,15 @@ export function SupplierMasterDataFeature({ organizationId, canRead, canEdit }: 
     return () => window.clearTimeout(timer)
   }, [load])
 
+  useEffect(() => {
+    const refresh = (event: Event) => {
+      const detail = (event as CustomEvent<{ organizationId?: string }>).detail
+      if (!detail?.organizationId || detail.organizationId === organizationId) void load()
+    }
+    window.addEventListener('sellyond:suppliers-updated', refresh)
+    return () => window.removeEventListener('sellyond:suppliers-updated', refresh)
+  }, [load, organizationId])
+
   const visibleRows = rows
   const start = total ? (page - 1) * SUPPLIER_PAGE_SIZE + 1 : 0
   const end = Math.min(page * SUPPLIER_PAGE_SIZE, total)
@@ -304,9 +313,12 @@ export function SupplierMasterDataFeature({ organizationId, canRead, canEdit }: 
       <div className="prototype-toolbar-actions">{canEdit ? <Button type="button" onClick={openNewSupplier} size="compact">新建供应商</Button> : null}</div>
     </div>
 
-    {loadError ? <Empty><EmptyHeader><EmptyTitle>供应商资料加载失败</EmptyTitle><EmptyDescription>{loadError}</EmptyDescription></EmptyHeader><Button variant="outline" onClick={() => void load()} size="compact">重新读取</Button></Empty> : loading ? <LoadingStatus>正在加载供应商资料…</LoadingStatus> : <div className="prototype-table-frame prototype-supplier-table-frame" ref={tableFrameRef}>
-      <Table className="prototype-supplier-table ozon-pages-table">
+    {loadError ? <Empty><EmptyHeader><EmptyTitle>供应商资料加载失败</EmptyTitle><EmptyDescription>{loadError}</EmptyDescription></EmptyHeader><Button variant="outline" onClick={() => void load()} size="compact">重新读取</Button></Empty> : loading ? <LoadingStatus>正在加载供应商资料…</LoadingStatus> : <>
+    <div className="prototype-table-frame prototype-supplier-table-frame" ref={tableFrameRef}>
+      <div className="prototype-supplier-sticky-header" data-testid="supplier-sticky-header"><Table className="prototype-supplier-table ozon-pages-table" data-horizontal-sync-table>
         <TableHeader><TableRow><TableHead>供应商编码</TableHead><TableHead>供应商名称</TableHead><TableHead>关联商品 / SKU</TableHead><TableHead className="num">开票税率</TableHead><TableHead className="num">交货周期</TableHead><TableHead>状态</TableHead><TableHead>操作信息</TableHead></TableRow></TableHeader>
+      </Table></div>
+      <Table className="prototype-supplier-table ozon-pages-table" data-horizontal-sync-table>
         <TableBody>
           {visibleRows.map((supplier) => <TableRow key={supplier.id} className="prototype-supplier-row" tabIndex={canEdit ? 0 : undefined} aria-label={`编辑供应商 ${supplier.name}`} onClick={() => { if (canEdit) openSupplier(supplier) }} onKeyDown={(event) => { if (canEdit && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); openSupplier(supplier) } }}>
             <TableCell><span className="font-mono text-xs text-muted-foreground">{supplier.supplierCode}</span></TableCell>
@@ -320,13 +332,12 @@ export function SupplierMasterDataFeature({ organizationId, canRead, canEdit }: 
           {!visibleRows.length && <TableRow data-testid="supplier-empty-row"><TableCell colSpan={7} className="prototype-supplier-empty text-center text-muted-foreground"><div className="prototype-supplier-empty-copy">没有找到匹配的供应商。</div></TableCell></TableRow>}
         </TableBody>
       </Table>
-      <TableScrollbar rootRef={tableFrameRef} label="供应商主数据表格横向滚动" />
-      <PaginationBar aria-label="供应商列表分页" className="prototype-supplier-pagination" summary={<span className="prototype-pagination-count">共 <strong>{total} 家供应商</strong> · <strong>{skuTotal} 个关联 SKU</strong></span>} range={<span className="prototype-pagination-range">第 {start}–{end} 条，共 {total} 条</span>} controls={<Pagination aria-label="供应商列表页码" className="prototype-pagination-controls"><PaginationContent>
+    </div><div className="sticky-list-footer" data-short-list={visibleRows.length <= 6 ? 'true' : undefined}><StickyTableHorizontalProxy rootRef={tableFrameRef} label="供应商主数据表格横向滚动"/><PaginationBar aria-label="供应商列表分页" className="prototype-supplier-pagination" summary={<span className="prototype-pagination-count">共 <strong>{total} 家供应商</strong> · <strong>{skuTotal} 个关联 SKU</strong></span>} range={<span className="prototype-pagination-range">第 {start}–{end} 条，共 {total} 条</span>} controls={<Pagination aria-label="供应商列表页码" className="prototype-pagination-controls"><PaginationContent>
         <PaginationItem><PaginationPrevious href="#suppliers" size="compact" aria-label="上一页" aria-disabled={page <= 1} tabIndex={page <= 1 ? -1 : undefined} className={`[&>span]:sr-only [&>svg]:m-0 ${page <= 1 ? 'pointer-events-none opacity-50' : ''}`} onClick={(event) => { event.preventDefault(); if (page > 1) setPage((current) => Math.max(1, current - 1)) }} /></PaginationItem>
         {Array.from({ length: pageCount }, (_, index) => index + 1).map((pageNumber) => <PaginationItem key={pageNumber}><PaginationLink href="#suppliers" size="compact" isActive={pageNumber === page} aria-current={pageNumber === page ? 'page' : undefined} aria-label={`第 ${pageNumber} 页`} onClick={(event) => { event.preventDefault(); setPage(pageNumber) }}>{pageNumber}</PaginationLink></PaginationItem>)}
         <PaginationItem><PaginationNext href="#suppliers" size="compact" aria-label="下一页" aria-disabled={page >= pageCount} tabIndex={page >= pageCount ? -1 : undefined} className={`[&>span]:sr-only [&>svg]:m-0 ${page >= pageCount ? 'pointer-events-none opacity-50' : ''}`} onClick={(event) => { event.preventDefault(); if (page < pageCount) setPage((current) => Math.min(pageCount, current + 1)) }} /></PaginationItem>
-      </PaginationContent></Pagination>} />
-    </div>}
+      </PaginationContent></Pagination>} /></div>
+    </>}
 
     <Dialog open={dialogOpen} disablePointerDismissal onOpenChange={handleDialogOpenChange}>
       <DialogPopup className="prototype-dialog prototype-supplier-dialog" aria-describedby="supplier-dialog-description" closeProps={{ 'aria-label': '关闭' }}>

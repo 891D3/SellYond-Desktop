@@ -504,16 +504,12 @@ async function importCommit(init?: RequestInit): Promise<Response> {
   const matchedNames = parseJsonArray(input.matchedSupplierNames).filter((value): value is string => typeof value === 'string').map((value) => value.trim()).filter(Boolean)
   const unmatchedNames = parseJsonArray(input.unmatchedSupplierNames).filter((value): value is string => typeof value === 'string').map((value) => value.trim()).filter(Boolean)
   const result = await requiredCommand<JsonObject>('procurement_import_1688_file', { fileName: file.name, bytes, createSupplierNames: selected })
-  const supplierResult = await requiredCommand<{ items: JsonObject[] }>('suppliers_list', {})
-  const createdSuppliers = selected.flatMap((name) => {
-    const supplier = supplierResult.items.find((item) => item.name === name && item.status === 'active')
-    return supplier ? [{ id: String(supplier.id), supplierCode: String(supplier.id), name }] : []
-  })
-  const confirmedSupplierNames = new Set([...matchedNames, ...createdSuppliers.map((supplier) => supplier.name)])
+  const createdSuppliers = Array.isArray(result.createdSuppliers) ? result.createdSuppliers as Array<{ id: string; supplierCode: string; name: string }> : []
+  const confirmedSupplierNames = new Set([...matchedNames, ...selected])
   const unlinkedSupplierNames = Array.isArray(result.unlinkedSupplierNames)
     ? result.unlinkedSupplierNames.filter((value): value is string => typeof value === 'string')
     : unmatchedNames.filter((name) => !confirmedSupplierNames.has(name))
-  const summary = { matchedSupplierCount: Math.max(0, confirmedSupplierNames.size - unlinkedSupplierNames.length), createdSuppliers, unlinkedSupplierNames, supplierLinkAvailable: true }
+  const summary = { matchedSupplierCount: Math.max(0, confirmedSupplierNames.size - unlinkedSupplierNames.length), createdSuppliers, linkedOrderCount: Number(result.linkedSupplierOrderCount ?? 0), unlinkedSupplierNames, supplierLinkAvailable: true }
   return response({ result: { createdCount: result.imported ?? 0, updatedCount: result.updated ?? 0, skippedCount: result.duplicateSuspected ?? 0, skippedClosedCount: result.skippedClosed ?? 0, failedCount: 0, warnings: Array.isArray(result.warnings) ? result.warnings : [], skippedClosedOrders: Array.isArray(result.skippedClosedOrders) ? result.skippedClosedOrders : [], supplierSummary: summary } })
 }
 

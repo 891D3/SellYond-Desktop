@@ -121,23 +121,14 @@
   box-shadow: 0 0 0 2px var(--ring);
 }
 
-/* 宽表格在各自的正文 viewport 内滚动，分页与表格保持兄弟节点关系。 */
+/* 采购行在主内容纵向滚动区自然展开，表体只承担横向同步滚动。 */
 .procurement-orders-page [data-testid="procurement-orders-table-scroll"]:focus-visible,
 .procurement-orders-page .procurement-purpose-queue-frame:focus-visible,
 .procurement-dialog-popup .memory-table-scroll:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .procurement-orders-page [data-testid="procurement-orders-table-scroll"] [data-slot="table-container"] {
-  max-height: min(58dvh, 620px);
-  overflow: auto;
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--foreground) 32%, transparent) transparent;
-}
-.procurement-orders-page [data-testid="procurement-orders-table-scroll"] [data-slot="table-container"]::-webkit-scrollbar { width: 7px; height: 7px; }
-.procurement-orders-page [data-testid="procurement-orders-table-scroll"] [data-slot="table-container"]::-webkit-scrollbar-track { background: transparent; }
-.procurement-orders-page [data-testid="procurement-orders-table-scroll"] [data-slot="table-container"]::-webkit-scrollbar-thumb {
-  border: 2px solid transparent;
-  border-radius: 9999px;
-  background: color-mix(in srgb, var(--foreground) 32%, transparent);
-  background-clip: content-box;
+  max-height: none;
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .procurement-orders-page [data-testid="procurement-order-tabs"] [data-slot="tabs-tab"]:is([data-active], [aria-selected="true"]) {
@@ -277,7 +268,8 @@
 }
 
 .procurement-orders-page [data-testid="procurement-orders-table-frame"] {
-  overflow: clip;
+  position: relative;
+  overflow: visible;
   border-color: var(--procurement-border);
   border-radius: var(--procurement-radius-frame);
   background: var(--background);
@@ -290,13 +282,16 @@
   font-size: 13px;
   table-layout: fixed;
   width: 100%;
-  min-width: 1150px;
+  min-width: 1200px;
 }
+.procurement-orders-page .procurement-orders-table tbody tr:last-child td { border-bottom: 1px solid var(--border); }
+.procurement-orders-page .procurement-orders-table :is(th:first-child, td:first-child) { transform: translateX(var(--table-horizontal-offset, 0px)); }
+.procurement-orders-page .procurement-orders-table thead th:first-child { z-index: 40; }
 
 /* 主列表表头独立于横向滚动容器并相对页面滚动容器冻结，始终位于顶栏下方且背景不透明。 */
 .procurement-orders-page .procurement-orders-table-sticky-header {
   position: sticky;
-  top: 56px;
+  top: -24px;
   z-index: 30;
   width: 100%;
   background: var(--procurement-surface);
@@ -306,6 +301,7 @@
   overflow: hidden;
   scrollbar-width: none;
 }
+.procurement-orders-page [data-testid="procurement-orders-table-scroll"] [data-slot="table-container"] { max-height: none; overflow: clip; scrollbar-width: none; }
 
 .procurement-orders-page .procurement-orders-table-sticky-header [data-slot="table-container"]::-webkit-scrollbar {
   display: none;
@@ -638,6 +634,8 @@
 .procurement-orders-page .procurement-orders-table tbody td.procurement-fulfillment-cell {
   padding-inline: 4px;
 }
+.procurement-orders-page .procurement-orders-table :is(th, td):last-child { padding-right: 16px; }
+.procurement-orders-page .procurement-orders-table tbody td.procurement-fulfillment-cell { padding-right: 16px; }
 
 .procurement-orders-page .procurement-orders-table tbody td.procurement-sku-cell {
   text-align: center;
@@ -1861,7 +1859,7 @@
 
 @media (max-width: 850px) {
   .procurement-orders-page .procurement-orders-table-sticky-header {
-    top: 52px;
+    top: -24px;
   }
 }
 

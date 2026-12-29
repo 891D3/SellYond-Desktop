@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input'
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@/components/ui/input-group'
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { TableScrollbar } from '../ozon-shared/table-scrollbar'
+import { StickyTableHorizontalProxy } from '../ozon-shared/sticky-table-horizontal-proxy'
 import { Textarea } from '@/components/ui/textarea'
 import { Tabs, TabsList, TabsTab } from '@/components/ui/tabs'
 import { LoadingStatus } from '@/components/ui/loading-status'
@@ -698,9 +698,12 @@ export function ProductMasterDataFeature({ organizationId, canRead, canEdit, onI
     </div>{canEdit ? <div className="flex gap-2"><Button variant="outline" onClick={onImport} size="compact">表格导入</Button><Button onClick={() => { setEditing(null); setWizardOpen(true) }} size="compact">新建商品</Button></div> : null}</div>
     {loading ? <LoadingStatus>正在读取商品…</LoadingStatus> : visibleProducts.length ? <>
       <div className="prototype-table-frame catalog-product-table-frame" ref={tableFrameRef}>
-        <Table className="catalog-table catalog-product-table ozon-pages-table">
+        <div className="catalog-product-sticky-header" data-testid="catalog-product-sticky-header"><Table className="catalog-table catalog-product-table ozon-pages-table" data-horizontal-sync-table>
           <colgroup><col className="prototype-column-product"/><col className="prototype-column-code"/><col/><col/><col/><col/><col/><col/><col/></colgroup>
           <TableHeader><TableRow><TableHead>商品名称</TableHead><TableHead>商品编码</TableHead><TableHead>SKU / 变体</TableHead><TableHead>商品规格</TableHead><TableHead>供应商</TableHead><TableHead className="num">供应商参考价</TableHead><TableHead>渠道映射</TableHead><TableHead>资料状态</TableHead><TableHead>操作信息</TableHead></TableRow></TableHeader>
+        </Table></div>
+        <Table className="catalog-table catalog-product-table ozon-pages-table" data-horizontal-sync-table>
+          <colgroup><col className="prototype-column-product"/><col className="prototype-column-code"/><col/><col/><col/><col/><col/><col/><col/></colgroup>
           <TableBody>{visibleProducts.map((product) => {
             return <TableRow key={product.id} className="cursor-pointer" tabIndex={0} aria-label={`查看商品 ${product.name} 详情`} onClick={() => void openDetail(product)} onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); void openDetail(product) } }}>
               <TableCell><div className="prototype-product-cell">{product.primary_image ? <img className="prototype-product-image" src={product.primary_image} alt="" /> : <span className="prototype-product-image loading-321" aria-hidden="true" />}<span className="prototype-product-copy"><Button variant="link" className="h-auto p-0 whitespace-normal text-left" onClick={(event) => { event.stopPropagation(); void openDetail(product) }}>{product.name}</Button><small>{product.category_id || '未分类'} · {product.image_count} 张图片</small></span></div></TableCell>
@@ -712,8 +715,8 @@ export function ProductMasterDataFeature({ organizationId, canRead, canEdit, onI
             </TableRow>
           })}</TableBody>
         </Table>
-        <TableScrollbar rootRef={tableFrameRef} label="商品主数据表格横向滚动" />
-        <PaginationBar aria-label="商品列表分页" className="catalog-pagination" data-testid="catalog-pagination"
+      </div>
+      <div className="sticky-list-footer" data-short-list={visibleProducts.length <= 6 ? 'true' : undefined}><StickyTableHorizontalProxy rootRef={tableFrameRef} label="商品主数据表格横向滚动"/><PaginationBar aria-label="商品列表分页" className="catalog-pagination" data-testid="catalog-pagination"
         pageSize={<span className="catalog-pagination-start"><span className="catalog-page-size"><span>每页</span><Select items={[10, 20, 50, 100].map((value) => ({ value: String(value), label: `${value} 条` }))} value={String(pageSize)} onValueChange={(value) => { if (value) { setPageSize(Number(value)); setPage(1) } }}><SelectTrigger size="compact" aria-label="每页条数"><SelectValue /></SelectTrigger><SelectPopup>{[10, 20, 50, 100].map((value) => <SelectItem key={value} value={String(value)}>{value} 条</SelectItem>)}</SelectPopup></Select></span><span className="catalog-pagination-summary"><span>共 </span><span className="font-semibold">{filteredProducts.length} 个商品 · {filteredSkuCount} 个 SKU</span></span></span>}
         range={<span className="catalog-pagination-range">第 {filteredProducts.length ? (page - 1) * pageSize + 1 : 0}–{Math.min(page * pageSize, filteredProducts.length)} 条，共 {filteredProducts.length} 条</span>}
         controls={<Pagination className="catalog-pagination-controls">
@@ -725,8 +728,7 @@ export function ProductMasterDataFeature({ organizationId, canRead, canEdit, onI
             <PaginationItem><PaginationNext href="#catalog" size="compact" aria-label="下一页" aria-disabled={page >= pageCount} tabIndex={page >= pageCount ? -1 : undefined} className={`catalog-pagination-next [&>span]:sr-only ${page >= pageCount ? 'pointer-events-none opacity-50' : ''}`} onClick={(event) => { event.preventDefault(); setPage((current) => Math.min(pageCount, current + 1)) }} /></PaginationItem>
           </PaginationContent>
         </Pagination>}
-      />
-      </div>
+      /></div>
     </> : <Empty><EmptyHeader><EmptyTitle>{organizationHasProducts?.organizationId === organizationId && organizationHasProducts.value ? '没有符合条件的商品' : '暂无商品档案'}</EmptyTitle><EmptyDescription>{organizationHasProducts?.organizationId === organizationId && organizationHasProducts.value ? '调整搜索内容或筛选条件。' : '创建商品后，档案与 SKU 会显示在此处。'}</EmptyDescription></EmptyHeader></Empty>}
     <ProductWizard key={`${organizationId}-${editing?.product.id ?? 'new'}-${wizardOpen ? 'open' : 'closed'}`} organizationId={organizationId} suppliers={suppliers} open={wizardOpen} editing={editing} onOpenChange={setWizardOpen} onSave={saveProduct} />
     <ProductDetail organizationId={organizationId} product={detailProduct} bundle={detail} loading={detailLoading} error={detailError} canEdit={canEdit} onClose={closeDetail} onEdit={beginEdit} />

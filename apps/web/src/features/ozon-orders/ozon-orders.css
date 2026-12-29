@@ -194,10 +194,11 @@
 .ozon-orders-table-frame {
   container-type: inline-size;
   container-name: ozon-orders-frame;
-  overflow: clip;
+  overflow: visible;
   border-radius: var(--ozon-radius-frame);
   isolation: isolate;
 }
+.ozon-orders-table-frame.ozon-pages-table-frame { overflow: visible; }
 
 .dark .ozon-orders-page {
   --ozon-surface: #111111;
@@ -208,65 +209,15 @@
 }
 
 .ozon-orders-table-body-scroll [data-slot='table-container'] {
-  max-height: min(540px, calc(100vh - 400px));
-  min-height: 180px;
-  overflow: auto;
+  max-height: none;
+  min-height: 0;
+  overflow: clip;
   scrollbar-width: none;
   overscroll-behavior-inline: contain;
 }
 
-/* 横向滚动使用共用拖动轨道，纵向使用订单页单独的可访问拖动轨道。 */
-.ozon-orders-table-body-scroll [data-slot='table-container']::-webkit-scrollbar {
-  width: 0;
-  height: 0;
-}
-
-.ozon-orders-table-body-scroll [data-slot='table-container']::-webkit-scrollbar-track {
-  background: var(--muted);
-}
-
-.ozon-orders-table-body-scroll [data-slot='table-container']::-webkit-scrollbar-thumb {
-  border-radius: 9999px;
-  background: var(--muted-foreground);
-}
-
-.ozon-orders-table-frame > .table-horizontal-scrollbar {
-  display: block;
-  width: 100%;
-  min-width: 0;
-}
-
-.ozon-orders-vertical-scrollbar {
-  position: absolute;
-  z-index: 20;
-  top: 1px;
-  right: 1px;
-  width: 7px;
-  overflow: hidden;
-  background: var(--muted);
-  touch-action: none;
-  cursor: pointer;
-}
-
-.ozon-orders-vertical-scrollbar:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
-}
-
-.ozon-orders-vertical-scrollbar-thumb {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 7px;
-  border-radius: 9999px;
-  background: color-mix(in srgb, var(--foreground) 38%, var(--background));
-  cursor: grab;
-}
-
-.ozon-orders-vertical-scrollbar:active .ozon-orders-vertical-scrollbar-thumb {
-  cursor: grabbing;
-  background: color-mix(in srgb, var(--foreground) 54%, var(--background));
-}
+.ozon-orders-table-sticky-header { position: sticky; z-index: 30; top: -24px; overflow: clip; border-bottom: 1px solid var(--ozon-border); background: var(--ozon-surface); }
+.ozon-orders-table-sticky-header [data-slot='table-container'] { overflow: clip; scrollbar-width: none; }
 
 .ozon-orders-table-body-scroll :is(button, a, input, select, [tabindex]) {
   scroll-margin-top: 104px;
@@ -283,6 +234,7 @@
   min-width: 1095px;
   table-layout: fixed;
 }
+.ozon-orders-table tbody tr:last-child td { border-bottom: 1px solid var(--border); }
 
 .ozon-orders-table th,
 .ozon-orders-table td {
@@ -323,7 +275,7 @@ table.ozon-orders-table[data-slot='table'] thead th.ozon-order-sticky-product {
 .ozon-orders-table .ozon-orders-column-delivery { width: 200px; }
 .ozon-orders-table .ozon-orders-column-time { width: 160px; }
 .ozon-orders-table .ozon-orders-column-actions { width: 120px; }
-.ozon-orders-table td:last-child { padding-right: 19px; }
+.ozon-orders-table :is(th, td):last-child { padding-right: 24px; }
 .ozon-orders-table th:nth-child(4) {
   padding-inline: 0.5rem;
   text-align: right;
@@ -331,7 +283,7 @@ table.ozon-orders-table[data-slot='table'] thead th.ozon-order-sticky-product {
 }
 
 .ozon-orders-table thead tr > th:last-child {
-  padding-right: 12px;
+  padding-right: 24px;
   text-align: right;
 }
 
@@ -460,6 +412,9 @@ table.ozon-orders-table[data-slot='table'] thead th.ozon-order-sticky-product {
 .ozon-orders-table-header :is(.ozon-order-sticky-product) {
   left: 170px;
   box-shadow: inset -1px 0 0 var(--ozon-border);
+}
+.ozon-orders-table :is(.ozon-order-sticky-id, .ozon-order-sticky-product) {
+  transform: translateX(var(--table-horizontal-offset, 0px));
 }
 .dark .ozon-orders-table :is(.ozon-order-sticky-product),
 .dark .ozon-orders-table-header :is(.ozon-order-sticky-product) {

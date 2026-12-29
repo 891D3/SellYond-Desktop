@@ -16,6 +16,7 @@ type SupplierPreviewSummary = { matched: SupplierMatchItem[]; unmatched: Unmatch
 type ImportSupplierSummary = {
   matchedSupplierCount: number
   createdSuppliers: Array<{ id: string; supplierCode: string; name: string }>
+  linkedOrderCount: number
   unlinkedSupplierNames: string[]
   supplierLinkAvailable: boolean
 }
@@ -244,16 +245,18 @@ export function ProcurementImportFeature({ organizationId, canCreateSupplier, sh
         setStep(1)
       }
       if (result.result) {
-        const summary = result.result.supplierSummary ?? { matchedSupplierCount: 0, createdSuppliers: [], unlinkedSupplierNames: [], supplierLinkAvailable: false }
+        const summary = result.result.supplierSummary ?? { matchedSupplierCount: 0, createdSuppliers: [], linkedOrderCount: 0, unlinkedSupplierNames: [], supplierLinkAvailable: false }
         const supplierNotes: string[] = []
         if (summary?.supplierLinkAvailable) {
           if (summary.matchedSupplierCount > 0) supplierNotes.push(`已关联 ${summary.matchedSupplierCount} 家供应商`)
-          if (summary.createdSuppliers.length > 0) supplierNotes.push(`新建 ${summary.createdSuppliers.length} 家供应商（${summary.createdSuppliers.map((supplier) => supplier.supplierCode).join('、')}）`)
+          if (summary.createdSuppliers.length > 0) supplierNotes.push(`新建 ${summary.createdSuppliers.length} 家供应商（${summary.createdSuppliers.map((supplier) => supplier.name).join('、')}）`)
+          if (summary.linkedOrderCount > 0) supplierNotes.push(`关联 ${summary.linkedOrderCount} 笔采购订单`)
           if (summary.unlinkedSupplierNames.length > 0) supplierNotes.push(`${summary.unlinkedSupplierNames.length} 家未匹配供应商仅保留名称快照`)
         }
         setCommitted(true)
         setNotice(`入库完成：新增 ${result.result.createdCount} 行、更新 ${result.result.updatedCount} 行、重复跳过 ${result.result.skippedCount} 行、失败 ${result.result.failedCount} 行。${result.result.skippedClosedOrders?.length ? `跳过交易关闭订单 ${result.result.skippedClosedOrders.join('、')}。` : ''}${result.result.warnings?.length ? `疑似部分退款订单 ${result.result.warnings.map((warning) => warning.externalOrderId).join('、')}，请人工核查。` : ''}${supplierNotes.length > 0 ? `${supplierNotes.join('；')}。` : ''}`)
         setStep(3)
+        window.dispatchEvent(new CustomEvent('sellyond:suppliers-updated', { detail: { organizationId } }))
         // 入库接口沿用同一稳定错误码列表，前端换算无商品明细行数供结果反馈单独提示。
         await onImportCommitted({
           createdCount: result.result.createdCount,
@@ -282,7 +285,7 @@ export function ProcurementImportFeature({ organizationId, canCreateSupplier, sh
   const missingExternalLineDetailCount = preview ? countMissingExternalLineDetail(preview.errors) : 0
 
   return <ProcurementImportErrorBoundary onClose={onClose}><section className="flex min-h-0 flex-1 flex-col" data-testid="procurement-import-workbench">
-    <DialogHeader className="shrink-0 flex-row items-start justify-between gap-3 pr-16 max-sm:flex-wrap"><div className="min-w-0"><DialogTitle>导入 1688 订单</DialogTitle><DialogDescription className="text-xs text-muted-foreground">支持 XLSX 与 CSV，单文件不超过 10 MB。确认入库只保存订单来源快照，不会自动收货或生成成本流水。</DialogDescription></div>{showQueueReturn && <Button type="button" size="compact" variant="outline" className="shrink-0" disabled={busy} onClick={onReturnToQueue}>返回待判定清单</Button>}</DialogHeader>
+    <DialogHeader className="shrink-0 flex-row items-center justify-between gap-3 pr-20 max-sm:flex-wrap"><div className="min-w-0"><DialogTitle>导入 1688 订单</DialogTitle><DialogDescription className="text-xs text-muted-foreground">支持 XLSX 与 CSV，单文件不超过 10 MB。确认入库只保存订单来源快照，不会自动收货或生成成本流水。</DialogDescription></div>{showQueueReturn && <Button type="button" size="compact" variant="outline" className="mr-8 shrink-0" disabled={busy} onClick={onReturnToQueue}>返回待判定清单</Button>}</DialogHeader>
     <DialogPanel className="min-h-0 flex-1 overflow-y-auto" data-testid="procurement-import-panel">
       <div className="grid gap-4">
         <ol aria-label="导入步骤" className="grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-4" data-testid="procurement-import-steps">

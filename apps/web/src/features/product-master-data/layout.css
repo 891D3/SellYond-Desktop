@@ -1,7 +1,10 @@
 /* 正式商品页仅定义业务布局；字段、表格、弹层及状态视觉使用 COSS 默认样式。 */
 .catalog-page { width: 100%; min-width: 0; max-width: 100%; }
 .catalog-product-master, .catalog-product-table-frame { width: 100%; min-width: 0; max-width: 100%; }
-.catalog-product-table-frame > [data-slot="table-container"] { width: 100%; min-width: 0; max-width: 100%; overflow-x: auto; }
+.catalog-product-table-frame { overflow: visible; }
+.catalog-product-table-frame [data-slot="table-container"] { width: 100%; min-width: 0; max-width: 100%; overflow: clip; scrollbar-width: none; }
+.catalog-product-table thead { position: sticky; z-index: 8; top: -24px; }
+.catalog-product-table thead th { background: var(--surface-subtle); }
 .catalog-toolbar { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 1rem; }
 .catalog-search { display: flex; flex: 1; min-width: 0; align-items: end; flex-wrap: wrap; gap: .75rem; }
 .catalog-search > :first-child { width: 24rem; max-width: 100%; }
@@ -72,7 +75,9 @@
 /* 商品目录表格与原型保持相同的冻结列、密度和横向滚动行为。 */
 /* COSS Table 容器负责唯一的横向滚动；外层只裁切圆角，避免嵌套滚动打乱冻结列层级。 */
 .prototype-table-frame { position: relative; isolation: isolate; width: 100%; min-width: 0; max-width: 100%; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.prototype-table-frame.catalog-product-table-frame { overflow: visible; }
 .catalog-product-table { width: max(107rem, 100%); min-width: 107rem; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 12px; }
+.catalog-product-table tbody tr:last-child td { border-bottom: 1px solid var(--border); }
 .prototype-column-product { width: 18rem; }
 .prototype-column-code { width: 11rem; }
 .catalog-product-table th:first-child, .catalog-product-table td:first-child { width: 18rem; }
@@ -89,6 +94,7 @@
 .catalog-product-table thead th:first-child, .catalog-product-table tbody td:first-child { left: 0; }
 /* 首列固定为 18rem，第二列以同一列宽作为冻结偏移，避免横向滚动时错位。 */
 .catalog-product-table thead th:nth-child(2), .catalog-product-table tbody td:nth-child(2) { left: 18rem; box-shadow: 1px 0 var(--border); }
+.catalog-product-table :is(th:first-child, td:first-child, th:nth-child(2), td:nth-child(2)) { transform: translateX(var(--table-horizontal-offset, 0px)); }
 .catalog-product-table thead th:nth-child(n + 3), .catalog-product-table tbody td:nth-child(n + 3) { position: relative; z-index: 0; }
 .catalog-product-table tbody td { border-bottom: 1px solid rgba(0, 0, 0, 0.06); }
 .dark .catalog-product-table tbody td { border-bottom-color: rgba(255, 255, 255, 0.06); }
