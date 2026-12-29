@@ -235,6 +235,14 @@ async function localApi(url: URL, init?: RequestInit): Promise<Response> {
     return response(await command('procurement_document_save', { document: input }, {}))
   }
   if (/^\/api\/organizations\/[^/]+\/products\/code-preview$/.test(path)) return response({ productCode: 'PD2026120001' })
+  if (/^\/api\/organizations\/[^/]+\/procurement\/purpose$/.test(path) && method === 'PATCH') {
+    if (!isDesktopRuntime()) return response({ error: '桌面预览暂不支持保存采购用途。' }, 403)
+    const input = await bodyObject(init)
+    const lineIds = Array.isArray(input.lineIds) ? input.lineIds.filter((value): value is string => typeof value === 'string') : []
+    if (lineIds.length === 0 || lineIds.length > 500 || lineIds.length !== (Array.isArray(input.lineIds) ? input.lineIds.length : 0)) return response({ error: '请选择有效的采购行后重试。' }, 400)
+    if (typeof input.purpose !== 'string') return response({ error: '采购用途无效，请重新选择。' }, 400)
+    return response(await requiredCommand<JsonObject>('procurement_mark_purpose', { lineIds, purpose: input.purpose }))
+  }
   if (/^\/api\/organizations\/[^/]+\/procurement\/import-preview$/.test(path) && method === 'POST') return importPreview(init)
   if (/^\/api\/organizations\/[^/]+\/procurement\/import$/.test(path) && method === 'POST') return importCommit(init)
   if (/^\/api\/organizations\/[^/]+\/procurement\/orders\/[^/]+$/.test(path) && method === 'GET') return response({ order: null })
@@ -266,8 +274,12 @@ async function localApi(url: URL, init?: RequestInit): Promise<Response> {
 
 function orderForWeb(item: JsonObject): JsonObject {
   const items = Array.isArray(item.items) ? item.items as JsonObject[] : []
+  const deliveryMethod = typeof item.deliveryMethod === 'string' ? item.deliveryMethod : typeof item.deliveryMethodName === 'string' ? item.deliveryMethodName : null
+  const warehouseName = typeof item.warehouseName === 'string' ? item.warehouseName : typeof item.warehouse === 'string' ? item.warehouse : null
+  const providerId = typeof item.tplProviderId === 'string' || typeof item.tplProviderId === 'number' ? String(item.tplProviderId) : null
+  const amountMinor = typeof item.amountMinor === 'number' ? item.amountMinor : null
   return {
-    id: item.id, postingNumber: item.postingNumber, orderNumber: item.orderNumber ?? null, fulfillmentScheme: 'fbs', fulfillmentSubtype: 'unknown', deliveryMethod: item.deliveryMethodName ?? null, trackingNumber: item.trackingNumber ?? null, destinationCity: null, tplIntegrationType: null, tplProviderId: item.tplProviderId ?? null, tplProviderName: item.tplProviderName ?? null, warehouseName: item.warehouseName ?? null, rawStatus: item.rawStatus ?? 'unknown', rawSubstatus: null, normalizedStatus: item.status ?? 'unknown', observedAt: item.observedAt ?? '', shipmentDate: item.shipmentDate ?? null, inProcessAt: item.inProcessAt ?? null, deliveringDate: item.deliveringDate ?? null, currencyCode: item.currency ?? null, productsAmount: item.amountMinor === null ? null : (Number(item.amountMinor) / 100).toFixed(2), items: items.map((line) => ({ id: line.id, offerId: line.offerId ?? null, ozonSku: line.ozonSku ?? null, name: line.name ?? null, quantity: line.quantity ?? 0, price: line.price ?? null, currencyCode: line.currencyCode ?? item.currency ?? null, imageUrl: line.imageUrl ?? null, localImageProductId: line.imageProductId ?? null, internalSkuCode: line.internalSkuCode ?? null })), requirements: null, barcodes: null, availableActions: [], cancellationStage: null, cancelReasonId: null, cancellationInitiator: 'unknown', affectCancellationRating: null, wasRegressed: false,
+    id: item.id, postingNumber: item.postingNumber, orderNumber: item.orderNumber ?? null, fulfillmentScheme: 'fbs', fulfillmentSubtype: 'unknown', deliveryMethod, trackingNumber: item.trackingNumber ?? null, destinationCity: null, tplIntegrationType: null, tplProviderId: providerId, tplProviderName: item.tplProviderName ?? null, warehouseName, rawStatus: item.rawStatus ?? 'unknown', rawSubstatus: null, normalizedStatus: item.status ?? 'unknown', observedAt: item.observedAt ?? '', shipmentDate: item.shipmentDate ?? null, inProcessAt: item.inProcessAt ?? null, deliveringDate: item.deliveringDate ?? null, currencyCode: item.currency ?? null, productsAmount: amountMinor === null ? null : (amountMinor / 100).toFixed(2), items: items.map((line) => ({ id: line.id, offerId: line.offerId ?? null, ozonSku: line.ozonSku ?? null, name: line.name ?? null, quantity: line.quantity ?? 0, price: line.price ?? null, currencyCode: line.currencyCode ?? item.currency ?? null, imageUrl: line.imageUrl ?? null, localImageProductId: line.imageProductId ?? null, internalSkuCode: line.internalSkuCode ?? null })), requirements: null, barcodes: null, availableActions: [], cancellationStage: null, cancelReasonId: null, cancellationInitiator: 'unknown', affectCancellationRating: null, wasRegressed: false,
   }
 }
 
@@ -278,7 +290,7 @@ function productForWeb(item: JsonObject, mapping?: JsonObject): JsonObject {
   const marketingAmount = typeof item.marketingSellerPrice === 'string' ? item.marketingSellerPrice : null
   const minimumAmount = typeof item.minPrice === 'string' ? item.minPrice : null
   const localImage = desktopAssetUrl(typeof item.imagePath === 'string' ? item.imagePath : null)
-  return { id: item.productId, productId: item.productId, offerId: item.offerId ?? '', ozonSku: item.ozonSku ?? null, title: item.name ?? null, observedVisibility: live ? 'VISIBLE' : 'ARCHIVED', status: live ? 'on_sale' : 'archived', observedAt: item.observedAt ?? null, primaryImageUrl: item.mainImageUrl ?? localImage ?? null, localImageProductId: typeof item.mainImageUrl === 'string' || typeof item.imagePath === 'string' ? item.productId : null, imageUrls: images, websitePrice: amount, currencyCode: item.currency ?? null, warehouseStock: String(item.stock), rfbsStock: item.rfbsStock ?? null, priceMetrics: { price: { amount, currencyCode: item.currency ?? null }, marketingSellerPrice: { amount: marketingAmount, currencyCode: item.currency ?? null }, minPrice: { amount: minimumAmount, currencyCode: item.currency ?? null } }, reviewCount: typeof item.reviewCount === 'number' ? item.reviewCount : null, rating: typeof item.rating === 'string' ? item.rating : null, contentRating: typeof item.contentRating === 'string' ? item.contentRating : null, volumeWeightValue: typeof item.volumeWeightValue === 'string' ? item.volumeWeightValue : null, volumeWeightUnit: typeof item.volumeWeightValue === 'string' ? 'kg' : null, warehouseStockDetails: {}, metricSourceState: {}, sourceCreatedAt: null, linkedSku: mapping ? { id: mapping.skuId, code: mapping.externalSku, productName: '' } : null }
+  return { id: item.productId, productId: item.productId, offerId: item.offerId ?? '', ozonSku: item.ozonSku ?? null, title: item.name ?? null, observedVisibility: live ? 'VISIBLE' : 'ARCHIVED', status: live ? 'on_sale' : 'archived', observedAt: item.observedAt ?? null, primaryImageUrl: item.mainImageUrl ?? localImage ?? null, localImageProductId: typeof item.mainImageUrl === 'string' || typeof item.imagePath === 'string' ? item.productId : null, imageUrls: images, websitePrice: amount, currencyCode: item.currency ?? null, warehouseStock: String(item.stock), rfbsStock: item.rfbsStock ?? null, priceMetrics: { price: { amount, currencyCode: item.currency ?? null }, marketingSellerPrice: { amount: marketingAmount, currencyCode: item.currency ?? null }, minPrice: { amount: minimumAmount, currencyCode: item.currency ?? null } }, reviewCount: typeof item.reviewCount === 'number' ? item.reviewCount : null, rating: typeof item.rating === 'string' ? item.rating : null, contentRating: typeof item.contentRating === 'string' ? item.contentRating : null, volumeWeightValue: typeof item.volumeWeightValue === 'string' ? item.volumeWeightValue : null, volumeWeightUnit: typeof item.volumeWeightValue === 'string' ? 'kg' : null, warehouseStockDetails: {}, metricSourceState: {}, sourceCreatedAt: typeof item.sourceCreatedAt === 'string' ? item.sourceCreatedAt : null, linkedSku: mapping ? { id: mapping.skuId, code: mapping.externalSku, productName: '' } : null }
 }
 
 /** 将 SQLite 的单据头和真实采购行展平为现有表格行契约；不补造缺失明细或费用项。 */
@@ -298,10 +310,10 @@ function procurementLinesForWeb(order: JsonObject): JsonObject[] {
     const sourceOrderStatus = String(order.sourceOrderStatus ?? '')
     const orderStatus = order.orderStatus === 'closed' || sourceOrderStatus === '交易关闭' ? 'closed' : sourceOrderStatus === '交易成功' ? 'successful' : 'in_transit'
     return {
-      id: line.id, orderCode: order.orderNumber, externalOrderId: order.orderNumber, supplierName: order.supplierName ?? '未知供应商', sourceOrderStatus: sourceOrderStatus || (orderStatus === 'closed' ? '交易关闭' : '交易成功'), orderStatus, logisticsCompany: null, trackingNumber: null, orderedAt: order.orderedAt ?? order.createdAt ?? null,
+      id: line.id, orderCode: order.orderCode ?? '', externalOrderId: order.externalOrderId ?? order.orderNumber ?? '', supplierName: order.supplierName ?? '未知供应商', sourceOrderStatus: sourceOrderStatus || (orderStatus === 'closed' ? '交易关闭' : '交易成功'), orderStatus, logisticsCompany: null, trackingNumber: null, orderedAt: order.orderedAt ?? order.createdAt ?? null,
       orderLineCount: lines.length, orderLineIds: lineIds, goodsTotalAmount: lineGoodsTotal.toFixed(2), shippingFeeAmount: (Number(line.shippingFeeMinor ?? 0) / 100).toFixed(2), implicitDiscountAmount: (Number(order.sellerAdjustmentMinor ?? 0) / 100).toFixed(2), paidTotalAmount: amount.toFixed(2),
       partialRefundSuspected: order.partialRefundSuspected === true, suspectedRefundDiffAmount: null, sourceLineMissing: line.sourceLineMissing === true, productTitle: line.productName ?? '未命名商品', externalProductId: line.externalProductId ?? '', externalSkuId: line.externalSkuId ?? '', externalSpecText: line.specText ?? null, externalSupplierSkuCode: line.supplierSkuCode ?? null, externalModel: line.model ?? null, sourcePlatform: '1688', unitCode: line.unitCode ?? null,
-      externalLineId: line.externalLineId ?? line.id, orderedQty: String(quantity), lineGoodsAmountRaw: lineAmount.toFixed(2), lineGoodsAmountNet: lineNet.toFixed(2), lineTrackingNumber: null, purpose: 'unclassified', skuId: line.skuId ?? null, receivedGoodQty: '0', sourceIsReceived: null, sourceIsReturned: null, sourceReturnedQty: null, sourceReceiptStatus: null, sourceReturnStatus: null, actualReceivedQty: null, receiptKnowledge: 'unknown', lifecycleStatus: orderStatus, fullyReturned: null, orderClosedBySource: orderStatus === 'closed', lineUpdatedAt: order.updatedAt ?? '', unitPriceRaw: unitPrice.toFixed(2), skuLinkStatus: line.skuId ? 'linked' : 'pending', skuLinkMethod: null, skuCode: null, linkedProductName: null, fulfillmentStatus: 'unknown', suggestedPurpose: null, expenseType: null,
+      externalLineId: line.externalLineId ?? line.id, orderedQty: String(quantity), lineGoodsAmountRaw: lineAmount.toFixed(2), lineGoodsAmountNet: lineNet.toFixed(2), lineTrackingNumber: null, purpose: line.purpose ?? 'unclassified', skuId: line.skuId ?? null, receivedGoodQty: '0', sourceIsReceived: null, sourceIsReturned: null, sourceReturnedQty: null, sourceReceiptStatus: null, sourceReturnStatus: null, actualReceivedQty: null, receiptKnowledge: 'unknown', lifecycleStatus: orderStatus, fullyReturned: null, orderClosedBySource: orderStatus === 'closed', lineUpdatedAt: order.updatedAt ?? '', unitPriceRaw: unitPrice.toFixed(2), skuLinkStatus: line.skuId ? 'linked' : 'pending', skuLinkMethod: null, skuCode: null, linkedProductName: null, fulfillmentStatus: 'unknown', suggestedPurpose: null, expenseType: null,
     }
   })
 }
@@ -433,7 +445,7 @@ async function importPreview(init?: RequestInit): Promise<Response> {
   const input = await bodyObject(init)
   const file = input.file instanceof File ? input.file : null
   if (!file) return response({ error: 'procurement_import_file_required' }, 400)
-  if (!isDesktopRuntime()) return response({ error: 'desktop_preview_read_only' }, 403)
+  if (!isDesktopRuntime()) return response({ error: '桌面预览暂不支持导入采购文件。' }, 403)
   const bytes = Array.from(new Uint8Array(await file.arrayBuffer()))
   const parsed = await requiredCommand<JsonObject>('procurement_parse_1688_file', { fileName: file.name, bytes })
   if (!Array.isArray(parsed.documents) || parsed.documents.length === 0) throw new Error('1688 文件解析未返回有效订单，请检查文件内容后重试。')
@@ -505,7 +517,7 @@ async function importCommit(init?: RequestInit): Promise<Response> {
   return response({ result: { createdCount: result.imported ?? 0, updatedCount: result.updated ?? 0, skippedCount: result.duplicateSuspected ?? 0, skippedClosedCount: result.skippedClosed ?? 0, failedCount: 0, warnings: Array.isArray(result.warnings) ? result.warnings : [], skippedClosedOrders: Array.isArray(result.skippedClosedOrders) ? result.skippedClosedOrders : [], supplierSummary: summary } })
 }
 
-function readOnly(): Response { return response({ error: 'desktop_preview_read_only' }, 403) }
+function readOnly(): Response { return response({ error: '此写入操作暂不能在桌面预览中使用。' }, 403) }
 
 /** 安装一次全局本地 fetch 桥，所有应用 API 路径都在 WebView 内转发或返回预览数据。 */
 export function installLocalApiBridge(): void {

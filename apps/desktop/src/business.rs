@@ -5,7 +5,7 @@ use calamine::{open_workbook_auto_from_rs, Data, Reader};
 use rusqlite::{params, OptionalExtension};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use std::sync::Arc;
+use std::{collections::BTreeSet, sync::Arc};
 use std::io::{Cursor, Read};
 use tauri::State;
 
@@ -17,7 +17,19 @@ fn bounded(value: Option<i64>, default: i64, max: i64) -> i64 { value.unwrap_or(
 #[tauri::command]
 pub fn ozon_orders_list(state: State<'_, BusinessState>, status: Option<String>, offset: Option<i64>, limit: Option<i64>) -> Result<Value,String> {
     let offset=bounded(offset,0,1_000_000); let limit=bounded(limit,50,200).max(1);
-    sql_error(db(&state).with_connection(|c| { let mut q=c.prepare("SELECT id,posting_number,order_number,raw_status,normalized_status,products_amount_minor,currency_code,observed_at FROM channel_order_postings WHERE organization_id='local' AND (?1 IS NULL OR normalized_status=?1) ORDER BY observed_at DESC LIMIT ?2 OFFSET ?3")?; let rows=q.query_map(params![status,limit,offset],|r|Ok(json!({"id":r.get::<_,String>(0)?,"postingNumber":r.get::<_,String>(1)?,"orderNumber":r.get::<_,Option<String>>(2)?,"rawStatus":r.get::<_,String>(3)?,"status":r.get::<_,String>(4)?,"amountMinor":r.get::<_,Option<i64>>(5)?,"currency":r.get::<_,Option<String>>(6)?,"observedAt":r.get::<_,String>(7)?})))?.collect::<rusqlite::Result<Vec<_>>>()?; Ok(json!({"items":rows,"offset":offset,"limit":limit})) })).map_err(|_|"订单查询失败".into())
+    sql_error(db(&state).with_connection(|c| order_list(c,status.as_deref(),offset,limit))).map_err(|_|"订单查询失败".into())
+}
+
+/// 按列表过滤分页读取订单，投影与详情相同的履约、时间和商品摘要字段。
+fn order_list(c: &rusqlite::Connection, status: Option<&str>, offset: i64, limit: i64) -> rusqlite::Result<Value> {
+    let mut query=c.prepare("SELECT id,posting_number,order_number,raw_status,normalized_status,products_amount_minor,currency_code,observed_at,delivery_method_json,analytics_data_json,in_process_at,shipment_date,delivering_date,tracking_number FROM channel_order_postings WHERE organization_id='local' AND (?1 IS NULL OR normalized_status=?1) ORDER BY observed_at DESC LIMIT ?2 OFFSET ?3")?;
+    let heads=query.query_map(params![status,limit,offset],|row|Ok((row.get::<_,String>(0)?,row.get::<_,String>(1)?,row.get::<_,Option<String>>(2)?,row.get::<_,String>(3)?,row.get::<_,String>(4)?,row.get::<_,Option<i64>>(5)?,row.get::<_,Option<String>>(6)?,row.get::<_,String>(7)?,row.get::<_,String>(8)?,row.get::<_,String>(9)?,row.get::<_,Option<String>>(10)?,row.get::<_,Option<String>>(11)?,row.get::<_,Option<String>>(12)?,row.get::<_,Option<String>>(13)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut rows=Vec::with_capacity(heads.len());
+    for (id,posting,order_number,raw_status,status,amount,currency,observed,delivery_json,analytics_json,in_process,shipment,delivering,tracking) in heads {
+        let (delivery_name,warehouse_name,provider_name,provider_id)=delivery_fields(&parse_order_json(&delivery_json),&parse_order_json(&analytics_json));
+        rows.push(json!({"id":id,"postingNumber":posting,"orderNumber":order_number,"rawStatus":raw_status,"status":status,"amountMinor":amount,"currency":currency,"observedAt":observed,"deliveryMethodName":delivery_name,"warehouseName":warehouse_name,"tplProviderName":provider_name,"tplProviderId":provider_id,"trackingNumber":tracking,"inProcessAt":in_process,"shipmentDate":shipment,"deliveringDate":delivering,"items":order_items(c,&id)?}));
+    }
+    Ok(json!({"items":rows,"offset":offset,"limit":limit}))
 }
 #[tauri::command]
 pub fn ozon_order_detail(state: State<'_, BusinessState>, order_id: String) -> Result<Value,String> {
@@ -110,15 +122,17 @@ fn read_cached_product_image(media_root: &std::path::Path, image_path: &str) -> 
 #[tauri::command]
 pub fn online_products_list(state: State<'_, BusinessState>, status: Option<String>, search: Option<String>, offset: Option<i64>, limit: Option<i64>) -> Result<Value,String> {
     let offset=bounded(offset,0,1_000_000);let limit=bounded(limit,50,200).max(1);let search=search.unwrap_or_default();
-    sql_error(db(&state).with_connection(|c| {
-        // 消费者星级与内容评级分别读取；内容评级来自独立的 SKU 只读接口。
-        let mut q=c.prepare("SELECT product_id,offer_id,name,status,stock,ready_to_sell,main_image_url,image_path,price_minor,currency,observed_at,CAST(json_extract(raw_json,'$.list.sku') AS TEXT),coalesce(json_extract(raw_json,'$.info.images'),'[]'),CAST(json_extract(raw_json,'$.price.marketing_seller_price') AS TEXT),CAST(json_extract(raw_json,'$.price.min_price') AS TEXT),CAST(json_extract(raw_json,'$.rfbs_stock') AS TEXT),CAST(json_extract(raw_json,'$.info.rating') AS TEXT),CAST(json_extract(raw_json,'$.content_rating') AS TEXT),CAST(json_extract(raw_json,'$.info.volume_weight') AS TEXT) FROM online_products WHERE organization_id='local' AND (?1 IS NULL OR status=?1) AND (?2='' OR name LIKE '%'||?2||'%' OR offer_id LIKE '%'||?2||'%') ORDER BY name,product_id LIMIT ?3 OFFSET ?4")?;
-        let rows=q.query_map(params![status,search,limit,offset],|r| {
-            let images=r.get::<_,String>(12)?;
-            Ok(json!({"productId":r.get::<_,String>(0)?,"offerId":r.get::<_,Option<String>>(1)?,"name":r.get::<_,String>(2)?,"status":r.get::<_,String>(3)?,"stock":r.get::<_,i64>(4)?,"readyToSell":r.get::<_,i64>(5)?!=0,"mainImageUrl":r.get::<_,Option<String>>(6)?,"imagePath":r.get::<_,Option<String>>(7)?,"priceMinor":r.get::<_,Option<i64>>(8)?,"currency":r.get::<_,Option<String>>(9)?,"observedAt":r.get::<_,String>(10)?,"ozonSku":r.get::<_,Option<String>>(11)?,"imageUrls":serde_json::from_str::<Value>(&images).unwrap_or(json!([])),"marketingSellerPrice":r.get::<_,Option<String>>(13)?,"minPrice":r.get::<_,Option<String>>(14)?,"rfbsStock":r.get::<_,Option<String>>(15)?,"rating":r.get::<_,Option<String>>(16)?,"contentRating":r.get::<_,Option<String>>(17)?,"volumeWeightValue":r.get::<_,Option<String>>(18)?}))
-        })?.collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok(json!({"items":rows,"offset":offset,"limit":limit}))
-    })).map_err(|_|"在线商品查询失败".into())
+    sql_error(db(&state).with_connection(|c| online_products_query(c, status.as_deref(), &search, offset, limit))).map_err(|_|"在线商品查询失败".into())
+}
+
+fn online_products_query(c: &rusqlite::Connection, status: Option<&str>, search: &str, offset: i64, limit: i64) -> rusqlite::Result<Value> {
+    // 消费者星级与内容评级分别读取；内容评级来自独立的 SKU 只读接口。
+    let mut q=c.prepare("SELECT product_id,offer_id,name,status,stock,ready_to_sell,main_image_url,image_path,price_minor,currency,observed_at,CAST(json_extract(raw_json,'$.list.sku') AS TEXT),coalesce(json_extract(raw_json,'$.info.images'),'[]'),CAST(json_extract(raw_json,'$.price.marketing_seller_price') AS TEXT),CAST(json_extract(raw_json,'$.price.min_price') AS TEXT),CAST(json_extract(raw_json,'$.rfbs_stock') AS TEXT),CAST(json_extract(raw_json,'$.info.rating') AS TEXT),CAST(json_extract(raw_json,'$.content_rating') AS TEXT),CAST(json_extract(raw_json,'$.info.volume_weight') AS TEXT),source_created_at FROM online_products WHERE organization_id='local' AND (?1 IS NULL OR status=?1) AND (?2='' OR name LIKE '%'||?2||'%' OR offer_id LIKE '%'||?2||'%') ORDER BY source_created_at DESC NULLS LAST,product_id DESC LIMIT ?3 OFFSET ?4")?;
+    let rows=q.query_map(params![status,search,limit,offset],|r| {
+        let images=r.get::<_,String>(12)?;
+        Ok(json!({"productId":r.get::<_,String>(0)?,"offerId":r.get::<_,Option<String>>(1)?,"name":r.get::<_,String>(2)?,"status":r.get::<_,String>(3)?,"stock":r.get::<_,i64>(4)?,"readyToSell":r.get::<_,i64>(5)?!=0,"mainImageUrl":r.get::<_,Option<String>>(6)?,"imagePath":r.get::<_,Option<String>>(7)?,"priceMinor":r.get::<_,Option<i64>>(8)?,"currency":r.get::<_,Option<String>>(9)?,"observedAt":r.get::<_,String>(10)?,"ozonSku":r.get::<_,Option<String>>(11)?,"imageUrls":serde_json::from_str::<Value>(&images).unwrap_or(json!([])),"marketingSellerPrice":r.get::<_,Option<String>>(13)?,"minPrice":r.get::<_,Option<String>>(14)?,"rfbsStock":r.get::<_,Option<String>>(15)?,"rating":r.get::<_,Option<String>>(16)?,"contentRating":r.get::<_,Option<String>>(17)?,"volumeWeightValue":r.get::<_,Option<String>>(18)?,"sourceCreatedAt":r.get::<_,Option<String>>(19)?}))
+    })?.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(json!({"items":rows,"offset":offset,"limit":limit}))
 }
 
 #[tauri::command]
@@ -126,10 +140,10 @@ pub fn procurement_documents_list(state: State<'_, BusinessState>, search: Optio
 #[tauri::command]
 pub fn procurement_document_detail(state: State<'_, BusinessState>, document_id: String) -> Result<Value,String> {
     sql_error(db(&state).with_connection(|c| {
-        let head = c.query_row("SELECT id,order_number,supplier_name,currency,total_amount_minor,partial_refund_suspected,source_order_status,order_status,ordered_at,paid_at,goods_total_minor,shipping_fee_minor,supplier_id FROM procurement_orders WHERE organization_id='local' AND id=?1", [&document_id], |r| Ok(json!({"id":r.get::<_,String>(0)?,"orderNumber":r.get::<_,String>(1)?,"supplierName":r.get::<_,Option<String>>(2)?,"currency":r.get::<_,String>(3)?,"totalAmountMinor":r.get::<_,i64>(4)?,"partialRefundSuspected":r.get::<_,i64>(5)?!=0,"sourceOrderStatus":r.get::<_,Option<String>>(6)?,"orderStatus":r.get::<_,String>(7)?,"orderedAt":r.get::<_,Option<String>>(8)?,"paidAt":r.get::<_,Option<String>>(9)?,"goodsTotalMinor":r.get::<_,i64>(10)?,"shippingFeeMinor":r.get::<_,i64>(11)?,"supplierId":r.get::<_,Option<String>>(12)?}))).optional()?;
+        let head = c.query_row("SELECT id,order_code,order_number,supplier_name,currency,total_amount_minor,partial_refund_suspected,source_order_status,order_status,ordered_at,paid_at,goods_total_minor,shipping_fee_minor,supplier_id FROM procurement_orders WHERE organization_id='local' AND id=?1", [&document_id], |r| Ok(json!({"id":r.get::<_,String>(0)?,"orderCode":r.get::<_,String>(1)?,"orderNumber":r.get::<_,String>(2)?,"externalOrderId":r.get::<_,String>(2)?,"supplierName":r.get::<_,Option<String>>(3)?,"currency":r.get::<_,String>(4)?,"totalAmountMinor":r.get::<_,i64>(5)?,"partialRefundSuspected":r.get::<_,i64>(6)?!=0,"sourceOrderStatus":r.get::<_,Option<String>>(7)?,"orderStatus":r.get::<_,String>(8)?,"orderedAt":r.get::<_,Option<String>>(9)?,"paidAt":r.get::<_,Option<String>>(10)?,"goodsTotalMinor":r.get::<_,i64>(11)?,"shippingFeeMinor":r.get::<_,i64>(12)?,"supplierId":r.get::<_,Option<String>>(13)?}))).optional()?;
         let Some(mut head) = head else { return Ok(Value::Null) };
-        let mut query = c.prepare("SELECT id,line_number,sku_id,product_name,quantity,unit_amount_minor,source_line_missing,external_line_id,external_product_id,external_sku_id,spec_text,supplier_sku_code,model,unit_code,unit_price_minor,line_goods_amount_raw_minor,line_goods_amount_net_minor,shipping_fee_minor FROM procurement_order_lines WHERE organization_id='local' AND procurement_order_id=?1 ORDER BY line_number")?;
-        let lines = query.query_map([document_id], |r| Ok(json!({"id":r.get::<_,String>(0)?,"lineNumber":r.get::<_,i64>(1)?,"skuId":r.get::<_,Option<String>>(2)?,"productName":r.get::<_,String>(3)?,"quantity":r.get::<_,i64>(4)?,"unitAmountMinor":r.get::<_,i64>(5)?,"sourceLineMissing":r.get::<_,i64>(6)?!=0,"externalLineId":r.get::<_,Option<String>>(7)?,"externalProductId":r.get::<_,Option<String>>(8)?,"externalSkuId":r.get::<_,Option<String>>(9)?,"specText":r.get::<_,Option<String>>(10)?,"supplierSkuCode":r.get::<_,Option<String>>(11)?,"model":r.get::<_,Option<String>>(12)?,"unitCode":r.get::<_,Option<String>>(13)?,"unitPriceMinor":r.get::<_,i64>(14)?,"lineGoodsAmountRawMinor":r.get::<_,i64>(15)?,"lineGoodsAmountNetMinor":r.get::<_,i64>(16)?,"shippingFeeMinor":r.get::<_,i64>(17)?})))?.collect::<rusqlite::Result<Vec<_>>>()?;
+        let mut query = c.prepare("SELECT id,line_number,sku_id,purpose,product_name,quantity,unit_amount_minor,source_line_missing,external_line_id,external_product_id,external_sku_id,spec_text,supplier_sku_code,model,unit_code,unit_price_minor,line_goods_amount_raw_minor,line_goods_amount_net_minor,shipping_fee_minor FROM procurement_order_lines WHERE organization_id='local' AND procurement_order_id=?1 ORDER BY line_number")?;
+        let lines = query.query_map([document_id], |r| Ok(json!({"id":r.get::<_,String>(0)?,"lineNumber":r.get::<_,i64>(1)?,"skuId":r.get::<_,Option<String>>(2)?,"purpose":r.get::<_,String>(3)?,"productName":r.get::<_,String>(4)?,"quantity":r.get::<_,i64>(5)?,"unitAmountMinor":r.get::<_,i64>(6)?,"sourceLineMissing":r.get::<_,i64>(7)?!=0,"externalLineId":r.get::<_,Option<String>>(8)?,"externalProductId":r.get::<_,Option<String>>(9)?,"externalSkuId":r.get::<_,Option<String>>(10)?,"specText":r.get::<_,Option<String>>(11)?,"supplierSkuCode":r.get::<_,Option<String>>(12)?,"model":r.get::<_,Option<String>>(13)?,"unitCode":r.get::<_,Option<String>>(14)?,"unitPriceMinor":r.get::<_,i64>(15)?,"lineGoodsAmountRawMinor":r.get::<_,i64>(16)?,"lineGoodsAmountNetMinor":r.get::<_,i64>(17)?,"shippingFeeMinor":r.get::<_,i64>(18)?})))?.collect::<rusqlite::Result<Vec<_>>>()?;
         head["lines"] = json!(lines);
         Ok(head)
     })).map_err(|_| "采购单据详情读取失败".into())
@@ -142,9 +156,12 @@ pub fn procurement_document_save(state: State<'_, BusinessState>, document: Valu
     let amount = required_i64(&document, "totalAmountMinor")?;
     if amount < 0 { return Err("金额不能为负数".into()); }
     let refund = document["partialRefundSuspected"].as_bool().unwrap_or(false);
+    let ordered_at = document["orderedAt"].as_str();
     sql_error(db(&state).with_connection(|c| {
         let tx = c.unchecked_transaction()?;
-        tx.execute("INSERT INTO procurement_orders(id,organization_id,order_number,supplier_name,currency,total_amount_minor,partial_refund_suspected) VALUES(?1,'local',?2,?3,?4,?5,?6) ON CONFLICT(organization_id,id) DO UPDATE SET order_number=excluded.order_number,supplier_name=excluded.supplier_name,currency=excluded.currency,total_amount_minor=excluded.total_amount_minor,partial_refund_suspected=excluded.partial_refund_suspected,updated_at=CURRENT_TIMESTAMP", params![id, number, document["supplierName"].as_str(), currency, amount, refund as i64])?;
+        let existing_code: Option<String> = tx.query_row("SELECT order_code FROM procurement_orders WHERE organization_id='local' AND id=?1", [&id], |row| row.get(0)).optional()?;
+        let order_code = match existing_code { Some(value) => value, None => next_procurement_order_code(&tx, ordered_at)? };
+        tx.execute("INSERT INTO procurement_orders(id,organization_id,order_code,order_number,supplier_name,currency,total_amount_minor,partial_refund_suspected,ordered_at) VALUES(?1,'local',?2,?3,?4,?5,?6,?7,?8) ON CONFLICT(organization_id,id) DO UPDATE SET order_number=excluded.order_number,supplier_name=excluded.supplier_name,currency=excluded.currency,total_amount_minor=excluded.total_amount_minor,partial_refund_suspected=excluded.partial_refund_suspected,ordered_at=coalesce(excluded.ordered_at,procurement_orders.ordered_at),updated_at=CURRENT_TIMESTAMP", params![id, order_code, number, document["supplierName"].as_str(), currency, amount, refund as i64, ordered_at])?;
         if let Some(lines) = document["lines"].as_array() {
             if lines.len() > 1000 { return Err(rusqlite::Error::InvalidQuery); }
             tx.execute("DELETE FROM procurement_order_lines WHERE organization_id='local' AND procurement_order_id=?1", [id])?;
@@ -160,7 +177,12 @@ pub fn procurement_document_save(state: State<'_, BusinessState>, document: Valu
         }
         tx.commit()
     })).map_err(|_| "采购单保存失败".to_owned())?;
-    Ok(json!({"id": id, "saved": true}))
+    let identifiers = sql_error(db(&state).with_connection(|connection| connection.query_row(
+        "SELECT order_code,order_number FROM procurement_orders WHERE organization_id='local' AND id=?1",
+        [&id],
+        |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+    ))).map_err(|_| "采购单保存结果读取失败".to_owned())?;
+    Ok(json!({"id": id, "orderCode": identifiers.0, "orderNumber": identifiers.1, "externalOrderId": identifiers.1, "saved": true}))
 }
 
 #[tauri::command]
@@ -628,7 +650,8 @@ fn import_1688_with_suppliers(database: &Database, documents: &[Value], create_s
                 tx.execute("INSERT INTO suppliers(organization_id,id,name,status) VALUES('local',?1,?2,'active') ON CONFLICT(organization_id,name) DO NOTHING", params![new_id, supplier_name])?;
                 tx.query_row("SELECT id FROM suppliers WHERE organization_id='local' AND name=?1", [&supplier_name], |row| row.get(0)).optional()?
             } else { None };
-            tx.execute("INSERT INTO procurement_orders(id,organization_id,order_number,supplier_name,currency,total_amount_minor,partial_refund_suspected,source_order_status,order_status,ordered_at,paid_at,goods_total_minor,shipping_fee_minor,seller_adjustment_minor,supplier_id,imported_line_count) VALUES(?1,'local',?2,?3,?4,?5,?6,?7,'open',?8,?9,?10,?11,?12,?13,?14)", params![id, number, supplier_name, currency, amount, (refund > 0) as i64, status, document["orderedAt"].as_str().filter(|v| !v.is_empty()), document["paidAt"].as_str().filter(|v| !v.is_empty()), goods, shipping, adjustment, supplier_id, lines.len() as i64])?;
+            let order_code = next_procurement_order_code(&tx, document["orderedAt"].as_str())?;
+            tx.execute("INSERT INTO procurement_orders(id,organization_id,order_code,order_number,supplier_name,currency,total_amount_minor,partial_refund_suspected,source_order_status,order_status,ordered_at,paid_at,goods_total_minor,shipping_fee_minor,seller_adjustment_minor,supplier_id,imported_line_count) VALUES(?1,'local',?2,?3,?4,?5,?6,?7,?8,'open',?9,?10,?11,?12,?13,?14,?15)", params![id, order_code, number, supplier_name, currency, amount, (refund > 0) as i64, status, document["orderedAt"].as_str().filter(|v| !v.is_empty()), document["paidAt"].as_str().filter(|v| !v.is_empty()), goods, shipping, adjustment, supplier_id, lines.len() as i64])?;
             tx.execute("INSERT INTO procurement_ledgers(organization_id,id,procurement_order_id,ledger_type,amount_minor,currency,note) VALUES('local',?1,?2,'purchase',?3,?4,'1688 导入原始采购金额')", params![format!("{id}-purchase"), id, amount, currency])?;
             if refund > 0 { tx.execute("INSERT INTO procurement_ledgers(organization_id,id,procurement_order_id,ledger_type,amount_minor,currency,note) VALUES('local',?1,?2,'refund',?3,?4,'疑似部分退款；待人工核实')", params![format!("{id}-refund"), id, refund, currency])?; }
             for (index, line) in lines.iter().enumerate() {
@@ -666,6 +689,56 @@ fn validate_1688_amounts(document: &Value) -> Result<(i64, i64), String> {
     if total < 0 { return Err("采购总金额不能为负数".into()); }
     if refund < 0 { return Err("退款金额不能为负数".into()); }
     Ok((total, refund))
+}
+
+/// 按 apps/server 的 PO 规则以组织与下单日期独立递增，并在写事务内原子取号。
+fn next_procurement_order_code(tx: &rusqlite::Transaction<'_>, ordered_at: Option<&str>) -> rusqlite::Result<String> {
+    let document_date = ordered_at.and_then(|value| {
+        chrono::DateTime::parse_from_rfc3339(value).ok().map(|date| date.with_timezone(&Utc).date_naive())
+            .or_else(|| chrono::NaiveDateTime::parse_from_str(value, "%Y-%m-%d %H:%M:%S%.f").ok().map(|date| date.date()))
+            .or_else(|| chrono::NaiveDateTime::parse_from_str(value, "%Y-%m-%dT%H:%M:%S%.f").ok().map(|date| date.date()))
+            .or_else(|| chrono::NaiveDate::parse_from_str(value, "%Y-%m-%d").ok())
+    }).unwrap_or_else(|| Utc::now().date_naive());
+    let date_text = document_date.format("%Y-%m-%d").to_string();
+    let sequence = tx.query_row(
+        "INSERT INTO procurement_order_code_counters(organization_id,document_date,next_value) VALUES('local',?1,2) ON CONFLICT(organization_id,document_date) DO UPDATE SET next_value=procurement_order_code_counters.next_value+1 RETURNING next_value-1",
+        [&date_text],
+        |row| row.get::<_, i64>(0),
+    )?;
+    Ok(format!("PO{}-{sequence:06}", document_date.format("%Y%m%d")))
+}
+
+/// 在单一 SQLite 事务内更新选中采购行的用途；只改用途列，保留 SKU 和其余人工字段。
+fn mark_procurement_purpose(database: &Database, line_ids: &[String], purpose: &str) -> Result<usize, String> {
+    if !matches!(purpose, "unclassified" | "cross_border_stock" | "gift" | "consumable" | "personal_use") {
+        return Err("采购用途无效，请重新选择。".into());
+    }
+    if line_ids.is_empty() || line_ids.len() > 500 {
+        return Err("请选择 1 至 500 条采购行后重试。".into());
+    }
+    let identifiers = line_ids.iter().map(|value| value.trim()).filter(|value| !value.is_empty()).collect::<BTreeSet<_>>();
+    if identifiers.len() != line_ids.len() {
+        return Err("采购行标识无效，请刷新后重试。".into());
+    }
+    database.with_connection(|connection| {
+        let tx = connection.unchecked_transaction()?;
+        let mut changed = 0usize;
+        for id in identifiers {
+            changed += tx.execute(
+                "UPDATE procurement_order_lines SET purpose=?2 WHERE organization_id='local' AND id=?1 AND purpose<>?2",
+                params![id, purpose],
+            )?;
+        }
+        tx.commit()?;
+        Ok(changed)
+    }).map_err(|_| "采购用途保存失败，请稍后重试。".into())
+}
+
+/// Tauri 写入口只接受内部行标识与枚举用途，不允许客户端指定租户或任意字段。
+#[tauri::command]
+pub fn procurement_mark_purpose(state: State<'_, BusinessState>, line_ids: Vec<String>, purpose: String) -> Result<Value, String> {
+    let changed_count = mark_procurement_purpose(db(&state), &line_ids, &purpose)?;
+    Ok(json!({"changedCount": changed_count}))
 }
 
 #[tauri::command]
@@ -763,43 +836,60 @@ pub(crate) fn keyword_query(db:&Database,sql:&str,store:&str,sku:Option<&str>)->
 pub fn keyword_review_write(state: State<'_, BusinessState>, input: Value) -> Result<Value,String>{let store=required_str(&input,"storeId")?;let note=required_str(&input,"note")?;let id=input["id"].as_str().map(str::to_owned).unwrap_or_else(||format!("review-{}",short_hash(&format!("{store}{}{}",input["sku"],note))));sql_error(db(&state).with_connection(|c|{c.execute("INSERT INTO keyword_review_notes(organization_id,id,store_id,sku,query_norm,note,reviewed_at) VALUES('local',?1,?2,?3,?4,?5,?6)",params![id,store,input["sku"].as_str(),input["queryNorm"].as_str(),note,Utc::now().to_rfc3339()])?;if let Some(norm)=input["queryNorm"].as_str(){c.execute("UPDATE dim_term_translations SET zh_intent_note=?1,human_verified=1,updated_at=CURRENT_TIMESTAMP WHERE organization_id='local' AND store_id=?2 AND query_norm=?3",params![note,store,norm])?;}Ok(())})).map_err(|_|"关键词复核保存失败".to_owned())?;Ok(json!({"id":id,"saved":true}))}
 
 /// 订单头与商品行在同一查询中读取；没有明细时明确返回空数组。
+/// 旧库或旧同步快照可能缺少可选 JSON 字段，因此解析失败时统一回退为空对象。
+fn parse_order_json(value: &str) -> Value { serde_json::from_str(value).unwrap_or_else(|_| json!({})) }
+
+/// 从已保存的 Ozon 配送/分析快照投影列表和详情共用的可选字段。
+fn delivery_fields(delivery: &Value, analytics: &Value) -> (Option<String>,Option<String>,Option<String>,Option<String>) {
+    let text = |values: [Option<&Value>;4]| values.into_iter().filter_map(|value|value.and_then(Value::as_str).filter(|text| !text.trim().is_empty())).next().map(str::to_owned);
+    let delivery_name=text([delivery.get("name"),delivery.get("delivery_method_name"),None,None]);
+    let warehouse_name=text([delivery.get("warehouse"),delivery.get("warehouse_name"),analytics.get("warehouse"),analytics.get("warehouse_name")]);
+    let provider_name=text([delivery.get("tpl_provider"),delivery.get("tpl_provider_name"),analytics.get("tpl_provider"),analytics.get("tpl_provider_name")]);
+    let provider_id=[delivery.get("tpl_provider_id"),analytics.get("tpl_provider_id")].into_iter().filter_map(|value|value.and_then(|value|value.as_i64().map(|number|number.to_string()).or_else(||value.as_str().filter(|text|!text.trim().is_empty()).map(str::to_owned)))).next();
+    (delivery_name,warehouse_name,provider_name,provider_id)
+}
+
+/// 解析商品原始快照并容忍平台字段缺失；不通过 SKU/商品关联伪造平台商品摘要。
+fn order_items(c: &rusqlite::Connection, posting_id: &str) -> rusqlite::Result<Vec<Value>> {
+    let mut query=c.prepare("SELECT i.id,i.sku_id,s.code,s.name,i.quantity,i.unit_price_minor,i.currency_code,i.product_snapshot_json,p.main_image_url,p.product_id FROM channel_order_items i LEFT JOIN skus s ON s.organization_id=i.organization_id AND s.id=i.sku_id LEFT JOIN online_products p ON p.organization_id=i.organization_id AND p.store_id=i.channel_account_id AND p.offer_id=json_extract(i.product_snapshot_json,'$.offer_id') WHERE i.organization_id='local' AND i.posting_id=?1 ORDER BY i.line_number")?;
+    let rows=query.query_map([posting_id],|row|{
+        let snapshot=parse_order_json(&row.get::<_,String>(7)?);
+        let sku_code=row.get::<_,Option<String>>(2)?;
+        let sku_name=row.get::<_,Option<String>>(3)?;
+        let product_image_url=row.get::<_,Option<String>>(8)?;
+        let image_product_id=row.get::<_,Option<String>>(9)?;
+        let image_url=snapshot.get("image_url").and_then(Value::as_str).or_else(||snapshot.get("primary_image").and_then(Value::as_str)).or_else(||snapshot.get("images").and_then(Value::as_array).and_then(|images|images.first()).and_then(Value::as_str)).or(product_image_url.as_deref());
+        let text_field=|primary: &str, fallback: &str| snapshot.get(primary).and_then(Value::as_str).filter(|value| !value.trim().is_empty()).or_else(||snapshot.get(fallback).and_then(Value::as_str).filter(|value| !value.trim().is_empty()));
+        let ozon_sku=snapshot.get("sku").and_then(|value|value.as_str().map(str::to_owned).or_else(||value.as_i64().map(|number|number.to_string())));
+        Ok(json!({"id":row.get::<_,String>(0)?,"internalSkuCode":sku_code,"offerId":text_field("offer_id","offerId"),"ozonSku":ozon_sku,"name":text_field("name","product_name").map(str::to_owned).or(sku_name).unwrap_or_else(||"未命名商品".to_owned()),"quantity":row.get::<_,i64>(4)?,"price":row.get::<_,Option<i64>>(5)?.map(|value|format!("{:.2}",value as f64/100.0)),"currencyCode":row.get::<_,Option<String>>(6)?.or_else(||snapshot.get("currency_code").and_then(Value::as_str).map(str::to_owned)),"imageUrl":image_url,"imageProductId":image_product_id}))
+    })?.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(rows)
+}
+
 fn order_detail(c: &rusqlite::Connection, order_id: &str) -> rusqlite::Result<Value> {
-    let row=c.query_row("SELECT id,posting_number,order_number,raw_status,normalized_status,products_amount_minor,currency_code,observed_at,financial_data_json,delivery_method_json,analytics_data_json,in_process_at,shipment_date,delivering_date,tracking_number FROM channel_order_postings WHERE organization_id='local' AND (id=?1 OR posting_number=?1)",[order_id],|r|Ok(json!({"id":r.get::<_,String>(0)?,"postingNumber":r.get::<_,String>(1)?,"orderNumber":r.get::<_,Option<String>>(2)?,"rawStatus":r.get::<_,String>(3)?,"status":r.get::<_,String>(4)?,"amountMinor":r.get::<_,Option<i64>>(5)?,"currency":r.get::<_,Option<String>>(6)?,"observedAt":r.get::<_,String>(7)?,"financial":serde_json::from_str::<Value>(&r.get::<_,String>(8)?).unwrap_or(json!({})),"deliveryMethod":serde_json::from_str::<Value>(&r.get::<_,String>(9)?).unwrap_or(json!({})),"analyticsData":serde_json::from_str::<Value>(&r.get::<_,String>(10)?).unwrap_or(json!({})),"inProcessAt":r.get::<_,Option<String>>(11)?,"shipmentDate":r.get::<_,Option<String>>(12)?,"deliveringDate":r.get::<_,Option<String>>(13)?,"trackingNumber":r.get::<_,Option<String>>(14)?}))).optional()?;
+    let row=c.query_row("SELECT id,posting_number,order_number,raw_status,normalized_status,products_amount_minor,currency_code,observed_at,financial_data_json,delivery_method_json,analytics_data_json,in_process_at,shipment_date,delivering_date,tracking_number FROM channel_order_postings WHERE organization_id='local' AND (id=?1 OR posting_number=?1)",[order_id],|r|Ok(json!({"id":r.get::<_,String>(0)?,"postingNumber":r.get::<_,String>(1)?,"orderNumber":r.get::<_,Option<String>>(2)?,"rawStatus":r.get::<_,String>(3)?,"status":r.get::<_,String>(4)?,"amountMinor":r.get::<_,Option<i64>>(5)?,"currency":r.get::<_,Option<String>>(6)?,"observedAt":r.get::<_,String>(7)?,"financial":parse_order_json(&r.get::<_,String>(8)?),"deliveryMethod":parse_order_json(&r.get::<_,String>(9)?),"analyticsData":parse_order_json(&r.get::<_,String>(10)?),"inProcessAt":r.get::<_,Option<String>>(11)?,"shipmentDate":r.get::<_,Option<String>>(12)?,"deliveringDate":r.get::<_,Option<String>>(13)?,"trackingNumber":r.get::<_,Option<String>>(14)?}))).optional()?;
     let Some(mut head)=row else{return Ok(Value::Null)};
     let delivery=&head["deliveryMethod"];
     let analytics=&head["analyticsData"];
-    let delivery_name=delivery["name"].as_str().or_else(||delivery["delivery_method_name"].as_str()).map(str::to_owned);
-    let warehouse_name=delivery["warehouse"].as_str().or_else(||delivery["warehouse_name"].as_str()).or_else(||analytics["warehouse"].as_str()).or_else(||analytics["warehouse_name"].as_str()).map(str::to_owned);
-    let provider_name=delivery["tpl_provider"].as_str().or_else(||delivery["tpl_provider_name"].as_str()).or_else(||analytics["tpl_provider"].as_str()).or_else(||analytics["tpl_provider_name"].as_str()).map(str::to_owned);
-    let provider_id=delivery["tpl_provider_id"].as_i64().map(|value|value.to_string()).or_else(||delivery["tpl_provider_id"].as_str().map(str::to_owned)).or_else(||analytics["tpl_provider_id"].as_i64().map(|value|value.to_string())).or_else(||analytics["tpl_provider_id"].as_str().map(str::to_owned));
+    let (delivery_name,warehouse_name,provider_name,provider_id)=delivery_fields(delivery,analytics);
     head["deliveryMethodName"]=json!(delivery_name);
     head["warehouseName"]=json!(warehouse_name);
     head["tplProviderName"]=json!(provider_name);
     head["tplProviderId"]=json!(provider_id);
     head.as_object_mut().expect("订单详情为 JSON 对象").remove("deliveryMethod");
     head.as_object_mut().expect("订单详情为 JSON 对象").remove("analyticsData");
-    let mut q=c.prepare("SELECT i.id,i.sku_id,s.code,s.name,i.quantity,i.unit_price_minor,i.currency_code,i.product_snapshot_json,p.main_image_url,p.product_id FROM channel_order_items i LEFT JOIN skus s ON s.organization_id=i.organization_id AND s.id=i.sku_id LEFT JOIN online_products p ON p.organization_id=i.organization_id AND p.store_id=i.channel_account_id AND p.offer_id=json_extract(i.product_snapshot_json,'$.offer_id') WHERE i.organization_id='local' AND i.posting_id=?1 ORDER BY i.line_number")?;
-    let rows=q.query_map([head["id"].as_str().unwrap_or_default()],|r|{
-        let snapshot=serde_json::from_str::<Value>(&r.get::<_,String>(7)?).unwrap_or(json!({}));
-        let sku_code=r.get::<_,Option<String>>(2)?;
-        let sku_name=r.get::<_,Option<String>>(3)?;
-        let product_image_url=r.get::<_,Option<String>>(8)?;
-        let image_product_id=r.get::<_,Option<String>>(9)?;
-        let image_url=snapshot["image_url"].as_str().or_else(||snapshot["primary_image"].as_str()).or_else(||snapshot["images"].as_array().and_then(|images|images.first()).and_then(Value::as_str)).or(product_image_url.as_deref());
-        Ok(json!({"id":r.get::<_,String>(0)?,"internalSkuCode":sku_code,"offerId":snapshot["offer_id"].as_str(),"ozonSku":snapshot["sku"].as_str().map(str::to_owned).or_else(||snapshot["sku"].as_i64().map(|v|v.to_string())),"name":snapshot["name"].as_str().map(str::to_owned).or(sku_name).unwrap_or_else(||"未命名商品".to_owned()),"quantity":r.get::<_,i64>(4)?,"price":r.get::<_,Option<i64>>(5)?.map(|v|format!("{:.2}",v as f64/100.0)),"currencyCode":r.get::<_,Option<String>>(6)?.or_else(||snapshot["currency_code"].as_str().map(str::to_owned)),"imageUrl":image_url,"imageProductId":image_product_id}))
-    })?.collect::<rusqlite::Result<Vec<_>>>()?;
-    head["items"]=json!(rows);
+    head["items"]=json!(order_items(c,head["id"].as_str().unwrap_or_default())?);
     Ok(head)
 }
 
 /// 采购单列表保留头表金额，并将真实明细按行号返回给桌面桥。
 fn procurement_documents(c: &rusqlite::Connection, search: &str) -> rusqlite::Result<Value> {
-    let mut query = c.prepare("SELECT id,order_number,supplier_name,currency,total_amount_minor,partial_refund_suspected,created_at,updated_at,source_order_status,order_status,ordered_at,paid_at,goods_total_minor,shipping_fee_minor,seller_adjustment_minor,supplier_id FROM procurement_orders WHERE organization_id='local' AND (?1='' OR order_number LIKE '%'||?1||'%' OR supplier_name LIKE '%'||?1||'%') ORDER BY updated_at DESC")?;
-    let heads = query.query_map([search], |r| Ok(json!({"id":r.get::<_,String>(0)?,"orderNumber":r.get::<_,String>(1)?,"supplierName":r.get::<_,Option<String>>(2)?,"currency":r.get::<_,String>(3)?,"totalAmountMinor":r.get::<_,i64>(4)?,"partialRefundSuspected":r.get::<_,i64>(5)?!=0,"createdAt":r.get::<_,String>(6)?,"updatedAt":r.get::<_,String>(7)?,"sourceOrderStatus":r.get::<_,Option<String>>(8)?,"orderStatus":r.get::<_,String>(9)?,"orderedAt":r.get::<_,Option<String>>(10)?,"paidAt":r.get::<_,Option<String>>(11)?,"goodsTotalMinor":r.get::<_,i64>(12)?,"shippingFeeMinor":r.get::<_,i64>(13)?,"sellerAdjustmentMinor":r.get::<_,i64>(14)?,"supplierId":r.get::<_,Option<String>>(15)?})))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut query = c.prepare("SELECT id,order_code,order_number,supplier_name,currency,total_amount_minor,partial_refund_suspected,created_at,updated_at,source_order_status,order_status,ordered_at,paid_at,goods_total_minor,shipping_fee_minor,seller_adjustment_minor,supplier_id FROM procurement_orders WHERE organization_id='local' AND (?1='' OR order_code LIKE '%'||?1||'%' OR order_number LIKE '%'||?1||'%' OR supplier_name LIKE '%'||?1||'%') ORDER BY updated_at DESC")?;
+    let heads = query.query_map([search], |r| Ok(json!({"id":r.get::<_,String>(0)?,"orderCode":r.get::<_,String>(1)?,"orderNumber":r.get::<_,String>(2)?,"externalOrderId":r.get::<_,String>(2)?,"supplierName":r.get::<_,Option<String>>(3)?,"currency":r.get::<_,String>(4)?,"totalAmountMinor":r.get::<_,i64>(5)?,"partialRefundSuspected":r.get::<_,i64>(6)?!=0,"createdAt":r.get::<_,String>(7)?,"updatedAt":r.get::<_,String>(8)?,"sourceOrderStatus":r.get::<_,Option<String>>(9)?,"orderStatus":r.get::<_,String>(10)?,"orderedAt":r.get::<_,Option<String>>(11)?,"paidAt":r.get::<_,Option<String>>(12)?,"goodsTotalMinor":r.get::<_,i64>(13)?,"shippingFeeMinor":r.get::<_,i64>(14)?,"sellerAdjustmentMinor":r.get::<_,i64>(15)?,"supplierId":r.get::<_,Option<String>>(16)?})))?.collect::<rusqlite::Result<Vec<_>>>()?;
     let mut output = Vec::with_capacity(heads.len());
     for mut head in heads {
-        let mut lines = c.prepare("SELECT id,line_number,sku_id,product_name,quantity,unit_amount_minor,source_line_missing,external_line_id,external_product_id,external_sku_id,spec_text,supplier_sku_code,model,unit_code,unit_price_minor,line_goods_amount_raw_minor,line_goods_amount_net_minor,shipping_fee_minor FROM procurement_order_lines WHERE organization_id='local' AND procurement_order_id=?1 ORDER BY line_number")?;
-        let mut rows = lines.query_map([head["id"].as_str().unwrap_or_default()], |r| Ok(json!({"id":r.get::<_,String>(0)?,"lineNumber":r.get::<_,i64>(1)?,"skuId":r.get::<_,Option<String>>(2)?,"productName":r.get::<_,String>(3)?,"quantity":r.get::<_,i64>(4)?,"unitAmountMinor":r.get::<_,i64>(5)?,"sourceLineMissing":r.get::<_,i64>(6)?!=0,"externalLineId":r.get::<_,Option<String>>(7)?,"externalProductId":r.get::<_,Option<String>>(8)?,"externalSkuId":r.get::<_,Option<String>>(9)?,"specText":r.get::<_,Option<String>>(10)?,"supplierSkuCode":r.get::<_,Option<String>>(11)?,"model":r.get::<_,Option<String>>(12)?,"unitCode":r.get::<_,Option<String>>(13)?,"unitPriceMinor":r.get::<_,i64>(14)?,"lineGoodsAmountRawMinor":r.get::<_,i64>(15)?,"lineGoodsAmountNetMinor":r.get::<_,i64>(16)?,"shippingFeeMinor":r.get::<_,i64>(17)?})))?.collect::<rusqlite::Result<Vec<_>>>()?;
+        let mut lines = c.prepare("SELECT id,line_number,sku_id,purpose,product_name,quantity,unit_amount_minor,source_line_missing,external_line_id,external_product_id,external_sku_id,spec_text,supplier_sku_code,model,unit_code,unit_price_minor,line_goods_amount_raw_minor,line_goods_amount_net_minor,shipping_fee_minor FROM procurement_order_lines WHERE organization_id='local' AND procurement_order_id=?1 ORDER BY line_number")?;
+        let mut rows = lines.query_map([head["id"].as_str().unwrap_or_default()], |r| Ok(json!({"id":r.get::<_,String>(0)?,"lineNumber":r.get::<_,i64>(1)?,"skuId":r.get::<_,Option<String>>(2)?,"purpose":r.get::<_,String>(3)?,"productName":r.get::<_,String>(4)?,"quantity":r.get::<_,i64>(5)?,"unitAmountMinor":r.get::<_,i64>(6)?,"sourceLineMissing":r.get::<_,i64>(7)?!=0,"externalLineId":r.get::<_,Option<String>>(8)?,"externalProductId":r.get::<_,Option<String>>(9)?,"externalSkuId":r.get::<_,Option<String>>(10)?,"specText":r.get::<_,Option<String>>(11)?,"supplierSkuCode":r.get::<_,Option<String>>(12)?,"model":r.get::<_,Option<String>>(13)?,"unitCode":r.get::<_,Option<String>>(14)?,"unitPriceMinor":r.get::<_,i64>(15)?,"lineGoodsAmountRawMinor":r.get::<_,i64>(16)?,"lineGoodsAmountNetMinor":r.get::<_,i64>(17)?,"shippingFeeMinor":r.get::<_,i64>(18)?})))?.collect::<rusqlite::Result<Vec<_>>>()?;
         if rows.is_empty() {
             // 保留有效采购单头的可见性，但明确标注来源明细缺失；占位行不参与导入行数统计。
             rows.push(json!({"id":format!("{}-source-missing", head["id"].as_str().unwrap_or_default()),"lineNumber":1,"skuId":null,"productName":"来源商品明细缺失","quantity":0,"unitAmountMinor":0,"sourceLineMissing":true,"externalLineId":null,"externalProductId":null,"externalSkuId":null,"specText":null,"supplierSkuCode":null,"model":null,"unitCode":null,"unitPriceMinor":0,"lineGoodsAmountRawMinor":0,"lineGoodsAmountNetMinor":0,"shippingFeeMinor":0}));
@@ -847,6 +937,23 @@ mod tests {
     }
 
     #[test]
+    fn online_products_sort_by_source_creation_desc_nulls_last_and_project_date() {
+        let db = database();
+        db.execute("INSERT INTO online_products(organization_id,store_id,product_id,name,status,observed_at,source_created_at) VALUES
+            ('local','store','p-older','Synthetic older','on_sale','2026-12-29','2025-01-01T00:00:00.000Z'),
+            ('local','store','p-newest','Synthetic newest','on_sale','2026-12-29','2025-03-01T00:00:00.000Z'),
+            ('local','store','p-middle','Synthetic middle','on_sale','2026-12-29','2025-02-01T00:00:00.000Z'),
+            ('local','store','p-tie-a','Synthetic tie a','on_sale','2026-12-29','2025-02-01T00:00:00.000Z'),
+            ('local','store','p-tie-z','Synthetic tie z','on_sale','2026-12-29','2025-02-01T00:00:00.000Z'),
+            ('local','store','p-missing','Synthetic missing','on_sale','2026-12-29',NULL)", &[]).unwrap();
+        let result = db.with_connection(|connection| online_products_query(connection, None, "", 0, 50)).unwrap();
+        let items = result["items"].as_array().unwrap();
+        assert_eq!(items.iter().map(|item| item["productId"].as_str().unwrap()).collect::<Vec<_>>(), vec!["p-newest", "p-tie-z", "p-tie-a", "p-middle", "p-older", "p-missing"]);
+        assert_eq!(items[0]["sourceCreatedAt"], "2025-03-01T00:00:00.000Z");
+        assert_eq!(items[5]["sourceCreatedAt"], Value::Null);
+    }
+
+    #[test]
     fn order_detail_reads_real_items_and_returns_honest_empty_rows() {
         let db=database();
         db.execute("INSERT INTO channel_order_postings(id,organization_id,channel_account_id,posting_number,raw_status,normalized_status,products_amount_minor,currency_code,observed_at,delivery_method_json,analytics_data_json,in_process_at,shipment_date,delivering_date,tracking_number) VALUES('post-1','local','store','POST-1','awaiting_packaging','awaiting_packaging',2498,'RUB','2026-12-28T00:00:00Z','{\"name\":\"Synthetic delivery\",\"warehouse\":\"Synthetic warehouse\",\"tpl_provider_id\":123,\"tpl_provider\":\"Synthetic carrier\"}','{}','2026-12-27T18:30:00Z','2026-12-29T18:30:00Z',NULL,'SYNTHETIC-TRACKING')",&[]).unwrap();
@@ -868,6 +975,15 @@ mod tests {
         assert_eq!(detail["inProcessAt"],"2026-12-27T18:30:00Z");
         assert_eq!(detail["shipmentDate"],"2026-12-29T18:30:00Z");
         assert_eq!(detail["deliveringDate"],Value::Null);
+        let list=db.with_connection(|c|order_list(c,None,0,50)).unwrap();
+        assert_eq!(list["items"][0]["items"][0]["name"],"合成商品");
+        assert_eq!(list["items"][0]["deliveryMethodName"],"Synthetic delivery");
+        assert_eq!(list["items"][0]["warehouseName"],"Synthetic warehouse");
+        assert_eq!(list["items"][0]["tplProviderId"],"123");
+        assert_eq!(list["items"][0]["tplProviderName"],"Synthetic carrier");
+        assert_eq!(list["items"][0]["trackingNumber"],"SYNTHETIC-TRACKING");
+        assert_eq!(list["items"][0]["inProcessAt"],"2026-12-27T18:30:00Z");
+        assert_eq!(list["items"][0]["shipmentDate"],"2026-12-29T18:30:00Z");
         db.execute("INSERT INTO channel_order_postings(id,organization_id,channel_account_id,posting_number,raw_status,normalized_status,observed_at) VALUES('post-empty','local','store','POST-EMPTY','awaiting_packaging','awaiting_packaging','2026-12-28T00:00:00Z')",&[]).unwrap();
         assert_eq!(db.with_connection(|c|order_detail(c,"POST-EMPTY")).unwrap()["items"],json!([]));
         assert_eq!(db.with_connection(|c|order_detail(c,"MISSING")).unwrap(),Value::Null);
@@ -876,14 +992,19 @@ mod tests {
     #[test]
     fn procurement_list_preserves_header_and_real_line_granularity() {
         let db=database();
-        db.execute("INSERT INTO procurement_orders(id,organization_id,order_number,supplier_name,currency,total_amount_minor) VALUES('po-1','local','PO-1','Synthetic','CNY',2200)",&[]).unwrap();
+        db.execute("INSERT INTO procurement_orders(id,organization_id,order_code,order_number,supplier_name,currency,total_amount_minor) VALUES('po-1','local','PO20261228-000001','EXT-SYN-1','Synthetic','CNY',2200)",&[]).unwrap();
         db.execute("INSERT INTO procurement_order_lines(id,organization_id,procurement_order_id,line_number,product_name,quantity,unit_amount_minor) VALUES('line-1','local','po-1',1,'商品甲',2,700),('line-2','local','po-1',2,'商品乙',1,800)",&[]).unwrap();
         let result=db.with_connection(|c|procurement_documents(c,"")).unwrap();
         let order=&result["items"][0];
+        assert_eq!(order["orderCode"],"PO20261228-000001");
+        assert_eq!(order["orderNumber"],"EXT-SYN-1");
+        assert_eq!(order["externalOrderId"],"EXT-SYN-1");
         assert_eq!(order["totalAmountMinor"],2200);
         assert_eq!(order["lines"].as_array().unwrap().len(),2);
         assert_eq!(order["lines"][0]["quantity"],2);
         assert_eq!(order["lines"][1]["productName"],"商品乙");
+        assert_eq!(db.with_connection(|c|procurement_documents(c,"PO20261228-000001")).unwrap()["items"].as_array().unwrap().len(),1);
+        assert_eq!(db.with_connection(|c|procurement_documents(c,"EXT-SYN-1")).unwrap()["items"].as_array().unwrap().len(),1);
         assert_eq!(db.with_connection(|c|procurement_documents(c,"no-match")).unwrap()["items"],json!([]));
     }
 
@@ -897,13 +1018,54 @@ mod tests {
     fn procurement_list_keeps_header_visible_when_source_has_no_valid_detail() {
         let db = database();
         let document = json!({"sourceKey":"SYN-HEADER-ONLY","orderNumber":"SYN-HEADER-ONLY","status":"交易成功","currency":"CNY","totalAmountMinor":900,"supplierName":"合成供应商","orderedAt":"2026-12-28T00:00:00Z","lines":[]});
-        let imported = import_1688(&db, &[document]).unwrap();
+        let imported = import_1688(&db, &[document.clone()]).unwrap();
         assert_eq!(imported["imported"], 0);
         assert_eq!(imported["importedOrders"], 1);
+        let initial_code: String = db.with_connection(|connection| connection.query_row("SELECT order_code FROM procurement_orders WHERE order_number='SYN-HEADER-ONLY'", [], |row| row.get(0))).unwrap();
+        assert_eq!(initial_code, "PO20261228-000001");
+        let second = json!({"sourceKey":"SYN-HEADER-SECOND","orderNumber":"SYN-HEADER-SECOND","status":"交易成功","currency":"CNY","totalAmountMinor":901,"supplierName":"合成供应商","orderedAt":"2026-12-28T00:00:00Z","lines":[]});
+        let _ = import_1688(&db, &[second]).unwrap();
+        let second_code: String = db.with_connection(|connection| connection.query_row("SELECT order_code FROM procurement_orders WHERE order_number='SYN-HEADER-SECOND'", [], |row| row.get(0))).unwrap();
+        assert_eq!(second_code, "PO20261228-000002");
+        let replay = import_1688(&db, &[document]).unwrap();
+        assert_eq!(replay["importedOrders"], 0);
+        let retained_code: String = db.with_connection(|connection| connection.query_row("SELECT order_code FROM procurement_orders WHERE order_number='SYN-HEADER-ONLY'", [], |row| row.get(0))).unwrap();
+        assert_eq!(retained_code, initial_code);
         let listed = db.with_connection(|connection| procurement_documents(connection, "")).unwrap();
-        assert_eq!(listed["items"].as_array().unwrap().len(), 1);
+        assert_eq!(listed["items"].as_array().unwrap().len(), 2);
         assert_eq!(listed["items"][0]["lines"][0]["sourceLineMissing"], true);
         assert_eq!(listed["items"][0]["lines"][0]["productName"], "来源商品明细缺失");
+    }
+
+    #[test]
+    fn procurement_purpose_batch_and_single_line_writes_persist_without_changing_sku() {
+        let db = database();
+        let document = json!({"sourceKey":"PURPOSE-SYNTH","orderNumber":"PURPOSE-EXT-SYNTH","status":"等待卖家发货","currency":"CNY","totalAmountMinor":1800,"supplierName":"Synthetic Supplier","orderedAt":"2026-12-28T00:00:00Z","lines":[
+            {"externalLineId":"PURPOSE-LINE-A","productTitle":"Synthetic Product A","orderedQty":1,"unitPriceMinor":1000,"lineGoodsAmountRawMinor":1000,"lineGoodsAmountNetMinor":1000},
+            {"externalLineId":"PURPOSE-LINE-B","productTitle":"Synthetic Product B","orderedQty":1,"unitPriceMinor":800,"lineGoodsAmountRawMinor":800,"lineGoodsAmountNetMinor":800}
+        ]});
+        import_1688(&db, &[document]).unwrap();
+        let line_ids = db.with_connection(|connection| {
+            let mut query = connection.prepare("SELECT id FROM procurement_order_lines WHERE external_line_id IN ('PURPOSE-LINE-A','PURPOSE-LINE-B') ORDER BY external_line_id")?;
+            let ids = query.query_map([], |row| row.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
+            Ok(ids)
+        }).unwrap();
+        assert_eq!(line_ids.len(), 2);
+        db.execute("INSERT INTO skus(organization_id,id,code,name) VALUES('local','purpose-sku','PURPOSE-SKU','Synthetic SKU')", &[]).unwrap();
+        db.execute("UPDATE procurement_order_lines SET sku_id='purpose-sku' WHERE id=?1", &[&line_ids[0]]).unwrap();
+
+        assert_eq!(mark_procurement_purpose(&db, &line_ids, "cross_border_stock").unwrap(), 2);
+        let listed = db.with_connection(|connection| procurement_documents(connection, "PURPOSE-EXT-SYNTH")).unwrap();
+        let listed_lines = listed["items"][0]["lines"].as_array().unwrap();
+        assert!(listed_lines.iter().all(|line| line["purpose"] == "cross_border_stock"));
+        assert_eq!(listed_lines[0]["skuId"], "purpose-sku");
+
+        assert_eq!(mark_procurement_purpose(&db, &[line_ids[0].clone()], "gift").unwrap(), 1);
+        assert_eq!(mark_procurement_purpose(&db, &[line_ids[0].clone()], "gift").unwrap(), 0);
+        let detail = db.with_connection(|connection| connection.query_row("SELECT purpose,sku_id FROM procurement_order_lines WHERE id=?1", [&line_ids[0]], |row| Ok((row.get::<_,String>(0)?,row.get::<_,Option<String>>(1)?)))).unwrap();
+        assert_eq!(detail, ("gift".into(), Some("purpose-sku".into())));
+        let refreshed = db.with_connection(|connection| procurement_documents(connection, "PURPOSE-EXT-SYNTH")).unwrap();
+        assert_eq!(refreshed["items"][0]["lines"][0]["purpose"], "gift");
     }
 
     #[test]

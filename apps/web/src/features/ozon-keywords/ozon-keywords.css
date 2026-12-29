@@ -6,7 +6,7 @@
 .ozon-keywords-eyebrow { font-weight: 600; }
 .ozon-keywords-store,.ozon-keywords-filters label,.ozon-keywords-switches label { display: grid; min-width: 0; gap: 4px; color: var(--muted-foreground); font-size: 12px; }
 .ozon-keywords-store { font-size: 13px; }
-.ozon-keywords-store [data-slot='select-trigger'] { width: 260px; }
+.ozon-keywords-store [data-slot='select-trigger'] { width: 10rem; min-width: 10rem; max-width: 10rem; }
 .ozon-keywords-tabs [data-slot='tabs-list'] { width: 100%; max-width: 480px; }
 .ozon-keywords-tabs [data-slot='tabs-tab'] { min-width: 0; flex: 1; }
 .ozon-keywords-soon { margin-left: 4px; border-radius: 4px; padding: 1px 4px; background: var(--muted); color: var(--muted-foreground); font-size: 9px; }
@@ -141,15 +141,14 @@
   .ozon-keywords { gap: 12px; padding: 0; }
   .ozon-keywords-heading { align-items: stretch; flex-direction: column; }
   .ozon-keywords-heading > * { width: 100%; min-width: 0; max-width: 100%; }
-  .ozon-keywords-store [data-slot='select-trigger'] { width: 100%; }
-  .ozon-keywords-store [data-slot='select-trigger'] { max-width: 100%; }
+  .ozon-keywords-store [data-slot='select-trigger'] { width: 10rem; min-width: 10rem; max-width: 10rem; }
   .ozon-keywords-store [data-slot='select-value'] { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ozon-keywords-tabs { width: 100%; min-width: 0; max-width: 100%; overflow: visible; }
   .ozon-keywords-tabs [data-slot='tabs-list'] { width: 100%; min-width: 0; max-width: 100%; }
   .ozon-keywords-tabs [data-slot='tabs-tab'] { flex: 1 1 0; gap: 2px; padding-inline: 3px; font-size: 11px; }
   .ozon-keywords-nav-lists { width: 100%; flex-wrap: wrap; gap: 8px 10px; }
   .ozon-keywords-nav-lists > .ozon-keywords-store { width: 100%; min-height: 30px; }
-  .ozon-keywords-nav-lists > .ozon-keywords-store [data-slot='select-trigger'] { width: min(260px, calc(100vw - 90px)); }
+  .ozon-keywords-nav-lists > .ozon-keywords-store [data-slot='select-trigger'] { width: 10rem; min-width: 10rem; max-width: 10rem; }
   .ozon-keywords-tabs-scroll { width: 100%; max-width: 100%; overflow-x: auto; }
   .ozon-keywords-tabs-scroll [data-testid='keyword-tabs-primary'],.ozon-keywords-tabs-scroll [data-testid='keyword-tabs-secondary'] { flex: 0 0 auto; }
   .ozon-keywords-nav-lists [data-slot='tabs-tab'] { padding-inline: 6px; font-size: 11px; }
