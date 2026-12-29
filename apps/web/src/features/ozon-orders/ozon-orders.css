@@ -238,7 +238,7 @@
 
 .ozon-orders-vertical-scrollbar {
   position: absolute;
-  z-index: 7;
+  z-index: 20;
   top: 1px;
   right: 1px;
   width: 7px;
@@ -279,7 +279,7 @@
 }
 
 .ozon-orders-table {
-  width: 1095px;
+  width: 100%;
   min-width: 1095px;
   table-layout: fixed;
 }
@@ -315,7 +315,7 @@ table.ozon-orders-table[data-slot='table'] thead th.ozon-order-sticky-product {
 
 /* 列宽定义与原实现保持逐列一致。 */
 .ozon-orders-table .ozon-orders-column-id { width: 170px; }
-.ozon-orders-table .ozon-orders-column-product { width: 260px; }
+.ozon-orders-table .ozon-orders-column-product { width: calc(100% - 835px); min-width: 260px; }
 .ozon-orders-table .ozon-orders-column-status { width: 100px; }
 .ozon-orders-table .ozon-orders-column-money {
   width: 85px;
@@ -323,6 +323,7 @@ table.ozon-orders-table[data-slot='table'] thead th.ozon-order-sticky-product {
 .ozon-orders-table .ozon-orders-column-delivery { width: 200px; }
 .ozon-orders-table .ozon-orders-column-time { width: 160px; }
 .ozon-orders-table .ozon-orders-column-actions { width: 120px; }
+.ozon-orders-table td:last-child { padding-right: 19px; }
 .ozon-orders-table th:nth-child(4) {
   padding-inline: 0.5rem;
   text-align: right;

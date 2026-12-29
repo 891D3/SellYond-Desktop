@@ -786,7 +786,7 @@ export function OzonOrdersFeature({ organizationId, onOpenDesktopSettings }: { o
 
   const ordersHeading = <header data-testid="ozon-orders-page-heading"><h1 className="sr-only">订单管理</h1></header>
   const ordersActions = <div className="ozon-page-actions ozon-orders-actions">
-    {status === 'awaiting_deliver' && <Button variant="outline" className="ozon-label-toolbar-button" title="暂不可用：Ozon 接口会创建标签任务；只读下载接口尚未提供" disabled size="compact">批量打印便签</Button>}
+    {status === 'awaiting_deliver' && <Button variant="outline" className="ozon-label-toolbar-button" aria-label="暂不可用：Ozon 接口会创建标签生成任务；只读下载接口尚未提供" title="暂不可用：Ozon 接口会创建标签生成任务；只读下载接口尚未提供" disabled size="compact">批量打印便签</Button>}
     <Button loading={syncing} disabled={syncing || !store?.credentialsConfigured} onClick={() => void startSync()} size="compact">{syncing ? '正在同步…' : '同步订单'}</Button>
   </div>
 
@@ -836,7 +836,6 @@ export function OzonOrdersFeature({ organizationId, onOpenDesktopSettings }: { o
     </div>
 
     {error && <div role="alert" className="ozon-orders-error"><p>{error}</p><Button variant="outline" onClick={() => void loadOrders()} size="compact">重试</Button></div>}
-    <p role="status" className="ozon-orders-note ozon-label-unavailable-note">打印便签暂不可用：当前 Ozon 接口会创建标签生成任务并产生平台副作用；只读下载接口尚未提供。</p>
     <div className="ozon-orders-table-frame ozon-pages-table-frame" aria-busy={loading}>
         <div className="ozon-orders-table-body-scroll" data-testid="ozon-orders-table-scroll" ref={ordersTableBodyScrollRef}>
           <Table aria-label="Ozon 订单清单" className="ozon-orders-table ozon-pages-table">
@@ -851,7 +850,7 @@ export function OzonOrdersFeature({ organizationId, onOpenDesktopSettings }: { o
             <TableCell>{nonEmptyText(order.deliveryMethod) ?? '—'}<small className="ozon-order-warehouse">仓库：{nonEmptyText(order.warehouseName) ?? '—'}</small>{nonEmptyText(destinationCityLabel(order.destinationCity)) && <small className="ozon-order-destination">{destinationCityLabel(order.destinationCity)}</small>}<small className="ozon-order-tracking"><span className="ozon-order-meta-label">物流单号</span> <span className="ozon-order-id-value">{nonEmptyText(order.trackingNumber) ?? '—'}</span></small></TableCell>
             <TableCell className="ozon-order-key-time-cell"><div className="ozon-order-key-time-lines"><div>进入处理 {formatDate(order.inProcessAt)}</div><small>备货/发运截止 {formatDate(order.shipmentDate)}</small>{expectedDeliveryLabel(order) && <small><ExpectedDeliveryLabel order={order} /></small>}{actualHandoffLabel(order) && <small>{actualHandoffLabel(order)}</small>}</div></TableCell>
             <TableCell><div className="ozon-order-actions-cell">
-              <Button variant="outline" size="compact" className="ozon-order-action-button" aria-label="打印便签" title="暂不可用：Ozon 接口会创建标签任务；只读下载接口尚未提供" disabled>打印便签</Button>
+              <Button variant="outline" size="compact" className="ozon-order-action-button" aria-label="暂不可用：Ozon 接口会创建标签生成任务；只读下载接口尚未提供" title="暂不可用：Ozon 接口会创建标签生成任务；只读下载接口尚未提供" disabled>打印便签</Button>
               <Button ref={getOrderTriggerRef(order.postingNumber, 'detail')} className="ozon-order-action-button" variant="outline" size="compact" onClick={(event) => openOrderDetail(order, 'detail', event.currentTarget)}>查看详情</Button>
             </div></TableCell>
           </TableRow>) : <TableRow data-testid="ozon-orders-empty-row"><TableCell colSpan={7}><div className="ozon-orders-empty">{query ? '未找到匹配的订单，请调整搜索词或清除筛选。' : totalOrders === 0 ? '该门店尚未同步订单，请选择同步时间窗口并点击「同步订单」。' : '当前状态下暂无订单。'}</div></TableCell></TableRow>}
@@ -875,7 +874,7 @@ export function OzonOrdersFeature({ organizationId, onOpenDesktopSettings }: { o
 
     <Drawer open={Boolean(selected)} onOpenChange={(open) => { if (!open) closeOrderDetail() }} onOpenChangeComplete={(open) => { if (!open) restoreOrderDetailFocus() }} position="right">
       <DrawerPopup ref={orderDetailPopupRef} className="ozon-order-drawer">
-      <DrawerHeader className="ozon-order-drawer-header"><div className="ozon-order-drawer-heading"><div className="ozon-order-drawer-title-actions"><DrawerTitle>{selected?.postingNumber ?? '订单详情'}</DrawerTitle>{selected && selected.normalizedStatus === 'awaiting_deliver' && selected.rawStatus === 'awaiting_deliver' && selected.rawSubstatus !== 'posting_in_carriage' && <Button variant="outline" size="compact" className="ozon-label-print-button" aria-label="打印便签" title="暂不可用：Ozon 接口会创建标签任务；只读下载接口尚未提供" disabled>打印便签</Button>}</div><DrawerClose render={<Button type="button" variant="outline" size="compact" className="ozon-order-drawer-close" aria-label="关闭订单详情">关闭</Button>} /></div><DrawerDescription>订单号 {selected?.orderNumber ?? '—'} · {(selected && names[selected.normalizedStatus]) ?? '未知状态'} · 系统同步观测时间 {formatDate(selected?.observedAt)}</DrawerDescription></DrawerHeader>
+      <DrawerHeader className="ozon-order-drawer-header"><div className="ozon-order-drawer-heading"><div className="ozon-order-drawer-title-actions"><DrawerTitle>{selected?.postingNumber ?? '订单详情'}</DrawerTitle>{selected && selected.normalizedStatus === 'awaiting_deliver' && selected.rawStatus === 'awaiting_deliver' && selected.rawSubstatus !== 'posting_in_carriage' && <Button variant="outline" size="compact" className="ozon-label-print-button" aria-label="暂不可用：Ozon 接口会创建标签生成任务；只读下载接口尚未提供" title="暂不可用：Ozon 接口会创建标签生成任务；只读下载接口尚未提供" disabled>打印便签</Button>}</div><DrawerClose render={<Button type="button" variant="outline" size="compact" className="ozon-order-drawer-close" aria-label="关闭订单详情">关闭</Button>} /></div><DrawerDescription>订单号 {selected?.orderNumber ?? '—'} · {(selected && names[selected.normalizedStatus]) ?? '未知状态'} · 系统同步观测时间 {formatDate(selected?.observedAt)}</DrawerDescription></DrawerHeader>
         {selected && <DrawerPanel className="ozon-order-drawer-panel">
           {detailError && <div role="alert" className="ozon-orders-error"><p>{detailError}</p><Button variant="outline" onClick={() => void loadSelectedDetail(selected)} size="compact">重试</Button></div>}
           <div className="ozon-order-copy-row"><Tooltip><TooltipTrigger render={<Button variant="ghost" size="icon-sm" aria-label={copiedPosting ? '已复制货件号' : '复制货件号'} onClick={() => void copy(selected.postingNumber)}><span className="sr-only">{copiedPosting ? '已复制货件号' : '复制货件号'}</span>{copiedPosting ? <CheckIcon aria-hidden="true" className="size-4" /> : <CopyIcon aria-hidden="true" className="size-4" />}</Button>} /><TooltipPopup>{copiedPosting ? '已复制' : '复制货件号'}</TooltipPopup></Tooltip></div>

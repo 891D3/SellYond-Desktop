@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type PointerEvent } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type PointerEvent, type RefObject } from 'react'
 import { ChevronLeftIcon, ChevronRightIcon, CopyIcon, TriangleAlertIcon } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -27,6 +27,63 @@ type Store = {
   lastSyncStatus: 'running' | 'succeeded' | 'partial' | 'failed' | null
   lastSyncedAt: string | null
   lastSyncItemCount: number | null
+}
+
+/** 为在线商品表格提供不遮挡行内容的 7px 可拖动纵向轨道。 */
+function OzonProductsVerticalScrollbar({ rootRef }: { rootRef: RefObject<HTMLElement | null> }) {
+  const [metrics, setMetrics] = useState({ client: 0, scroll: 0, top: 0 })
+  const [dragOffset, setDragOffset] = useState<number | null>(null)
+  const trackRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const scroller = rootRef.current?.querySelector<HTMLElement>('[data-slot="table-container"]')
+    const table = scroller?.querySelector<HTMLElement>('table')
+    if (!scroller) return
+    const update = () => setMetrics({ client: scroller.clientHeight, scroll: scroller.scrollHeight, top: scroller.scrollTop })
+    const observer = new ResizeObserver(update)
+    observer.observe(scroller)
+    if (table) observer.observe(table)
+    scroller.addEventListener('scroll', update, { passive: true })
+    update()
+    return () => { observer.disconnect(); scroller.removeEventListener('scroll', update) }
+  }, [rootRef])
+
+  const range = Math.max(0, metrics.scroll - metrics.client)
+  const trackHeight = metrics.client
+  const thumbHeight = metrics.scroll ? Math.min(trackHeight, Math.max(32, trackHeight * metrics.client / metrics.scroll)) : trackHeight
+  const travel = Math.max(0, trackHeight - thumbHeight)
+  const thumbTop = range ? metrics.top / range * travel : 0
+  const moveTo = (clientY: number, offset: number) => {
+    const bounds = trackRef.current?.getBoundingClientRect()
+    const scroller = rootRef.current?.querySelector<HTMLElement>('[data-slot="table-container"]')
+    if (!bounds || !scroller || !travel) return
+    scroller.scrollTop = Math.max(0, Math.min(travel, clientY - bounds.top - offset)) / travel * range
+  }
+  if (!range) return null
+  return <div ref={trackRef} className="ozon-products-vertical-scrollbar" style={{ height: `${trackHeight}px` }} role="scrollbar" aria-label="在线商品表格纵向滚动" aria-orientation="vertical" aria-valuemin={0} aria-valuemax={range} aria-valuenow={Math.round(metrics.top)} tabIndex={0}
+    onKeyDown={(event) => {
+      const scroller = rootRef.current?.querySelector<HTMLElement>('[data-slot="table-container"]')
+      if (!scroller) return
+      if (event.key === 'ArrowUp') scroller.scrollTop -= 40
+      else if (event.key === 'ArrowDown') scroller.scrollTop += 40
+      else if (event.key === 'PageUp') scroller.scrollTop -= scroller.clientHeight
+      else if (event.key === 'PageDown') scroller.scrollTop += scroller.clientHeight
+      else if (event.key === 'Home') scroller.scrollTop = 0
+      else if (event.key === 'End') scroller.scrollTop = range
+      else return
+      event.preventDefault()
+    }}
+    onPointerDown={(event) => {
+      const thumb = event.currentTarget.querySelector<HTMLElement>('.ozon-products-vertical-scrollbar-thumb')
+      const bounds = thumb?.getBoundingClientRect()
+      const offset = bounds && event.target === thumb ? event.clientY - bounds.top : thumbHeight / 2
+      setDragOffset(offset)
+      event.currentTarget.setPointerCapture(event.pointerId)
+      moveTo(event.clientY, offset)
+    }}
+    onPointerMove={(event) => { if (dragOffset !== null) moveTo(event.clientY, dragOffset) }}
+    onPointerUp={() => setDragOffset(null)} onPointerCancel={() => setDragOffset(null)}
+  ><span className="ozon-products-vertical-scrollbar-thumb" style={{ height: `${thumbHeight}px`, transform: `translateY(${thumbTop}px)` }} /></div>
 }
 type Product = {
   id: string
@@ -868,6 +925,7 @@ export function OzonOnlineProductsFeature({ organizationId, onOpenDesktopSetting
               </Table>
             </div>
             <TableScrollbar rootRef={productsTableBodyScrollRef} label="在线商品表格横向滚动" />
+            <OzonProductsVerticalScrollbar rootRef={productsTableBodyScrollRef} />
           </div>
         <PaginationBar aria-label="在线商品列表分页" className="ozon-pagination ozon-pagination-bar">
           <div className="ozon-pagination-start">
