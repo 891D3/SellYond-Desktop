@@ -88,8 +88,10 @@ type Result = { filter: Filter; counts: { all: number; unclassified: number; unc
 
 const purposeLabels: Record<Purpose, string> = { unclassified: '待判定', cross_border_stock: '跨境备货', gift: '赠品', consumable: '耗材', personal_use: '自用' }
 const bulkPurposeOptions = [
-  { value: 'cross_border_stock' as const, label: '整单跨境备货' },
-  { value: 'personal_use' as const, label: '整单自用' },
+  { value: 'cross_border_stock' as const, label: `整单${purposeLabels.cross_border_stock}` },
+  { value: 'gift' as const, label: `整单${purposeLabels.gift}` },
+  { value: 'consumable' as const, label: `整单${purposeLabels.consumable}` },
+  { value: 'personal_use' as const, label: `整单${purposeLabels.personal_use}` },
 ]
 /** 采购单据顶部页签按业务维度分为两段：左段为总览与待办，右段为订单生命周期状态。 */
 const filterSegments: Array<{
@@ -508,7 +510,6 @@ export function ProcurementOrdersFeature({ organizationId, canEdit, canCreateCat
         <Input className="procurement-keyword-filter w-[410px] min-w-[280px] max-w-full shrink-0 rounded-md" aria-label="关键词" placeholder="搜索订单、供应商、商品、物流单号或内部 SKU" value={keyword} onChange={(event) => { setKeyword(event.target.value); setPage(1) }} size="compact"/>
         <FilterSelect className="procurement-attribute-select w-[96px] min-w-[96px] shrink-0" label="商品属性" value={productAttribute} options={[{value:'all',label:'全部属性'},{value:'cross_border_stock',label:'跨境备货'},{value:'gift',label:'赠品'},{value:'consumable',label:'耗材'},{value:'personal_use',label:'自用'}]} onChange={(value) => { setProductAttribute(value); setPage(1) }} placeholder="全部属性"/>
     </div>
-    <p className="procurement-filter-hint" data-testid="procurement-filter-hint">可组合下单日期、关键词和商品属性筛选当前采购单据。</p>
     {notice && <p role="status" className="procurement-status-notice">{notice}</p>}{error && <p role="alert">{error}</p>}
     {loading ? <LoadingStatus>正在读取采购单据…</LoadingStatus> : <div className="procurement-orders-table-frame table-frame border" data-testid="procurement-orders-table-frame">
       {visibleLines.length ? <>
@@ -609,7 +610,7 @@ export function ProcurementOrdersFeature({ organizationId, canEdit, canCreateCat
             </TableRow>
             {!isOrderCollapsed && lines.map((line) => <TableRow key={line.id} data-testid="procurement-order-line" data-order-status={line.orderStatus} data-state={selected.includes(line.id) ? 'selected' : undefined} data-line-id={line.id} data-order-code={line.orderCode}>
               <TableCell className="sticky left-0 z-10 bg-background"><Checkbox aria-label={`选择订单 ${orderCode} 的行`} checked={selected.includes(line.id)} disabled={!canEdit || busy || line.sourceLineMissing || line.orderStatus === 'closed' || Number(line.receivedGoodQty) > 0 || (!selected.includes(line.id) && selected.length >= maximumBulkSelection)} onCheckedChange={(checked) => setSelected((current) => checked === true ? [...current, line.id] : current.filter((id) => id !== line.id))}/></TableCell>
-              <TableCell className="bg-background"><div className="procurement-product-content min-w-0" data-testid="procurement-product-row-content"><div className="flex min-w-0 items-center gap-2"><strong className="block min-w-0 truncate" title={line.productTitle}>{displayProcurementTitle(line.productTitle)}</strong>{line.sourcePlatform === '1688' && /^\d{6,20}$/.test(line.externalProductId) && <a href={`https://detail.1688.com/offer/${line.externalProductId}.html`} target="_blank" rel="noreferrer" className="inline-flex shrink-0 rounded-md border px-2 py-0.5 text-xs text-muted-foreground no-underline hover:bg-muted hover:text-foreground">1688 ↗</a>}</div><div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">{line.externalSpecText && <Badge className="procurement-spec-chip" variant="secondary">{procurementSpecLabel(line.externalSpecText)}</Badge>}<span className="procurement-source-trace tabular-nums" title={`${line.externalSupplierSkuCode ? `货号 ${line.externalSupplierSkuCode} · ` : ''}${line.externalModel ? `型号 ${line.externalModel} · ` : ''}${externalProductLabel(line.sourcePlatform)} ${line.externalProductId} · SKU ${line.externalSkuId}`}>{line.externalSupplierSkuCode ? `货号 ${line.externalSupplierSkuCode} · ` : ''}{line.externalModel ? `型号 ${line.externalModel} · ` : ''}{externalProductLabel(line.sourcePlatform)} {line.externalProductId} · SKU {line.externalSkuId}</span></div></div></TableCell>
+              <TableCell className="bg-background"><div className="procurement-product-content min-w-0" data-testid="procurement-product-row-content"><div className="flex min-w-0 items-center gap-2"><strong className="block min-w-0 truncate" title={line.productTitle}>{displayProcurementTitle(line.productTitle)}</strong>{line.sourcePlatform === '1688' && /^\d{6,20}$/.test(line.externalProductId) && <a href={`https://detail.1688.com/offer/${line.externalProductId}.html`} target="_blank" rel="noreferrer" className="inline-flex shrink-0 rounded-md border px-2 py-0.5 text-xs text-muted-foreground no-underline hover:bg-muted hover:text-foreground">1688 ↗</a>}</div>{line.externalSpecText && <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground"><Badge className="procurement-spec-chip" variant="secondary">{procurementSpecLabel(line.externalSpecText)}</Badge></div>}</div></TableCell>
               <TableCell className="text-right tabular-nums"><div className="procurement-quantity-content"><span data-testid="procurement-order-line-quantity" title={`精确数量：${line.orderedQty}`}>{formatProcurementQuantity(line.orderedQty)} {line.unitCode || '件'}</span>{sourceQuantityStatus(line) && <small className="procurement-quantity-subline" data-testid="procurement-source-quantity-status">{sourceQuantityStatus(line)}</small>}</div></TableCell>
               <TableCell className={`procurement-amount-cell text-right tabular-nums ${line.sourceLineMissing ? 'opacity-50' : ''}`}><span className="procurement-amt-main block" data-testid="procurement-order-line-amount" title={`精确净额：${line.lineGoodsAmountNet}`}>{formatProcurementAmount(line.lineGoodsAmountNet)}</span><span className="procurement-amt-subline block text-xs leading-5 text-muted-foreground">{line.sourceLineMissing ? '来源已缺失 · 保留历史' : Number(line.lineGoodsAmountRaw) > Number(line.lineGoodsAmountNet) ? `原价 ${formatProcurementAmount(line.lineGoodsAmountRaw)} · 含优惠` : `单价 ${formatProcurementAmount(line.unitPriceRaw)}`}</span></TableCell>
               <TableCell className="procurement-purpose-cell text-right"><div className="procurement-purpose-content">{line.sourceLineMissing ? <Badge variant="secondary">来源缺失 · 只读</Badge> : canEdit ? <PurposeSelect label={`第 ${line.externalLineId} 行用途`} value={line.purpose} disabled={busy || line.orderStatus === 'closed' || Number(line.receivedGoodQty) > 0} onChange={(purpose) => void mark([line.id], purpose)}/> : <Badge variant="secondary">{purposeLabels[line.purpose]}</Badge>}{line.suggestedPurpose && canEdit && !line.sourceLineMissing && line.orderStatus !== 'closed' && <Button type="button" size="compact" className="suggest-btn" disabled={busy} onClick={() => void mark([line.id], line.suggestedPurpose!)}>采纳：{purposeLabels[line.suggestedPurpose]} ✓</Button>}</div></TableCell>
@@ -792,10 +793,10 @@ function ProcurementPaginationBar({ result, pageSize, onPageChange, onPageSizeCh
   </PaginationBar>
 }
 
-function externalProductLabel(platform: string) { return platform === '1688' ? '1688 商品 ID' : platform === 'pdd' ? '拼多多商品 ID' : platform ? `${platform}商品 ID` : '外部商品 ID' }
-
 /** 规格徽标与待判定队列统一带字段前缀，便于与来源编号区分；空规格保持显式占位。 */
 function procurementSpecLabel(specText: string) { return `规格型号: ${specText}` }
+
+function externalProductLabel(platform: string) { return platform === '1688' ? '1688 商品 ID' : platform === 'pdd' ? '拼多多商品 ID' : platform ? `${platform}商品 ID` : '外部商品 ID' }
 
 function displayProcurementTitle(value: string) {
   return value.replace(/\s*(?:规格型号|规格|颜色|尺码)[:：].*$/u, '').trim() || value
@@ -972,11 +973,11 @@ function PurposeSelect({ label, value, disabled, excludeUnclassified = false, on
   </Select>
 }
 
-function BulkOrderPurposeSelect({ orderCode, lineIds, busy, onChange }: { orderCode: string; lineIds: string[]; busy: boolean; onChange: (lineIds: string[], purpose: 'cross_border_stock' | 'personal_use') => void }) {
+function BulkOrderPurposeSelect({ orderCode, lineIds, busy, onChange }: { orderCode: string; lineIds: string[]; busy: boolean; onChange: (lineIds: string[], purpose: Exclude<Purpose, 'unclassified'>) => void }) {
   const [value, setValue] = useState('')
   const items = Object.fromEntries(bulkPurposeOptions.map((option) => [option.value, option.label]))
   return <Select items={items} value={value} disabled={busy} onValueChange={(purpose) => {
-    if (purpose === 'cross_border_stock' || purpose === 'personal_use') {
+    if (purpose === 'cross_border_stock' || purpose === 'gift' || purpose === 'consumable' || purpose === 'personal_use') {
       setValue(purpose)
       onChange(lineIds, purpose)
     }

@@ -179,8 +179,7 @@
   overflow-wrap: anywhere;
 }
 
-.ozon-products-table,
-.ozon-products-table-header {
+.ozon-products-table {
   width: max(100%, 1706px);
   min-width: 1706px;
   table-layout: fixed;
@@ -195,7 +194,7 @@
   isolation: isolate;
 }
 
-/* 商品表头独立吸顶，正文只负责滚动；帧裁切圆角但不创建 sticky 的滚动祖先。 */
+/* 单一表格容器同时承载纵向滚动、横向滚动和原生吸顶表头。 */
 .dark .ozon-products-page {
   --ozon-surface: #111111;
 }
@@ -204,42 +203,32 @@
   min-width: 0;
 }
 
-.ozon-products-table-sticky-header {
-  position: sticky;
-  z-index: 20;
-  top: 0;
-  overflow: hidden;
-  background: var(--ozon-surface);
-}
-
-.ozon-products-table-sticky-header [data-slot='table-container'] {
-  overflow: hidden;
-  background: var(--ozon-surface);
-  scrollbar-width: none;
-}
-
-.ozon-products-table-sticky-header [data-slot='table-container']::-webkit-scrollbar {
-  display: none;
-}
-
 .ozon-products-table-body-scroll {
   min-width: 0;
 }
 
 .ozon-products-table-body-scroll [data-slot='table-container'] {
-  overflow-x: auto;
-  overflow-y: visible;
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--foreground) 28%, transparent) var(--surface-subtle);
+  max-height: min(58vh, 560px);
+  overflow: auto;
+  scrollbar-width: auto;
+  scrollbar-color: color-mix(in srgb, var(--foreground) 48%, var(--surface-subtle)) var(--surface-subtle);
+}
+
+.ozon-products-table-body-scroll [data-slot='table-container']::-webkit-scrollbar { width: 7px; height: 7px; }
+.ozon-products-table-body-scroll [data-slot='table-container']::-webkit-scrollbar-track { background: var(--surface-subtle); }
+.ozon-products-table-body-scroll [data-slot='table-container']::-webkit-scrollbar-thumb {
+  border: 1px solid var(--surface-subtle);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--foreground) 48%, var(--surface-subtle));
+}
+.ozon-products-table-body-scroll [data-slot='table-container']::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--foreground) 68%, var(--surface-subtle));
 }
 
 .ozon-products-table-body-scroll [data-slot='table-container']:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
-
-.ozon-products-table-body-scroll [data-slot='table-container']::-webkit-scrollbar { display: none; }
-.ozon-products-table-body-scroll [data-slot='table-container'] { scrollbar-width: none; }
 
 .ozon-products-table-body-scroll :is(button, a, input, select, [tabindex]) {
   scroll-margin-top: 104px;
@@ -251,30 +240,18 @@
   }
 }
 
-.ozon-products-table .ozon-column-name,
-.ozon-products-table-header .ozon-column-name { width: 280px; }
-.ozon-products-table .ozon-column-code,
-.ozon-products-table-header .ozon-column-code { width: 185px; }
-.ozon-products-table .ozon-column-status,
-.ozon-products-table-header .ozon-column-status { width: 84px; }
-.ozon-products-table .ozon-column-linked-sku,
-.ozon-products-table-header .ozon-column-linked-sku { width: 180px; }
-.ozon-products-table .ozon-column-price,
-.ozon-products-table-header .ozon-column-price { width: 240px; }
-.ozon-products-table .ozon-column-rfbs-stock,
-.ozon-products-table-header .ozon-column-rfbs-stock { width: 120px; }
+.ozon-products-table .ozon-column-name { width: 280px; }
+.ozon-products-table .ozon-column-code { width: 185px; }
+.ozon-products-table .ozon-column-status { width: 84px; }
+.ozon-products-table .ozon-column-linked-sku { width: 180px; }
+.ozon-products-table .ozon-column-price { width: 240px; }
+.ozon-products-table .ozon-column-rfbs-stock { width: 120px; }
 .ozon-products-table .ozon-column-reviews,
-.ozon-products-table .ozon-column-rating,
-.ozon-products-table-header .ozon-column-reviews,
-.ozon-products-table-header .ozon-column-rating { width: 80px; }
-.ozon-products-table .ozon-column-content-rating,
-.ozon-products-table-header .ozon-column-content-rating { width: 100px; }
-.ozon-products-table .ozon-column-volume-weight,
-.ozon-products-table-header .ozon-column-volume-weight { width: 110px; }
-.ozon-products-table .ozon-column-created-at,
-.ozon-products-table-header .ozon-column-created-at { width: 127px; }
-.ozon-products-table .ozon-column-actions,
-.ozon-products-table-header .ozon-column-actions { width: max(120px, calc(100% - 1586px)); }
+.ozon-products-table .ozon-column-rating { width: 80px; }
+.ozon-products-table .ozon-column-content-rating { width: 100px; }
+.ozon-products-table .ozon-column-volume-weight { width: 110px; }
+.ozon-products-table .ozon-column-created-at { width: 127px; }
+.ozon-products-table .ozon-column-actions { width: max(120px, calc(100% - 1586px)); }
 
 .ozon-products-table [data-slot='table-cell'] {
   height: 88px;
@@ -323,16 +300,24 @@
   background: var(--background);
 }
 
-.ozon-products-table-header thead .ozon-sticky-name,
-.ozon-products-table-header thead .ozon-sticky-code,
-.ozon-products-table-header thead .ozon-sticky-status {
-  z-index: 4;
+.ozon-products-table thead th {
+  position: sticky;
+  z-index: 3;
+  top: 0;
+  border-bottom: 1px solid var(--ozon-border);
   background: var(--ozon-surface);
 }
 
-.ozon-products-table-sticky-header th:not(.ozon-sticky-name):not(.ozon-sticky-code):not(.ozon-sticky-status) {
-  position: relative;
-  z-index: 1;
+.ozon-products-table thead {
+  position: sticky;
+  z-index: 3;
+  top: 0;
+}
+
+.ozon-products-table thead .ozon-sticky-name,
+.ozon-products-table thead .ozon-sticky-code,
+.ozon-products-table thead .ozon-sticky-status {
+  z-index: 5;
   background: var(--ozon-surface);
 }
 
@@ -342,15 +327,12 @@
   left: 465px;
   box-shadow: inset -1px 0 0 var(--ozon-border);
 }
-.dark .ozon-products-table-header .ozon-sticky-status,
 .dark .ozon-products-table .ozon-sticky-status {
   box-shadow: inset -1px 0 0 var(--ozon-border);
 }
 
 @container ozon-products-frame (max-width: 720px) {
-  .ozon-products-table-header .ozon-sticky-status,
   .ozon-products-table .ozon-sticky-status,
-  .dark .ozon-products-table-header .ozon-sticky-status,
   .dark .ozon-products-table .ozon-sticky-status {
     box-shadow: none;
   }
@@ -518,11 +500,11 @@
   font-variant-numeric: tabular-nums;
 }
 
-.ozon-products-table-header thead th:nth-child(5),
-.ozon-products-table-header thead th:nth-child(6),
-.ozon-products-table-header thead th:nth-child(7),
-.ozon-products-table-header thead th:nth-child(8),
-.ozon-products-table-header thead th:nth-child(9) {
+.ozon-products-table thead th:nth-child(5),
+.ozon-products-table thead th:nth-child(6),
+.ozon-products-table thead th:nth-child(7),
+.ozon-products-table thead th:nth-child(8),
+.ozon-products-table thead th:nth-child(9) {
   text-align: center;
 }
 
@@ -1148,10 +1130,8 @@
     position: static;
   }
 
-  /* 窄屏移除水平冻结边缘阴影；暗色规则保持足够优先级，不影响独立表头的纵向吸顶。 */
-  .ozon-products-table-header .ozon-sticky-status,
+  /* 窄屏移除水平冻结边缘阴影。 */
   .ozon-products-table .ozon-sticky-status,
-  .dark .ozon-products-table-header .ozon-sticky-status,
   .dark .ozon-products-table .ozon-sticky-status {
     box-shadow: none;
   }
@@ -1284,9 +1264,7 @@
 }
 
 @media (max-width: 720px) {
-  .ozon-products-table-header .ozon-sticky-status,
   .ozon-products-table .ozon-sticky-status,
-  .dark .ozon-products-table-header .ozon-sticky-status,
   .dark .ozon-products-table .ozon-sticky-status {
     box-shadow: none;
   }

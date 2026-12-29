@@ -199,30 +199,8 @@
   isolation: isolate;
 }
 
-.ozon-orders-table-region {
-  min-width: 0;
-}
-
-.ozon-orders-table-sticky-header {
-  position: relative;
-  z-index: 1;
-  top: 0;
-  overflow: hidden;
-  background: var(--ozon-surface);
-}
-
 .dark .ozon-orders-page {
   --ozon-surface: #111111;
-}
-
-.ozon-orders-table-sticky-header [data-slot='table-container'] {
-  overflow: hidden;
-  background: var(--ozon-surface);
-  scrollbar-width: none;
-}
-
-.ozon-orders-table-sticky-header [data-slot='table-container']::-webkit-scrollbar {
-  display: none;
 }
 
 .ozon-orders-table-body-scroll {
@@ -230,21 +208,64 @@
 }
 
 .ozon-orders-table-body-scroll [data-slot='table-container'] {
-  overflow-x: auto;
-  overflow-y: hidden;
+  max-height: min(540px, calc(100vh - 400px));
+  min-height: 180px;
+  overflow: auto;
   scrollbar-width: none;
   overscroll-behavior-inline: contain;
 }
 
-/* 使用独立的 8px 可拖动轨道，避免操作系统隐藏原生滚动条；轨道在表格帧内且与分页分离。 */
+/* 横向滚动使用共用拖动轨道，纵向使用订单页单独的可访问拖动轨道。 */
 .ozon-orders-table-body-scroll [data-slot='table-container']::-webkit-scrollbar {
-  display: none;
+  width: 0;
+  height: 0;
+}
+
+.ozon-orders-table-body-scroll [data-slot='table-container']::-webkit-scrollbar-track {
+  background: var(--muted);
+}
+
+.ozon-orders-table-body-scroll [data-slot='table-container']::-webkit-scrollbar-thumb {
+  border-radius: 9999px;
+  background: var(--muted-foreground);
 }
 
 .ozon-orders-table-frame > .table-horizontal-scrollbar {
   display: block;
   width: 100%;
   min-width: 0;
+}
+
+.ozon-orders-vertical-scrollbar {
+  position: absolute;
+  z-index: 7;
+  top: 1px;
+  right: 1px;
+  width: 7px;
+  overflow: hidden;
+  background: var(--muted);
+  touch-action: none;
+  cursor: pointer;
+}
+
+.ozon-orders-vertical-scrollbar:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.ozon-orders-vertical-scrollbar-thumb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 7px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--foreground) 38%, var(--background));
+  cursor: grab;
+}
+
+.ozon-orders-vertical-scrollbar:active .ozon-orders-vertical-scrollbar-thumb {
+  cursor: grabbing;
+  background: color-mix(in srgb, var(--foreground) 54%, var(--background));
 }
 
 .ozon-orders-table-body-scroll :is(button, a, input, select, [tabindex]) {
@@ -257,16 +278,29 @@
   }
 }
 
-.ozon-orders-table,
-.ozon-orders-table-header {
-  width: max(100%, 1190px);
-  min-width: 1190px;
+.ozon-orders-table {
+  width: 1095px;
+  min-width: 1095px;
   table-layout: fixed;
 }
 
 .ozon-orders-table th,
 .ozon-orders-table td {
   vertical-align: middle;
+}
+
+.ozon-orders-table thead th {
+  position: sticky;
+  z-index: 3;
+  top: 0;
+  border-bottom: 1px solid var(--ozon-border);
+  background: var(--ozon-surface);
+  white-space: nowrap;
+}
+
+table.ozon-orders-table[data-slot='table'] thead th.ozon-order-sticky-id,
+table.ozon-orders-table[data-slot='table'] thead th.ozon-order-sticky-product {
+  z-index: 5;
 }
 
 .ozon-orders-table td {
@@ -280,35 +314,45 @@
 }
 
 /* 列宽定义与原实现保持逐列一致。 */
-.ozon-orders-table .ozon-orders-column-id,
-.ozon-orders-table-header .ozon-orders-column-id { width: 170px; }
-.ozon-orders-table .ozon-orders-column-product,
-.ozon-orders-table-header .ozon-orders-column-product { width: 260px; }
-.ozon-orders-table .ozon-orders-column-status,
-.ozon-orders-table-header .ozon-orders-column-status { width: 175px; }
-.ozon-orders-table .ozon-orders-column-money,
-.ozon-orders-table-header .ozon-orders-column-money {
+.ozon-orders-table .ozon-orders-column-id { width: 170px; }
+.ozon-orders-table .ozon-orders-column-product { width: 260px; }
+.ozon-orders-table .ozon-orders-column-status { width: 100px; }
+.ozon-orders-table .ozon-orders-column-money {
   width: 85px;
 }
-.ozon-orders-table .ozon-orders-column-delivery,
-.ozon-orders-table-header .ozon-orders-column-delivery { width: 130px; }
-.ozon-orders-table .ozon-orders-column-time,
-.ozon-orders-table-header .ozon-orders-column-time { width: 160px; }
-.ozon-orders-table .ozon-orders-column-actions,
-.ozon-orders-table-header .ozon-orders-column-actions { width: 210px; }
-.ozon-orders-table th:nth-child(4),
-.ozon-orders-table-header th:nth-child(4) {
+.ozon-orders-table .ozon-orders-column-delivery { width: 200px; }
+.ozon-orders-table .ozon-orders-column-time { width: 160px; }
+.ozon-orders-table .ozon-orders-column-actions { width: 120px; }
+.ozon-orders-table th:nth-child(4) {
   padding-inline: 0.5rem;
   text-align: right;
   white-space: nowrap;
 }
 
+.ozon-orders-table thead tr > th:last-child {
+  padding-right: 12px;
+  text-align: right;
+}
+
 .ozon-order-actions-cell {
-  display: flex;
+  display: grid;
   min-width: 0;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 0.5rem;
+  justify-items: end;
+  gap: 4px;
+}
+
+.ozon-order-action-button {
+  box-sizing: border-box;
+  width: 88px;
+  min-width: 88px;
+  height: 32px;
+  min-height: 32px;
+  padding-inline: 6px;
+  white-space: nowrap;
+}
+
+.ozon-label-unavailable-note {
+  margin-bottom: 8px;
 }
 
 .ozon-label-print-action {
