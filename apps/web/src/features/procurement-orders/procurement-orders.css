@@ -125,8 +125,20 @@
 .procurement-orders-page [data-testid="procurement-orders-table-scroll"]:focus-visible,
 .procurement-orders-page .procurement-purpose-queue-frame:focus-visible,
 .procurement-dialog-popup .memory-table-scroll:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-.procurement-orders-page [data-testid="procurement-orders-table-scroll"] [data-slot="table-container"] { scrollbar-width: none; }
-.procurement-orders-page [data-testid="procurement-orders-table-scroll"] [data-slot="table-container"]::-webkit-scrollbar { display: none; }
+.procurement-orders-page [data-testid="procurement-orders-table-scroll"] [data-slot="table-container"] {
+  max-height: min(58dvh, 620px);
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--foreground) 32%, transparent) transparent;
+}
+.procurement-orders-page [data-testid="procurement-orders-table-scroll"] [data-slot="table-container"]::-webkit-scrollbar { width: 7px; height: 7px; }
+.procurement-orders-page [data-testid="procurement-orders-table-scroll"] [data-slot="table-container"]::-webkit-scrollbar-track { background: transparent; }
+.procurement-orders-page [data-testid="procurement-orders-table-scroll"] [data-slot="table-container"]::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--foreground) 32%, transparent);
+  background-clip: content-box;
+}
 
 .procurement-orders-page [data-testid="procurement-order-tabs"] [data-slot="tabs-tab"]:is([data-active], [aria-selected="true"]) {
   background: var(--background);
@@ -303,7 +315,7 @@
 .procurement-orders-page .procurement-orders-table .procurement-col-check { width: 44px; }
 .procurement-orders-page .procurement-orders-table .procurement-col-product { width: auto; }
 .procurement-orders-page .procurement-orders-table .procurement-col-quantity { width: 72px; }
-.procurement-orders-page .procurement-orders-table .procurement-col-amount { width: 110px; }
+.procurement-orders-page .procurement-orders-table .procurement-col-amount { width: 115px; }
 .procurement-orders-page .procurement-orders-table .procurement-col-purpose { width: 80px; }
 .procurement-orders-page .procurement-orders-table .procurement-col-sku { width: 100px; }
 .procurement-orders-page .procurement-orders-table .procurement-col-fulfillment { width: 100px; }
@@ -390,22 +402,22 @@
   white-space: nowrap;
 }
 
-/* 订单组头分两行：订单号和供应商在上，状态和导入时间在下。 */
+/* 订单组头保持单行；供应商来源标题吸收剩余宽度并省略，避免挤压订单状态和金额。 */
 .procurement-orders-page .order-group-info {
   position: sticky;
   left: 44px;
   z-index: 21;
   min-width: 0;
-  flex: 0 0 auto;
-  align-items: flex-start;
-  flex-direction: column;
-  gap: 4px;
+  flex: 1 1 auto;
+  align-items: center;
+  flex-direction: row;
+  gap: 6px;
   background: color-mix(in srgb, var(--background), var(--foreground) 2.5%);
 }
 
-.procurement-orders-page .order-group-meta-row { display: flex; min-width: max-content; align-items: center; gap: 6px; }
-.procurement-orders-page .order-group-primary-row { min-width: 0; min-height: 24px; }
-.procurement-orders-page .order-group-secondary-row { min-height: 22px; }
+.procurement-orders-page .order-group-meta-row { display: contents; min-width: 0; }
+.procurement-orders-page .order-group-primary-row,
+.procurement-orders-page .order-group-secondary-row { min-width: 0; min-height: 24px; }
 
 .procurement-orders-page .order-group-actions {
   gap: 4px;
@@ -434,12 +446,12 @@
 }
 
 .procurement-orders-page .order-group-supplier {
-  flex: 0 1 auto;
+  flex: 1 1 160px;
   min-width: 0;
-  max-width: min(52vw, 620px);
+  max-width: min(28vw, 360px);
   overflow: hidden;
   font-size: 12px;
-  text-align: right;
+  text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -458,6 +470,15 @@
   flex: 0 0 32px;
   border-radius: var(--procurement-radius-compact);
   padding: 0;
+}
+
+.procurement-orders-page .procurement-order-purpose-trigger {
+  width: 104px;
+  min-width: 104px;
+  height: 28px;
+  min-height: 28px;
+  flex: 0 0 104px;
+  font-size: 12px;
 }
 
 .procurement-orders-page .procurement-logistics-trigger .fi {
@@ -558,7 +579,8 @@
 }
 
 .procurement-orders-page .procurement-amt-subline {
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow-wrap: normal;
   line-height: 1.35;
   text-align: right;
 }
@@ -904,6 +926,7 @@
 /* 分页栏嵌入列表表格框底部，沿用 Ozon 三栏排布与采购基准 12px 次级文字。 */
 .procurement-orders-page .procurement-pagination-bar {
   gap: 0.75rem;
+  padding-block-end: 12px;
   border-top: 1px solid var(--procurement-border-soft);
   border: 0;
   border-top: 1px solid var(--procurement-border-soft);
@@ -999,8 +1022,13 @@
 }
 
 .procurement-orders-page .procurement-pagination-range {
+  flex: 0 0 auto;
   min-width: 0;
   white-space: nowrap;
+}
+
+.procurement-orders-page .procurement-pagination-end {
+  padding-block-end: 2px;
 }
 
 @media (max-width: 640px) {
@@ -1825,6 +1853,22 @@
 @media (max-width: 850px) {
   .procurement-orders-page .procurement-orders-table-sticky-header {
     top: 52px;
+  }
+}
+
+@media (min-width: 761px) and (max-width: 1100px) {
+  .procurement-orders-topbar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .procurement-orders-page [data-testid="procurement-order-tabs"] [data-slot="tabs-list"] {
+    width: 100%;
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .procurement-orders-topbar [data-testid="procurement-actions"] {
+    justify-self: start;
   }
 }
 

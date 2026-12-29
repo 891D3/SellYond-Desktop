@@ -490,14 +490,14 @@ export function ProcurementOrdersFeature({ organizationId, canEdit, canCreateCat
     <header className="procurement-orders-topbar" data-testid="procurement-page-heading">
       <h1 className="sr-only">采购单据</h1>
       {/* 单一 Tabs + 透明 tablist 包裹两段独立 32px 灰底分组容器，保证全页唯一选中态与跨段键盘导航。 */}
-      <Tabs value={filter} onValueChange={(value) => { setFilter(value as Filter); setPage(1); setNotice('') }}>
-        <div className="procurement-order-tabs-scroller max-w-full overflow-x-auto" data-testid="procurement-order-tabs"><TabsList size="compact" aria-label="采购单据状态" className="procurement-order-tabs-list h-8 flex-nowrap gap-[10px] bg-transparent p-0 whitespace-nowrap text-muted-foreground">
+      <Tabs value={filter} onValueChange={(value) => { setFilter(value as Filter); setPage(1); setNotice('') }} className="procurement-order-tabs-root min-w-0 max-w-full">
+        <div className="procurement-order-tabs-scroller min-w-0 max-w-full overflow-x-auto" data-testid="procurement-order-tabs"><TabsList size="compact" aria-label="采购单据状态" className="procurement-order-tabs-list h-8 flex-nowrap gap-[10px] bg-transparent p-0 whitespace-nowrap text-muted-foreground">
           {filterSegments.map((segment) => <div key={segment.key} role="group" aria-label={segment.label} className="procurement-order-tabs-segment" data-segment={segment.key}>
             {segment.tabs.map((tab) => <TabsTab key={tab.value} value={tab.value} size="compact"><span>{tab.label}</span><Badge variant="secondary" className="min-w-[2ch] justify-center tabular-nums">{result?.counts?.[tab.count] ?? '—'}</Badge></TabsTab>)}
           </div>)}
         </TabsList></div>
       </Tabs>
-      <div className="flex max-w-full flex-wrap items-center gap-2" data-testid="procurement-actions">{(canEdit || (result?.counts?.unclassified ?? 0) > 0) && <Button type="button" className="rounded-md" variant={canEdit ? 'default' : 'outline'} disabled={loading} aria-label={canEdit ? `1688订单导入${(result?.counts?.unclassified ?? 0) > 0 ? `，当前有 ${result?.counts?.unclassified} 条待判定用途` : ''}` : `查看待判定，当前有 ${result?.counts?.unclassified} 条待判定用途`} onClick={() => void openProcurementDialog()} size="compact">{canEdit ? '1688订单导入' : '查看待判定'}{(result?.counts?.unclassified ?? 0) > 0 && <Badge variant="warning" className="ml-1 tabular-nums">{result?.counts?.unclassified}</Badge>}</Button>}<Button type="button" className="rounded-md" variant="outline" onClick={async () => { try { await loadMemories(); setMemoryOpen(true) } catch (cause) { setError(cause instanceof Error ? cause.message : '映射记忆读取失败。') } }} size="compact">映射记忆管理{memoryLoaded ? ` (${memories.filter((memory) => memory.status === 'active').length})` : ''}</Button></div>
+      <div className="flex max-w-full flex-wrap items-center gap-2" data-testid="procurement-actions">{(canEdit || (result?.counts?.unclassified ?? 0) > 0) && <Button type="button" className="rounded-md" variant={canEdit ? 'default' : 'outline'} disabled={loading} aria-label={canEdit ? `1688订单导入${(result?.counts?.unclassified ?? 0) > 0 ? `，当前有 ${result?.counts?.unclassified} 条待判定用途` : ''}` : `查看待判定，当前有 ${result?.counts?.unclassified} 条待判定用途`} onClick={() => void openProcurementDialog()} size="compact">{canEdit ? '1688订单导入' : '查看待判定'}</Button>}<Button type="button" className="rounded-md" variant="outline" onClick={async () => { try { await loadMemories(); setMemoryOpen(true) } catch (cause) { setError(cause instanceof Error ? cause.message : '映射记忆读取失败。') } }} size="compact">映射记忆管理{memoryLoaded ? ` (${memories.filter((memory) => memory.status === 'active').length})` : ''}</Button></div>
     </header>
     <div className="procurement-filter-row" data-testid="procurement-filter-row">
         <div data-testid="procurement-date-range"><label className="flex items-center gap-1">起<Input type="date" placeholder="YYYY/MM/DD" aria-label="下单日期起" value={dateFrom} onChange={(event) => { setDateFrom(event.target.value); setPage(1) }} size="compact"/></label><span aria-hidden="true">至</span><label className="sr-only" htmlFor="procurement-date-to">截止日期</label><Input id="procurement-date-to" type="date" placeholder="YYYY/MM/DD" aria-label="下单日期止" value={dateTo} onChange={(event) => { setDateTo(event.target.value); setPage(1) }} size="compact"/></div>
@@ -526,10 +526,14 @@ export function ProcurementOrdersFeature({ organizationId, canEdit, canCreateCat
           const selectedOrderIds = lines.filter((line) => line.orderStatus !== 'closed' && !line.sourceLineMissing && Number(line.receivedGoodQty) === 0).map((line) => line.id)
           const orderAllSelected = selectedOrderIds.length > 0 && selectedOrderIds.every((id) => selected.includes(id))
           const orderSomeSelected = selectedOrderIds.some((id) => selected.includes(id))
-          const hasDiscount = Number(order.implicitDiscountAmount) > 0
+          // 桌面导入只暴露卖家调整额；按实付头金额还原平台优惠，服务端已经提供该字段时直接采用。
+          const implicitDiscountAmount = isDesktopRuntime()
+            ? Math.max(0, Number(order.goodsTotalAmount) + Number(order.shippingFeeAmount) + Number(order.implicitDiscountAmount) - Number(order.paidTotalAmount)).toFixed(2)
+            : order.implicitDiscountAmount
+          const hasDiscount = Number(implicitDiscountAmount) > 0
           const hasShipping = Number(order.shippingFeeAmount) > 0
           const orderSummary = hasShipping || hasDiscount
-            ? `货品 ${formatProcurementAmount(order.goodsTotalAmount)}${hasShipping ? ` + 运费 ${formatProcurementAmount(order.shippingFeeAmount)}` : ''}${hasDiscount ? ` · 平台优惠 −${formatProcurementAmount(order.implicitDiscountAmount)}` : ''}`
+            ? `货品 ${formatProcurementAmount(order.goodsTotalAmount)}${hasShipping ? ` + 运费 ${formatProcurementAmount(order.shippingFeeAmount)}` : ''}${hasDiscount ? ` · 平台优惠 −${formatProcurementAmount(implicitDiscountAmount)}` : ''}`
             : `同单 ${order.orderLineCount} 个规格 · 运费 ${formatProcurementAmount(order.shippingFeeAmount)}`
           const orderTimeLabel = formatProcurementOrderTime(order.orderedAt) ?? ''
           const carrierLabel = order.logisticsCompany?.trim() || ''
@@ -549,7 +553,6 @@ export function ProcurementOrdersFeature({ organizationId, canEdit, canCreateCat
                     <div className="order-group-meta-row order-group-primary-row">
                       <Button type="button" size="compact" variant="ghost" className="procurement-order-collapse-trigger" data-testid="procurement-order-collapse-trigger" data-order-code={orderCode} aria-expanded={!isOrderCollapsed} aria-label={isOrderCollapsed ? `展开订单 ${orderCode} 的 ${lines.length} 行` : `折叠订单 ${orderCode} 的 ${lines.length} 行`} onClick={() => toggleOrderCollapsed(orderCode)}><IconGlyph name="angle-down" className={`procurement-order-collapse-icon${isOrderCollapsed ? ' is-collapsed' : ''}`} /></Button>
                       <strong className="order-group-code">{order.orderCode}</strong>
-                      <span className="order-group-supplier text-muted-foreground" title={sourceSupplierLabel}>{sourceSupplierLabel}</span>
                     </div>
                     <div className="order-group-meta-row order-group-secondary-row">
                     <Badge variant={lines[0]!.lifecycleStatus === 'closed' ? 'secondary' : lines[0]!.lifecycleStatus === 'received' || lines[0]!.lifecycleStatus === 'successful' ? 'success' : 'info'} className="order-group-status">{lines[0]!.lifecycleStatus === 'closed' ? '已关闭' : lines[0]!.lifecycleStatus === 'received' ? '已收货' : lines[0]!.lifecycleStatus === 'successful' ? '交易成功' : order.sourceOrderStatus}</Badge>
@@ -590,10 +593,11 @@ export function ProcurementOrdersFeature({ organizationId, canEdit, canCreateCat
                     <span className="order-group-summary text-xs text-muted-foreground" data-testid="procurement-order-group-summary">{orderSummary}</span>
                     <Badge variant="secondary" className="order-group-paid font-semibold" data-testid="procurement-order-group-paid" title={`精确实付：${order.paidTotalAmount}`}>实付 {formatProcurementAmount(order.paidTotalAmount)}</Badge>
                     {order.partialRefundSuspected && <Badge variant="warning" title={`原货品总价 ${formatProcurementAmount(order.goodsTotalAmount)}；保留行合计 ${formatProcurementAmount((Number(order.goodsTotalAmount) - Number(order.suspectedRefundDiffAmount ?? '0')).toFixed(6))}；疑似差额 ${formatProcurementAmount(order.suspectedRefundDiffAmount ?? '0')}；原实付 ${formatProcurementAmount(order.paidTotalAmount)}`}>疑似部分退款</Badge>}
+                    <span className="order-group-supplier text-muted-foreground" title={sourceSupplierLabel} data-testid="procurement-order-source-supplier">{sourceSupplierLabel}</span>
                     </div>
                   </div>
                   <div className="order-group-actions text-xs" data-testid="procurement-order-group-actions">
-                    {canEdit && order.orderStatus !== 'closed' && eligible.length > 0 && <><Button type="button" size="compact" variant="outline" disabled={busy} onClick={() => void mark(eligible.map((line) => line.id), 'cross_border_stock')}>整单跨境备货</Button><Button type="button" size="compact" variant="outline" disabled={busy} onClick={() => void mark(eligible.map((line) => line.id), 'personal_use')}>整单自用</Button></>}
+                    {canEdit && order.orderStatus !== 'closed' && eligible.length > 0 && <Select value="" onValueChange={(purpose) => { if (purpose === 'cross_border_stock' || purpose === 'personal_use') void mark(eligible.map((line) => line.id), purpose) }}><SelectTrigger size="compact" disabled={busy} className="procurement-order-purpose-trigger" aria-label={`整单用途：${order.orderCode}`} data-testid="procurement-order-purpose-trigger"><SelectValue placeholder="批量用途"/></SelectTrigger><SelectContent><SelectItem value="cross_border_stock">跨境备货</SelectItem><SelectItem value="personal_use">自用</SelectItem></SelectContent></Select>}
                     {canEdit && order.orderStatus !== 'closed' && recommendationCandidateLines.length > 0 && <Button type="button" size="compact" variant="outline" disabled={busy} onClick={() => void confirmOrderRecommendations(orderCode, lines)}>{confirmingOrderCode === orderCode ? '正在确认推荐…' : '确认本单推荐 SKU'}</Button>}
                   </div>
                 </div>

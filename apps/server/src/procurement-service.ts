@@ -212,7 +212,7 @@ export class ProcurementService {
          ${commonWhere}
        ),
        ranked_lines as (
-         select filtered.*, row_number() over (order by ordered_at desc nulls last, external_order_id desc, updated_at desc, external_line_id) line_rank
+         select filtered.*, row_number() over (order by ordered_at desc nulls last, order_code desc, updated_at desc, external_line_id) line_rank
          from filtered
        ),
        ranked_orders as (
