@@ -525,39 +525,12 @@ export function OzonOnlineProductsFeature({ organizationId, onOpenDesktopSetting
   const [skuQueryError, setSkuQueryError] = useState<string | null>(null)
   const productLoadRequestRef = useRef(0)
   const skuQueryRequestRef = useRef(0)
-  const productsTableRegionRef = useRef<HTMLDivElement>(null)
   const productsTableBodyScrollRef = useRef<HTMLDivElement>(null)
   const [skuId, setSkuId] = useState('')
   const [savingMap, setSavingMap] = useState(false)
   const [galleryProduct, setGalleryProduct] = useState<Product | null>(null)
   const [galleryIndex, setGalleryIndex] = useState(0)
   const store = stores.find((item) => item.id === storeId) ?? stores[0] ?? null
-
-  /** 表头与正文各自拥有横向滚动容器；滚动及尺寸变化时保持相同横向偏移。 */
-  const syncProductsHeaderScroll = useCallback(() => {
-    const region = productsTableRegionRef.current
-    const bodyScroller = productsTableBodyScrollRef.current?.querySelector<HTMLElement>('[data-slot="table-container"]')
-    const headerScroller = region?.querySelector<HTMLElement>('.ozon-products-table-sticky-header [data-slot="table-container"]')
-    if (!bodyScroller || !headerScroller) return
-    headerScroller.scrollLeft = bodyScroller.scrollLeft
-  }, [])
-
-  useEffect(() => {
-    const region = productsTableRegionRef.current
-    const bodyScroller = productsTableBodyScrollRef.current?.querySelector<HTMLElement>('[data-slot="table-container"]')
-    const headerScroller = region?.querySelector<HTMLElement>('.ozon-products-table-sticky-header [data-slot="table-container"]')
-    if (!region || !bodyScroller || !headerScroller) return
-    const resizeObserver = new ResizeObserver(syncProductsHeaderScroll)
-    resizeObserver.observe(region)
-    resizeObserver.observe(bodyScroller)
-    resizeObserver.observe(headerScroller)
-    window.addEventListener('resize', syncProductsHeaderScroll)
-    syncProductsHeaderScroll()
-    return () => {
-      resizeObserver.disconnect()
-      window.removeEventListener('resize', syncProductsHeaderScroll)
-    }
-  }, [products, syncProductsHeaderScroll])
 
   const loadStores = useCallback(async () => {
     setLoading(true)
@@ -861,19 +834,14 @@ export function OzonOnlineProductsFeature({ organizationId, onOpenDesktopSetting
         {productsError && <p role="alert" className="ozon-products-error">商品列表读取失败：{productsError} <Button variant="outline" size="compact" type="button" disabled={loadingProducts} onClick={() => void loadProducts(store.id, cursor)}>重新读取</Button></p>}
         <div className="ozon-table-frame ozon-pages-table-frame" aria-busy={loadingProducts}>
           {loadingProducts && <div className="ozon-table-loading-overlay"><LoadingStatus>正在读取商品清单…</LoadingStatus></div>}
-          <div className="ozon-products-table-region" ref={productsTableRegionRef}>
-            <div className="ozon-products-table-sticky-header" data-testid="ozon-products-table-sticky-header">
-              <Table aria-label="Ozon 商品清单列标题" className="ozon-products-table-header ozon-pages-table">
+          <div className="ozon-products-table-region">
+            <div className="ozon-products-table-body-scroll" data-testid="ozon-products-table-scroll" ref={productsTableBodyScrollRef} tabIndex={0} aria-label="在线商品表格滚动区">
+              <Table aria-label="Ozon 商品清单" className="ozon-products-table ozon-pages-table">
                 {productTableColumns}
                 <TableHeader><TableRow>
                   <TableHead className="ozon-sticky-name">商品名称</TableHead><TableHead className="ozon-sticky-code">商品编码</TableHead><TableHead className="ozon-sticky-status">商品状态</TableHead>
                   <TableHead>商品SKU</TableHead><TableHead>价格信息</TableHead><TableHead className="num">rFBS库存</TableHead><TableHead>评价</TableHead><TableHead>评级</TableHead><TableHead>内容评级</TableHead><TableHead>体积重量</TableHead><TableHead>创建日期</TableHead><TableHead>操作</TableHead>
                 </TableRow></TableHeader>
-              </Table>
-            </div>
-            <div className="ozon-products-table-body-scroll" data-testid="ozon-products-table-scroll" ref={productsTableBodyScrollRef} tabIndex={0} aria-label="在线商品表格横向滚动区" onScrollCapture={syncProductsHeaderScroll}>
-              <Table aria-label="Ozon 商品清单" className="ozon-products-table ozon-pages-table">
-                {productTableColumns}
                 <TableBody>
                   {products.map((item) => <TableRow className="ozon-product-row" key={item.id}>
                 <TableCell className="ozon-sticky-name"><div className="ozon-product-name-cell">

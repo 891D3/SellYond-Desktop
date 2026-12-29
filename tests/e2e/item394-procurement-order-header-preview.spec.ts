@@ -89,7 +89,8 @@ async function openSyntheticProcurement(page: Page) {
   expect((await purposeSelect.boundingBox())?.width).toBe(128)
   await purposeSelect.click()
   await expect(page.getByRole('option', { name: '整单跨境备货', exact: true })).toBeVisible()
-  await expect(page.getByRole('option', { name: '整单自用', exact: true })).toBeVisible()
+  for (const label of ['整单赠品', '整单耗材', '整单自用']) await expect(page.getByRole('option', { name: label, exact: true })).toBeVisible()
+  await expect(page.getByRole('option')).toHaveCount(4)
   await page.keyboard.press('Escape')
 }
 
@@ -124,7 +125,8 @@ test('Item 394 procurement order headers stay in one line and table scrolling re
   await bulkSelect.click()
   const crossBorder = page.getByRole('option', { name: '整单跨境备货', exact: true })
   await expect(crossBorder).toBeVisible()
-  await expect(page.getByRole('option', { name: '整单自用', exact: true })).toBeVisible()
+  for (const label of ['整单赠品', '整单耗材', '整单自用']) await expect(page.getByRole('option', { name: label, exact: true })).toBeVisible()
+  await expect(page.getByRole('option')).toHaveCount(4)
   await page.screenshot({ path: resolve(screenshots, 'procurement-purpose-bulk-open-1440-light.png'), animations: 'disabled' })
   await crossBorder.click({ force: true })
   await expect(page.locator('[data-testid="procurement-order-line"][data-line-id="synthetic-line-1-1"]')).toContainText('跨境备货')
