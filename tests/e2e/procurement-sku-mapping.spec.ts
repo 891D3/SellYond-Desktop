@@ -1524,7 +1524,7 @@ test('Batch 3 list, pending pool, association drawer, quick-create and memory ma
       const logisticsTrigger = groupInfo?.querySelector<HTMLElement>('[data-testid="procurement-logistics-trigger"]')
       const groupSummary = groupInfo?.querySelector<HTMLElement>('[data-testid="procurement-order-group-summary"]')
       const groupPaid = groupInfo?.querySelector<HTMLElement>('[data-testid="procurement-order-group-paid"]')
-      const groupSupplier = groupActions?.querySelector<HTMLElement>('.order-group-supplier')
+      const groupSupplier = groupInfo?.querySelector<HTMLElement>('.order-group-supplier')
       const productContent = groupRow?.nextElementSibling?.querySelector<HTMLElement>('[data-testid="procurement-product-row-content"]')
       const productContentLine = productContent?.firstElementChild as HTMLElement | null | undefined
       const sourceTrace = productContent?.querySelector<HTMLElement>('.procurement-source-trace')
@@ -1714,14 +1714,13 @@ test('Batch 3 list, pending pool, association drawer, quick-create and memory ma
       const supplierStyle = groupSupplier ? getComputedStyle(groupSupplier) : null
       const supplierFullDisplayRightAligned = Boolean(
         groupSupplier && supplierStyle
-        && groupSupplier.scrollWidth <= groupSupplier.clientWidth + 0.5
-        && Math.abs(groupSupplier.getBoundingClientRect().width - groupSupplier.scrollWidth) <= 1
-        && supplierStyle.textAlign === 'right'
-        && supplierStyle.textOverflow !== 'ellipsis'
-        && supplierStyle.overflow !== 'hidden'
+        && groupSupplier.clientWidth > 0
+        && supplierStyle.textAlign === 'left'
+        && supplierStyle.textOverflow === 'ellipsis'
+        && supplierStyle.overflow === 'hidden'
         && supplierStyle.whiteSpace === 'nowrap',
       )
-      const supplierClearsOrderInfoInitially = Boolean(initialGroupInfoRect && groupSupplier && groupSupplier.getBoundingClientRect().left >= initialGroupInfoRect.right - 0.5)
+      const supplierClearsOrderInfoInitially = Boolean(initialGroupInfoRect && groupSupplier && groupInfo?.contains(groupSupplier) && groupPaid && groupSupplier.getBoundingClientRect().left >= groupPaid.getBoundingClientRect().right - 0.5)
       const supplierClearsActionButtons = Boolean(groupSupplier && initialActionButtons[0] && initialActionButtons[0].getBoundingClientRect().left >= groupSupplier.getBoundingClientRect().right - 0.5)
       const headerCellsAlignWithRows = headerCells.length === rowCells.length && headerCells.every((cell, index) => {
         const headerRect = cell.getBoundingClientRect()

@@ -18,6 +18,7 @@ import { Tabs, TabsList, TabsTab } from '@/components/ui/tabs'
 import { toastManager } from '@/components/ui/toast'
 import { Tooltip, TooltipPopup, TooltipTrigger } from '@/components/ui/tooltip'
 import { createClientId } from '@/lib/client-id'
+import { invoke, isDesktopRuntime } from '@/lib/ipc-client'
 import { TableScrollbar } from '../ozon-shared/table-scrollbar'
 import { isDesktopMode } from '@/lib/ipc-client'
 import { LatestOrdersRequestGuard } from './latest-orders-request-guard'
@@ -49,6 +50,7 @@ type OrderItem = {
   price: string | null
   currencyCode: string | null
   imageUrl?: string | null
+  localImageProductId?: string | null
   internalSkuCode?: string | null
   internalSku?: { code: string; productName: string } | null
 }
@@ -275,10 +277,24 @@ function destinationCityLabel(value: string | null) {
 /** 图片缺失或加载失败时仍占用固定 48×64 布局；列表额外商品数叠在缩略图角落。 */
 function ProductThumbnail({ item, additionalCount = 0 }: { item: OrderItem; additionalCount?: number }) {
   const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null)
+  const [cachedImageUrl, setCachedImageUrl] = useState<string | null>(null)
+  useEffect(() => {
+    if (!item.localImageProductId || !isDesktopRuntime()) return
+    let cancelled = false
+    let objectUrl: string | null = null
+    void invoke<{ contentType: string; bytes: number[] }>('online_product_image', { productId: item.localImageProductId }).then((result) => {
+      if (!result.ok || !Array.isArray(result.data.bytes) || !result.data.contentType.startsWith('image/')) return
+      const bytes = Uint8Array.from(result.data.bytes)
+      if (cancelled) return
+      objectUrl = URL.createObjectURL(new Blob([bytes], { type: result.data.contentType }))
+      setCachedImageUrl(objectUrl)
+    })
+    return () => { cancelled = true; if (objectUrl) URL.revokeObjectURL(objectUrl) }
+  }, [item.localImageProductId])
   const imageFailed = item.imageUrl !== null && item.imageUrl !== undefined && failedImageUrl === item.imageUrl
   return <span className="ozon-order-thumbnail-wrap">
     {item.imageUrl && !imageFailed
-      ? <img className="ozon-order-thumbnail" src={item.imageUrl} alt="" onError={() => setFailedImageUrl(item.imageUrl ?? null)} />
+      ? <img className="ozon-order-thumbnail" src={cachedImageUrl ?? item.imageUrl} alt="" onError={() => setFailedImageUrl(item.imageUrl ?? null)} />
       : <span className="ozon-order-thumbnail ozon-order-thumbnail-placeholder" aria-hidden="true" />}
     {additionalCount > 0 && <span className="ozon-order-thumbnail-count" aria-label={`另有 ${additionalCount} 种商品`}>+{additionalCount}</span>}
   </span>

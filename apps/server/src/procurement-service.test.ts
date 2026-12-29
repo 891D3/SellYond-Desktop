@@ -79,7 +79,7 @@ test('purchase listing requires tenant view capability and uses the approved tab
   assert.match(queries[3]?.sql ?? '', /lifecycle_visible as \(select \* from filtered/)
   assert.match(queries[3]?.sql ?? '', /count\(distinct procurement_order_id\)::text from lifecycle_visible where lifecycle_status='in_transit' and purpose='cross_border_stock'/)
   assert.match(queries[3]?.sql ?? '', /scoped pending_count where pending_count\.purpose='unclassified' and pending_count\.status<>'closed'/)
-  assert.match(queries[2]?.sql ?? '', /row_number\(\) over \(order by ordered_at desc nulls last, external_order_id desc, updated_at desc, external_line_id\) line_rank/)
+  assert.match(queries[2]?.sql ?? '', /row_number\(\) over \(order by ordered_at desc nulls last, order_code desc, updated_at desc, external_line_id\) line_rank/)
   assert.match(queries[2]?.sql ?? '', /row_number\(\) over \(order by first_line_rank\)::int order_rank/)
   assert.match(queries[3]?.sql ?? '', /select count\(distinct procurement_order_id\)::text from matching\) order_count/)
   assert.match(queries[3]?.sql ?? '', /count\(distinct procurement_order_id\)::text from lifecycle_visible where lifecycle_status='closed'/)

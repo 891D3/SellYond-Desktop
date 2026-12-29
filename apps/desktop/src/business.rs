@@ -58,26 +58,53 @@ pub async fn ozon_products_sync_now(state: State<'_, BusinessState>) -> Result<V
 
 /// 按商品 ID 返回受控缓存图片字节，避免 WKWebView 加载跨自定义协议的 asset URL。
 #[tauri::command]
-pub fn online_product_image(state: State<'_, BusinessState>, product_id: String) -> Result<Value,String> {
+pub async fn online_product_image(state: State<'_, BusinessState>, product_id: String) -> Result<Value,String> {
+    let database = state.database.clone();
+    let media_root = state.paths.media_ozon.clone();
+    tauri::async_runtime::spawn_blocking(move || read_online_product_image(&database, &media_root, &product_id))
+        .await
+        .map_err(|_| "商品图片读取失败".to_owned())?
+}
+
+/// 读取商品本地缓存；旧数据库缺少缓存路径或文件失效时，从受限 HTTPS 来源补齐缓存。
+fn read_online_product_image(database: &Database, media_root: &std::path::Path, product_id: &str) -> Result<Value,String> {
     if product_id.is_empty() || product_id.len() > 100 || !product_id.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_') {
         return Err("商品图片标识无效".into());
     }
-    let image_path = sql_error(db(&state).with_connection(|connection| {
-        connection.query_row("SELECT image_path FROM online_products WHERE organization_id='local' AND product_id=?1 AND image_path IS NOT NULL", [&product_id], |row| row.get::<_,String>(0)).optional()
-    }))?.ok_or_else(|| "商品图片尚未缓存".to_owned())?;
-    let root = state.paths.media_ozon.canonicalize().map_err(|_| "商品图片目录不可用".to_owned())?;
-    let path = std::path::Path::new(&image_path).canonicalize().map_err(|_| "商品图片不可用".to_owned())?;
+    let (image_path, image_url) = sql_error(database.with_connection(|connection| {
+        connection.query_row("SELECT image_path,main_image_url FROM online_products WHERE organization_id='local' AND product_id=?1", [product_id], |row| Ok((row.get::<_,Option<String>>(0)?,row.get::<_,Option<String>>(1)?))).optional()
+    }))?.ok_or_else(|| "商品图片不可用".to_owned())?;
+    let cached_path = image_path.and_then(|path| read_cached_product_image(media_root, &path).ok().map(|(path, content_type, bytes)| (path,content_type,bytes)));
+    let (path, content_type, bytes) = if let Some(cached) = cached_path {
+        cached
+    } else {
+        let source = image_url.ok_or_else(|| "商品图片尚未缓存".to_owned())?;
+        // 下载器只接受 HTTP(S) 公网地址、禁止重定向、限制类型与大小，兼容没有 image_path 的旧记录。
+        let path = ozon::download_image(&source, media_root, product_id).map_err(|_| "商品图片不可用".to_owned())?;
+        let (path, content_type, bytes) = read_cached_product_image(media_root, &path.to_string_lossy())?;
+        sql_error(database.with_connection(|connection| {
+            connection.execute("UPDATE online_products SET image_path=?1 WHERE organization_id='local' AND product_id=?2", params![path.to_string_lossy(),product_id])?;
+            Ok(())
+        }))?;
+        (path,content_type,bytes)
+    };
+    let _ = path;
+    Ok(json!({"contentType":content_type,"bytes":bytes}))
+}
+
+/// 校验缓存文件仍位于 Ozon 媒体目录，并按文件签名决定 MIME，避免信任路径扩展名。
+fn read_cached_product_image(media_root: &std::path::Path, image_path: &str) -> Result<(std::path::PathBuf,&'static str,Vec<u8>),String> {
+    let root = media_root.canonicalize().map_err(|_| "商品图片目录不可用".to_owned())?;
+    let path = std::path::Path::new(image_path).canonicalize().map_err(|_| "商品图片不可用".to_owned())?;
     if !path.starts_with(&root) { return Err("商品图片路径无效".into()); }
     let metadata = std::fs::metadata(&path).map_err(|_| "商品图片不可用".to_owned())?;
     if !metadata.is_file() || metadata.len() > 12 * 1024 * 1024 { return Err("商品图片超过大小限制".into()); }
-    let content_type = match path.extension().and_then(|extension| extension.to_str()).unwrap_or_default().to_ascii_lowercase().as_str() {
-        "png" => "image/png",
-        "jpg" | "jpeg" => "image/jpeg",
-        "webp" => "image/webp",
-        _ => return Err("商品图片格式无效".into()),
-    };
-    let bytes = std::fs::read(path).map_err(|_| "商品图片不可用".to_owned())?;
-    Ok(json!({"contentType":content_type,"bytes":bytes}))
+    let bytes = std::fs::read(&path).map_err(|_| "商品图片不可用".to_owned())?;
+    let content_type = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") { "image/png" }
+        else if bytes.starts_with(&[0xff,0xd8,0xff]) { "image/jpeg" }
+        else if bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" { "image/webp" }
+        else { return Err("商品图片格式无效".into()); };
+    Ok((path,content_type,bytes))
 }
 
 #[tauri::command]
@@ -751,14 +778,15 @@ fn order_detail(c: &rusqlite::Connection, order_id: &str) -> rusqlite::Result<Va
     head["tplProviderId"]=json!(provider_id);
     head.as_object_mut().expect("订单详情为 JSON 对象").remove("deliveryMethod");
     head.as_object_mut().expect("订单详情为 JSON 对象").remove("analyticsData");
-    let mut q=c.prepare("SELECT i.id,i.sku_id,s.code,s.name,i.quantity,i.unit_price_minor,i.currency_code,i.product_snapshot_json,p.main_image_url FROM channel_order_items i LEFT JOIN skus s ON s.organization_id=i.organization_id AND s.id=i.sku_id LEFT JOIN online_products p ON p.organization_id=i.organization_id AND p.store_id=i.channel_account_id AND p.offer_id=json_extract(i.product_snapshot_json,'$.offer_id') WHERE i.organization_id='local' AND i.posting_id=?1 ORDER BY i.line_number")?;
+    let mut q=c.prepare("SELECT i.id,i.sku_id,s.code,s.name,i.quantity,i.unit_price_minor,i.currency_code,i.product_snapshot_json,p.main_image_url,p.product_id FROM channel_order_items i LEFT JOIN skus s ON s.organization_id=i.organization_id AND s.id=i.sku_id LEFT JOIN online_products p ON p.organization_id=i.organization_id AND p.store_id=i.channel_account_id AND p.offer_id=json_extract(i.product_snapshot_json,'$.offer_id') WHERE i.organization_id='local' AND i.posting_id=?1 ORDER BY i.line_number")?;
     let rows=q.query_map([head["id"].as_str().unwrap_or_default()],|r|{
         let snapshot=serde_json::from_str::<Value>(&r.get::<_,String>(7)?).unwrap_or(json!({}));
         let sku_code=r.get::<_,Option<String>>(2)?;
         let sku_name=r.get::<_,Option<String>>(3)?;
         let product_image_url=r.get::<_,Option<String>>(8)?;
+        let image_product_id=r.get::<_,Option<String>>(9)?;
         let image_url=snapshot["image_url"].as_str().or_else(||snapshot["primary_image"].as_str()).or_else(||snapshot["images"].as_array().and_then(|images|images.first()).and_then(Value::as_str)).or(product_image_url.as_deref());
-        Ok(json!({"id":r.get::<_,String>(0)?,"internalSkuCode":sku_code,"offerId":snapshot["offer_id"].as_str(),"ozonSku":snapshot["sku"].as_str().map(str::to_owned).or_else(||snapshot["sku"].as_i64().map(|v|v.to_string())),"name":snapshot["name"].as_str().map(str::to_owned).or(sku_name).unwrap_or_else(||"未命名商品".to_owned()),"quantity":r.get::<_,i64>(4)?,"price":r.get::<_,Option<i64>>(5)?.map(|v|format!("{:.2}",v as f64/100.0)),"currencyCode":r.get::<_,Option<String>>(6)?.or_else(||snapshot["currency_code"].as_str().map(str::to_owned)),"imageUrl":image_url}))
+        Ok(json!({"id":r.get::<_,String>(0)?,"internalSkuCode":sku_code,"offerId":snapshot["offer_id"].as_str(),"ozonSku":snapshot["sku"].as_str().map(str::to_owned).or_else(||snapshot["sku"].as_i64().map(|v|v.to_string())),"name":snapshot["name"].as_str().map(str::to_owned).or(sku_name).unwrap_or_else(||"未命名商品".to_owned()),"quantity":r.get::<_,i64>(4)?,"price":r.get::<_,Option<i64>>(5)?.map(|v|format!("{:.2}",v as f64/100.0)),"currencyCode":r.get::<_,Option<String>>(6)?.or_else(||snapshot["currency_code"].as_str().map(str::to_owned)),"imageUrl":image_url,"imageProductId":image_product_id}))
     })?.collect::<rusqlite::Result<Vec<_>>>()?;
     head["items"]=json!(rows);
     Ok(head)
@@ -797,6 +825,28 @@ mod tests {
     }
 
     #[test]
+    fn online_product_image_roundtrips_a_synthetic_png_from_the_cache() {
+        let db = database();
+        let temp = tempfile::tempdir().unwrap();
+        let cache = temp.path().join("ozon");
+        std::fs::create_dir_all(&cache).unwrap();
+        let path = cache.join("synthetic.png");
+        let expected = include_bytes!("../../../tests/e2e/fixtures/item393-thumbnail.png");
+        std::fs::write(&path, expected).unwrap();
+        let stored_path = path.to_string_lossy().into_owned();
+        db.execute("INSERT INTO online_products(organization_id,store_id,product_id,offer_id,name,status,image_path,observed_at) VALUES('local','store','synthetic-393','SYN-393','Synthetic image','on_sale',?1,'2026-12-29T00:00:00Z')", &[&stored_path]).unwrap();
+
+        let result = read_online_product_image(&db, &cache, "synthetic-393").unwrap();
+        assert_eq!(result["contentType"], "image/png");
+        let bytes = result["bytes"].as_array().unwrap().iter().map(|byte| byte.as_u64().unwrap() as u8).collect::<Vec<_>>();
+        assert_eq!(bytes, expected);
+        // PNG IHDR 提供图像尺寸与颜色类型，实际像素解码由 E2E canvas 断言验证。
+        assert_eq!(u32::from_be_bytes(bytes[16..20].try_into().unwrap()), 64);
+        assert_eq!(u32::from_be_bytes(bytes[20..24].try_into().unwrap()), 64);
+        assert_eq!(bytes[25], 2, "synthetic image uses saturated RGB pixels");
+    }
+
+    #[test]
     fn order_detail_reads_real_items_and_returns_honest_empty_rows() {
         let db=database();
         db.execute("INSERT INTO channel_order_postings(id,organization_id,channel_account_id,posting_number,raw_status,normalized_status,products_amount_minor,currency_code,observed_at,delivery_method_json,analytics_data_json,in_process_at,shipment_date,delivering_date,tracking_number) VALUES('post-1','local','store','POST-1','awaiting_packaging','awaiting_packaging',2498,'RUB','2026-12-28T00:00:00Z','{\"name\":\"Synthetic delivery\",\"warehouse\":\"Synthetic warehouse\",\"tpl_provider_id\":123,\"tpl_provider\":\"Synthetic carrier\"}','{}','2026-12-27T18:30:00Z','2026-12-29T18:30:00Z',NULL,'SYNTHETIC-TRACKING')",&[]).unwrap();
@@ -809,6 +859,7 @@ mod tests {
         assert_eq!(detail["items"][0]["quantity"],2);
         assert_eq!(detail["items"][0]["price"],"12.49");
         assert_eq!(detail["items"][0]["imageUrl"],"https://127.0.0.1/synthetic-image.png");
+        assert_eq!(detail["items"][0]["imageProductId"],"product-1");
         assert_eq!(detail["deliveryMethodName"],"Synthetic delivery");
         assert_eq!(detail["warehouseName"],"Synthetic warehouse");
         assert_eq!(detail["tplProviderId"],"123");
