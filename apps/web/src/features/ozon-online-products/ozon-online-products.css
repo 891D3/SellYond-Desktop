@@ -180,7 +180,7 @@
 }
 
 .ozon-products-table {
-  width: max(100%, 1706px);
+  width: 100%;
   min-width: 1706px;
   table-layout: fixed;
   font-size: 13px;
@@ -210,18 +210,61 @@
 .ozon-products-table-body-scroll [data-slot='table-container'] {
   max-height: min(58vh, 560px);
   overflow: auto;
-  scrollbar-width: auto;
-  scrollbar-color: color-mix(in srgb, var(--foreground) 48%, var(--surface-subtle)) var(--surface-subtle);
+  scrollbar-width: none;
+  overscroll-behavior-inline: contain;
 }
 
-.ozon-products-table-body-scroll [data-slot='table-container']::-webkit-scrollbar { width: 7px; height: 7px; }
-.ozon-products-table-body-scroll [data-slot='table-container']::-webkit-scrollbar-track { background: var(--surface-subtle); }
-.ozon-products-table-body-scroll [data-slot='table-container']::-webkit-scrollbar-thumb {
-  border: 1px solid var(--surface-subtle);
+.ozon-products-table-body-scroll [data-slot='table-container']::-webkit-scrollbar { width: 0; height: 0; }
+
+.ozon-products-table-region > .table-horizontal-scrollbar {
+  display: block;
+  box-sizing: border-box;
+  height: 7px;
+  min-height: 7px;
+  margin-right: 7px;
+  padding: 0;
+  border: 0;
+  background: var(--surface-subtle);
+}
+
+.ozon-products-table-region > .table-horizontal-scrollbar::before { content: none; }
+
+.ozon-products-table-region > .table-horizontal-scrollbar .table-horizontal-scrollbar-thumb {
+  top: 0;
+  height: 7px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--foreground) 48%, var(--surface-subtle));
 }
-.ozon-products-table-body-scroll [data-slot='table-container']::-webkit-scrollbar-thumb:hover {
+
+.ozon-products-vertical-scrollbar {
+  position: absolute;
+  z-index: 20;
+  top: 0;
+  right: 0;
+  width: 7px;
+  overflow: hidden;
+  background: var(--surface-subtle);
+  touch-action: none;
+  cursor: pointer;
+}
+
+.ozon-products-vertical-scrollbar:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.ozon-products-vertical-scrollbar-thumb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--foreground) 48%, var(--surface-subtle));
+  cursor: grab;
+}
+
+.ozon-products-vertical-scrollbar:active .ozon-products-vertical-scrollbar-thumb {
+  cursor: grabbing;
   background: color-mix(in srgb, var(--foreground) 68%, var(--surface-subtle));
 }
 
@@ -252,6 +295,7 @@
 .ozon-products-table .ozon-column-volume-weight { width: 110px; }
 .ozon-products-table .ozon-column-created-at { width: 127px; }
 .ozon-products-table .ozon-column-actions { width: max(120px, calc(100% - 1586px)); }
+.ozon-products-table td:last-child { padding-right: 19px; }
 
 .ozon-products-table [data-slot='table-cell'] {
   height: 88px;
@@ -308,16 +352,19 @@
   background: var(--ozon-surface);
 }
 
-.ozon-products-table thead {
+table.ozon-products-table[data-slot='table'] thead {
   position: sticky;
-  z-index: 3;
+  z-index: 8;
   top: 0;
 }
 
-.ozon-products-table thead .ozon-sticky-name,
-.ozon-products-table thead .ozon-sticky-code,
-.ozon-products-table thead .ozon-sticky-status {
-  z-index: 5;
+/* 让冻结表头作为整体越过普通表头和正文冻结格，避免斜向滚动时标题互相覆盖。 */
+table.ozon-products-table[data-slot='table'] thead th { z-index: 9; }
+
+table.ozon-products-table[data-slot='table'] thead th.ozon-sticky-name,
+table.ozon-products-table[data-slot='table'] thead th.ozon-sticky-code,
+table.ozon-products-table[data-slot='table'] thead th.ozon-sticky-status {
+  z-index: 10;
   background: var(--ozon-surface);
 }
 
