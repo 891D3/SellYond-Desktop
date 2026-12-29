@@ -282,14 +282,30 @@
   body {
     @apply bg-background text-foreground;
       }
-  [data-slot="table-container"] {
-    scrollbar-width: thin;
-    scrollbar-color: color-mix(in srgb, var(--foreground) 34%, var(--border)) var(--surface-subtle);
+  /* 主视区原生条与列表代理横轨共享 8px T3 轨道、thumb 与 hover token。 */
+  :root {
+    --app-scrollbar-size: 8px;
+    --app-scrollbar-thumb-border: 2px;
+    --app-scrollbar-thumb-color: color-mix(in srgb, var(--foreground) 52%, var(--background));
+    --app-scrollbar-thumb-hover-color: color-mix(in srgb, var(--foreground) 68%, var(--background));
+    --app-scrollbar-track-color: color-mix(in srgb, var(--border) 72%, var(--background));
   }
   [data-slot="table-header"] > tr { border-color: var(--table-header-border); }
-  [data-slot="table-container"]::-webkit-scrollbar { width: 8px; height: 8px; }
-  [data-slot="table-container"]::-webkit-scrollbar-track { background: var(--surface-subtle); }
-  [data-slot="table-container"]::-webkit-scrollbar-thumb { border-radius: 999px; background: color-mix(in srgb, var(--foreground) 34%, var(--border)); }
+  [data-slot="table-container"]::-webkit-scrollbar { box-sizing: border-box; width: var(--app-scrollbar-size); height: var(--app-scrollbar-size); background: transparent; }
+  [data-slot="table-container"]::-webkit-scrollbar-track { background: var(--app-scrollbar-track-color); }
+  [data-slot="table-container"]::-webkit-scrollbar-thumb {
+    box-sizing: border-box;
+    border: var(--app-scrollbar-thumb-border) solid transparent;
+    border-radius: 9999px;
+    background: var(--app-scrollbar-thumb-color);
+    background-clip: content-box;
+  }
+  [data-slot="table-container"]::-webkit-scrollbar-thumb:hover,
+  [data-slot="table-container"]::-webkit-scrollbar-thumb:active { background: var(--app-scrollbar-thumb-hover-color); background-clip: content-box; }
+  [data-slot="table-container"]::-webkit-scrollbar-button { display: none; }
+  @supports not selector(::-webkit-scrollbar) {
+    [data-slot="table-container"] { scrollbar-width: thin; scrollbar-color: var(--app-scrollbar-thumb-color) transparent; }
+  }
   [data-slot="table-head"]:not(.num) { text-align: center !important; }
   table.ozon-pages-table[data-slot="table"] [data-slot="table-head"]:not(.num) { text-align: left !important; }
   [data-slot="table-head"].num { text-align: right !important; font-variant-numeric: tabular-nums; }

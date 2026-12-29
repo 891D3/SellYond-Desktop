@@ -1,7 +1,9 @@
 /* 供应商主数据沿用已审阅原型的表格、冻结列与弹层布局。 */
-.prototype-supplier-table-frame { position: relative; isolation: isolate; min-width: 0; overflow: hidden; container-type: inline-size; border: 1px solid var(--border); border-radius: 10px; background: var(--card); }
-.prototype-table-frame.prototype-supplier-table-frame { border-radius: 10px; }
-.prototype-supplier-table-frame > [data-slot="table-container"] { width: 100%; min-width: 0; max-width: 100%; overflow-x: auto; }
+.prototype-supplier-table-frame { position: relative; isolation: isolate; display: block; min-width: 0; overflow: visible; container-type: inline-size; border: 1px solid var(--border); border-radius: 10px; background: var(--card); }
+.prototype-table-frame.prototype-supplier-table-frame { display: block; overflow: visible; border-radius: 10px; }
+.prototype-supplier-table-frame [data-slot="table-container"] { width: 100%; min-width: 0; max-width: 100%; overflow: clip; scrollbar-width: none; }
+.prototype-supplier-sticky-header { position: sticky; z-index: 30; top: -24px; overflow: clip; border-bottom: 1px solid var(--border); background: var(--surface-subtle); }
+.prototype-supplier-sticky-header [data-slot="table-container"] { overflow: clip; scrollbar-width: none; }
 .prototype-supplier-table-frame table { width: max(93rem, 100%); min-width: 93rem; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 12px; }
 /* 列表文字与商品主数据表格保持一致：表格、表头、单元格、行内按钮统一 12px。 */
 .prototype-supplier-table th, .prototype-supplier-table td { font-size: 12px; }
@@ -21,8 +23,10 @@
 .prototype-supplier-table tbody td:first-child { left: 0; }
 .prototype-supplier-table thead th:nth-child(2),
 .prototype-supplier-table tbody td:nth-child(2) { left: 9rem; box-shadow: 1px 0 var(--border); }
+.prototype-supplier-table :is(th:first-child, td:first-child, th:nth-child(2), td:nth-child(2)) { transform: translateX(var(--table-horizontal-offset, 0px)); }
 .prototype-supplier-table tbody td:nth-child(2) > strong { display: block; overflow: hidden; text-overflow: ellipsis; }
 .prototype-supplier-table tbody td { border-bottom: 1px solid var(--border); }
+.prototype-supplier-table tbody tr:last-child td { border-bottom: 1px solid var(--border); }
 .prototype-supplier-table tbody tr:hover td:nth-child(-n + 2) { background: color-mix(in srgb, var(--card), var(--color-black) 2%); }
 .prototype-supplier-row { cursor: pointer; }
 .prototype-supplier-row:focus-visible { z-index: 1; outline: 2px solid var(--ring); outline-offset: -2px; }

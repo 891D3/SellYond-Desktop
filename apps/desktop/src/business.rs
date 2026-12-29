@@ -8,11 +8,50 @@ use sha2::{Digest, Sha256};
 use std::{collections::BTreeSet, sync::Arc};
 use std::io::{Cursor, Read};
 use tauri::State;
+use unicode_normalization::UnicodeNormalization;
 
 pub struct BusinessState { pub database: Arc<Database>, pub paths: StoragePaths }
 fn db<'a, 'b>(state: &'a State<'b, BusinessState>) -> &'a Database { &state.database }
 fn sql_error<T>(result: rusqlite::Result<T>) -> Result<T,String> { result.map_err(|_| "本地业务数据操作失败".into()) }
 fn bounded(value: Option<i64>, default: i64, max: i64) -> i64 { value.unwrap_or(default).clamp(0,max) }
+
+/// 按服务端步骤执行 NFKC、trim、JavaScript 空白折叠和 Unicode 小写比较。
+fn normalize_supplier_name(value: &str) -> String {
+    let mut normalized = String::new();
+    let mut pending_space = false;
+    for character in value.nfkc() {
+        if is_javascript_whitespace(character) {
+            pending_space = !normalized.is_empty();
+        } else {
+            if pending_space { normalized.push(' '); }
+            normalized.push(character);
+            pending_space = false;
+        }
+    }
+    normalized.to_lowercase()
+}
+
+/// 复现 JavaScript trim 与正则 `\s` 的空白集合（Rust `char::is_whitespace` 还会接受 NEL）。
+fn is_javascript_whitespace(character: char) -> bool {
+    matches!(character as u32, 0x0009..=0x000D | 0x0020 | 0x00A0 | 0x1680 | 0x2000..=0x200A | 0x2028..=0x2029 | 0x202F | 0x205F | 0x3000 | 0xFEFF)
+}
+
+/// 在导入事务内按本地组织和规范化名称解析/创建供应商，返回真实 ID 与是否新建。
+fn resolve_import_supplier(tx: &rusqlite::Transaction<'_>, supplier_name: &str, selected: &BTreeSet<String>) -> rusqlite::Result<(Option<String>, Option<String>)> {
+    let name = supplier_name.trim_matches(is_javascript_whitespace);
+    if name.is_empty() { return Ok((None, None)); }
+    let normalized = normalize_supplier_name(name);
+    let mut query = tx.prepare("SELECT id,name FROM suppliers WHERE organization_id='local' AND status='active' ORDER BY name")?;
+    let existing = query.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?
+        .collect::<rusqlite::Result<Vec<_>>>()?.into_iter()
+        .find(|(_, existing_name)| normalize_supplier_name(existing_name) == normalized);
+    if let Some((id, _)) = existing { return Ok((Some(id), None)); }
+    if !selected.contains(&normalized) { return Ok((None, None)); }
+    let id = format!("supplier-{}", short_hash(&normalized));
+    tx.execute("INSERT INTO suppliers(organization_id,id,name,status) VALUES('local',?1,?2,'active') ON CONFLICT(organization_id,name) DO NOTHING", params![id, name])?;
+    let id = tx.query_row("SELECT id FROM suppliers WHERE organization_id='local' AND name=?1", [name], |row| row.get::<_, String>(0))?;
+    Ok((Some(id), Some(name.to_owned())))
+}
 
 #[tauri::command]
 pub fn ozon_orders_list(state: State<'_, BusinessState>, status: Option<String>, offset: Option<i64>, limit: Option<i64>) -> Result<Value,String> {
@@ -545,6 +584,9 @@ fn import_1688_with_suppliers(database: &Database, documents: &[Value], create_s
     let mut updated_lines = 0usize;
     let mut unlinked_supplier_names = std::collections::BTreeSet::new();
     let mut warnings = Vec::new();
+    let selected_supplier_names = create_supplier_names.iter().map(|name| normalize_supplier_name(name)).filter(|name| !name.is_empty()).collect::<BTreeSet<_>>();
+    let mut created_suppliers = Vec::<Value>::new();
+    let mut linked_supplier_orders = 0usize;
     for document in documents {
         if is_closed_1688(document) {
             skipped_closed_orders.push(document["orderNumber"].as_str().unwrap_or_default().to_owned());
@@ -566,10 +608,10 @@ fn import_1688_with_suppliers(database: &Database, documents: &[Value], create_s
             let supplier_name = document["supplierName"].as_str().unwrap_or_default().trim().to_owned();
             let ordered_at = document["orderedAt"].as_str().filter(|v| !v.is_empty()).map(str::to_owned);
             let paid_at = document["paidAt"].as_str().filter(|v| !v.is_empty()).map(str::to_owned);
-            let mut head_changed = false;
-            let mut line_changes = 0usize;
-            sql_error(database.with_connection(|c| {
+            let (head_changed, line_changes, supplier_created, supplier_linked, supplier_resolved) = sql_error(database.with_connection(|c| {
                 let tx = c.unchecked_transaction()?;
+                let mut head_changed = false;
+                let mut line_changes = 0usize;
                 let existing_ref = existing_id.as_deref().unwrap_or_default().to_owned();
                 let head: Option<(Option<String>, Option<String>, Option<String>, Option<String>, i64, i64, i64, i64)> = tx.query_row("SELECT source_order_status,ordered_at,paid_at,supplier_name,goods_total_minor,shipping_fee_minor,seller_adjustment_minor,imported_line_count FROM procurement_orders WHERE organization_id='local' AND id=?1", [&existing_ref], |r| Ok((r.get::<_,Option<String>>(0)?,r.get::<_,Option<String>>(1)?,r.get::<_,Option<String>>(2)?,r.get::<_,Option<String>>(3)?,r.get::<_,i64>(4)?,r.get::<_,i64>(5)?,r.get::<_,i64>(6)?,r.get::<_,i64>(7)?))).optional()?;
                 if let Some((existing_status,existing_ordered_at,existing_paid_at,existing_supplier,existing_goods,existing_shipping,existing_adjustment,existing_imported_lines)) = head {
@@ -614,9 +656,20 @@ fn import_1688_with_suppliers(database: &Database, documents: &[Value], create_s
                         line_changes += 1;
                     }
                 }
+                let (supplier_id, created_name) = resolve_import_supplier(&tx, &supplier_name, &selected_supplier_names)?;
+                let supplier_resolved = supplier_id.is_some();
+                let supplier_linked = if let Some(supplier_id) = supplier_id {
+                    let changed = tx.execute("UPDATE procurement_orders SET supplier_id=?2 WHERE organization_id='local' AND id=?1 AND supplier_id IS NULL", params![existing_ref, supplier_id])?;
+                    if changed > 0 { head_changed = true; }
+                    changed > 0
+                } else { false };
                 tx.execute("UPDATE procurement_import_flags SET raw_json=?2 WHERE organization_id='local' AND source_key=?1", params![source, document.to_string()])?;
-                tx.commit()
+                tx.commit()?;
+                Ok((head_changed, line_changes, created_name, supplier_linked, supplier_resolved))
             })).map_err(|_| "1688 采购单重导入补全失败".to_owned())?;
+            if let Some(name) = supplier_created { created_suppliers.push(json!({"name": name})); }
+            if supplier_linked { linked_supplier_orders += 1; }
+            if !supplier_resolved && !supplier_name.is_empty() { unlinked_supplier_names.insert(supplier_name); }
             if head_changed || line_changes > 0 {
                 updated_orders += 1;
                 updated_lines += line_changes;
@@ -636,20 +689,15 @@ fn import_1688_with_suppliers(database: &Database, documents: &[Value], create_s
         }
         let id = format!("p-{}", short_hash(source));
         let supplier_name = document["supplierName"].as_str().unwrap_or_default().trim().to_owned();
-        let create_selected = create_supplier_names.iter().any(|name| name.trim() == supplier_name);
         let currency = document["currency"].as_str().unwrap_or("CNY");
         let goods = document["goodsTotalMinor"].as_i64().unwrap_or(amount);
         let shipping = document["shippingFeeMinor"].as_i64().unwrap_or(0);
         let adjustment = document["sellerAdjustmentMinor"].as_i64().unwrap_or(0);
         let status = document["status"].as_str().unwrap_or("交易成功");
-        sql_error(database.with_connection(|c| {
+        let (supplier_created, supplier_linked) = sql_error(database.with_connection(|c| {
             let tx = c.unchecked_transaction()?;
-            let existing_supplier: Option<String> = if supplier_name.is_empty() { None } else { tx.query_row("SELECT id FROM suppliers WHERE organization_id='local' AND name=?1 AND status='active'", [&supplier_name], |row| row.get(0)).optional()? };
-            let supplier_id = if let Some(existing) = existing_supplier { Some(existing) } else if create_selected && !supplier_name.is_empty() {
-                let new_id = format!("supplier-{}", short_hash(&supplier_name));
-                tx.execute("INSERT INTO suppliers(organization_id,id,name,status) VALUES('local',?1,?2,'active') ON CONFLICT(organization_id,name) DO NOTHING", params![new_id, supplier_name])?;
-                tx.query_row("SELECT id FROM suppliers WHERE organization_id='local' AND name=?1", [&supplier_name], |row| row.get(0)).optional()?
-            } else { None };
+            let (supplier_id, created_name) = resolve_import_supplier(&tx, &supplier_name, &selected_supplier_names)?;
+            let supplier_linked = supplier_id.is_some();
             let order_code = next_procurement_order_code(&tx, document["orderedAt"].as_str())?;
             tx.execute("INSERT INTO procurement_orders(id,organization_id,order_code,order_number,supplier_name,currency,total_amount_minor,partial_refund_suspected,source_order_status,order_status,ordered_at,paid_at,goods_total_minor,shipping_fee_minor,seller_adjustment_minor,supplier_id,imported_line_count) VALUES(?1,'local',?2,?3,?4,?5,?6,?7,?8,'open',?9,?10,?11,?12,?13,?14,?15)", params![id, order_code, number, supplier_name, currency, amount, (refund > 0) as i64, status, document["orderedAt"].as_str().filter(|v| !v.is_empty()), document["paidAt"].as_str().filter(|v| !v.is_empty()), goods, shipping, adjustment, supplier_id, lines.len() as i64])?;
             tx.execute("INSERT INTO procurement_ledgers(organization_id,id,procurement_order_id,ledger_type,amount_minor,currency,note) VALUES('local',?1,?2,'purchase',?3,?4,'1688 导入原始采购金额')", params![format!("{id}-purchase"), id, amount, currency])?;
@@ -663,8 +711,11 @@ fn import_1688_with_suppliers(database: &Database, documents: &[Value], create_s
             }
             let warning = if refund > 0 { Some("疑似部分退款，采购和退款已分别记账，需人工复核") } else { None };
             tx.execute("INSERT INTO procurement_import_flags(organization_id,source_key,procurement_order_id,duplicate_suspected,warning,raw_json) VALUES('local',?1,?2,0,?3,?4)", params![source, id, warning, document.to_string()])?;
-            tx.commit()
+            tx.commit()?;
+            Ok((created_name, supplier_linked))
         })).map_err(|_| "1688 采购单导入失败".to_owned())?;
+        if let Some(name) = supplier_created { created_suppliers.push(json!({"name": name})); }
+        if supplier_linked { linked_supplier_orders += 1; }
         if !supplier_name.is_empty() {
             let linked: Option<String> = sql_error(database.with_connection(|c| c.query_row("SELECT supplier_id FROM procurement_orders WHERE organization_id='local' AND id=?1", [&id], |row| row.get(0))))?;
             if linked.is_none() { unlinked_supplier_names.insert(supplier_name); }
@@ -673,7 +724,17 @@ fn import_1688_with_suppliers(database: &Database, documents: &[Value], create_s
         imported_lines += lines.len();
         if refund > 0 { warnings.push(json!({"sourceKey": source, "warning": "疑似部分退款，需人工复核"})); }
     }
-    Ok(json!({"imported": imported_lines, "importedOrders": imported_orders, "updated": updated_lines, "updatedOrders": updated_orders, "skippedClosed": skipped_closed_orders.len(), "skippedClosedOrders": skipped_closed_orders, "duplicateSuspected": duplicates, "warnings": warnings, "unlinkedSupplierNames": unlinked_supplier_names}))
+    let supplier_items = sql_error(database.with_connection(|c| {
+        let mut query = c.prepare("SELECT id,name FROM suppliers WHERE organization_id='local' AND status='active' ORDER BY name")?;
+        let rows = query.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows)
+    })).map_err(|_| "供应商查询失败".to_owned())?;
+    let created_suppliers = created_suppliers.into_iter().filter_map(|created| {
+        let name = created["name"].as_str()?;
+        supplier_items.iter().find(|(_, item_name)| normalize_supplier_name(item_name) == normalize_supplier_name(name))
+            .map(|(id, item_name)| json!({"id": id, "supplierCode": id, "name": item_name}))
+    }).collect::<Vec<_>>();
+    Ok(json!({"imported": imported_lines, "importedOrders": imported_orders, "updated": updated_lines, "updatedOrders": updated_orders, "skippedClosed": skipped_closed_orders.len(), "skippedClosedOrders": skipped_closed_orders, "duplicateSuspected": duplicates, "warnings": warnings, "unlinkedSupplierNames": unlinked_supplier_names, "createdSuppliers": created_suppliers, "createdSupplierCount": created_suppliers.len(), "linkedSupplierOrderCount": linked_supplier_orders}))
 }
 fn is_closed_1688(document: &Value) -> bool {
     let status = document["status"].as_str().unwrap_or("").trim().to_lowercase();
@@ -784,7 +845,12 @@ pub fn sku_mapping_delete(state: State<'_, BusinessState>, store_id: String, ext
     Ok(changed > 0)
 }
 #[tauri::command]
-pub fn suppliers_list(state: State<'_, BusinessState>) -> Result<Value,String>{sql_error(db(&state).with_connection(|c|{let mut q=c.prepare("SELECT id,name,contact,notes,status FROM suppliers WHERE organization_id='local' ORDER BY name")?;let rows=q.query_map([],|r|Ok(json!({"id":r.get::<_,String>(0)?,"name":r.get::<_,String>(1)?,"contact":r.get::<_,Option<String>>(2)?,"notes":r.get::<_,Option<String>>(3)?,"status":r.get::<_,String>(4)?})))?.collect::<rusqlite::Result<Vec<_>>>()?;Ok(json!({"items":rows}))})).map_err(|_|"供应商查询失败".into())}
+pub fn suppliers_list(state: State<'_, BusinessState>) -> Result<Value,String>{sql_error(db(&state).with_connection(suppliers_list_query)).map_err(|_|"供应商查询失败".into())}
+fn suppliers_list_query(connection: &rusqlite::Connection) -> rusqlite::Result<Value> {
+    let mut query = connection.prepare("SELECT id,name,contact,notes,status FROM suppliers WHERE organization_id='local' ORDER BY name")?;
+    let rows = query.query_map([], |row| Ok(json!({"id":row.get::<_,String>(0)?,"name":row.get::<_,String>(1)?,"contact":row.get::<_,Option<String>>(2)?,"notes":row.get::<_,Option<String>>(3)?,"status":row.get::<_,String>(4)?})))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(json!({"items": rows}))
+}
 #[tauri::command]
 pub fn supplier_save(state: State<'_, BusinessState>, supplier: Value) -> Result<Value,String>{let id=required_str(&supplier,"id")?;let name=required_str(&supplier,"name")?;sql_error(db(&state).with_connection(|c|{c.execute("INSERT INTO suppliers(organization_id,id,name,contact,notes,status) VALUES('local',?1,?2,?3,?4,?5) ON CONFLICT(organization_id,id) DO UPDATE SET name=excluded.name,contact=excluded.contact,notes=excluded.notes,status=excluded.status,updated_at=CURRENT_TIMESTAMP",params![id,name,supplier["contact"].as_str(),supplier["notes"].as_str(),supplier["status"].as_str().unwrap_or("active")])?;Ok(())})).map_err(|_|"供应商保存失败".to_owned())?;Ok(json!({"id":id,"saved":true}))}
 
@@ -914,6 +980,21 @@ mod tests {
         db
     }
 
+    /// 导入重放前后比较订单、行、账本和幂等标记的关键持久化字段。
+    fn procurement_import_snapshot(database: &Database) -> Value {
+        database.with_connection(|connection| {
+            let mut query = connection.prepare("SELECT id,order_code,order_number FROM procurement_orders ORDER BY id")?;
+            let heads = query.query_map([], |row| Ok(json!([row.get::<_,String>(0)?,row.get::<_,String>(1)?,row.get::<_,String>(2)?])))?.collect::<rusqlite::Result<Vec<_>>>()?;
+            let mut query = connection.prepare("SELECT id,procurement_order_id,sku_id,purpose FROM procurement_order_lines ORDER BY id")?;
+            let lines = query.query_map([], |row| Ok(json!([row.get::<_,String>(0)?,row.get::<_,String>(1)?,row.get::<_,Option<String>>(2)?,row.get::<_,String>(3)?])))?.collect::<rusqlite::Result<Vec<_>>>()?;
+            let mut query = connection.prepare("SELECT id,procurement_order_id,ledger_type,amount_minor,currency,note FROM procurement_ledgers ORDER BY id")?;
+            let ledgers = query.query_map([], |row| Ok(json!([row.get::<_,String>(0)?,row.get::<_,String>(1)?,row.get::<_,String>(2)?,row.get::<_,i64>(3)?,row.get::<_,String>(4)?,row.get::<_,String>(5)?])))?.collect::<rusqlite::Result<Vec<_>>>()?;
+            let mut query = connection.prepare("SELECT source_key,procurement_order_id,duplicate_suspected,warning,raw_json FROM procurement_import_flags ORDER BY source_key")?;
+            let flags = query.query_map([], |row| Ok(json!([row.get::<_,String>(0)?,row.get::<_,Option<String>>(1)?,row.get::<_,i64>(2)?,row.get::<_,Option<String>>(3)?,row.get::<_,String>(4)?])))?.collect::<rusqlite::Result<Vec<_>>>()?;
+            Ok(json!({"heads":heads,"lines":lines,"ledgers":ledgers,"flags":flags}))
+        }).unwrap()
+    }
+
     #[test]
     fn online_product_image_roundtrips_a_synthetic_png_from_the_cache() {
         let db = database();
@@ -1006,6 +1087,103 @@ mod tests {
         assert_eq!(db.with_connection(|c|procurement_documents(c,"PO20261228-000001")).unwrap()["items"].as_array().unwrap().len(),1);
         assert_eq!(db.with_connection(|c|procurement_documents(c,"EXT-SYN-1")).unwrap()["items"].as_array().unwrap().len(),1);
         assert_eq!(db.with_connection(|c|procurement_documents(c,"no-match")).unwrap()["items"],json!([]));
+    }
+
+    #[test]
+    fn test_1688_import_links_selected_suppliers_on_first_import_and_existing_source_replay() {
+        let db = database();
+        let documents = vec![
+            json!({"sourceKey":"SYN-A","orderNumber":"SYN-ORDER-A","status":"交易成功","currency":"CNY","totalAmountMinor":1200,"goodsTotalMinor":1200,"supplierName":"Synthetic Supplier A","orderedAt":"2026-12-28T00:00:00Z","lines":[{"externalLineId":"SYN-LINE-A","productTitle":"Synthetic Product A","orderedQty":1,"unitPriceMinor":1200,"lineGoodsAmountRawMinor":1200,"lineGoodsAmountNetMinor":1200}]}),
+            json!({"sourceKey":"SYN-B","orderNumber":"SYN-ORDER-B","status":"交易成功","currency":"CNY","totalAmountMinor":800,"goodsTotalMinor":800,"supplierName":"Synthetic Supplier B","orderedAt":"2026-12-28T00:00:00Z","lines":[{"externalLineId":"SYN-LINE-B","productTitle":"Synthetic Product B","orderedQty":1,"unitPriceMinor":800,"lineGoodsAmountRawMinor":800,"lineGoodsAmountNetMinor":800}]})
+        ];
+        let first = import_1688_with_suppliers(&db, &documents, vec!["Synthetic Supplier A".into(), "Synthetic Supplier B".into()]).unwrap();
+        assert_eq!(first["importedOrders"], 2);
+        assert_eq!(first["createdSupplierCount"], 2);
+        assert_eq!(first["linkedSupplierOrderCount"], 2);
+        assert_eq!(db.with_connection(suppliers_list_query).unwrap()["items"].as_array().unwrap().len(), 2);
+        db.execute("INSERT INTO skus(organization_id,id,code,name) VALUES('local','synthetic-sku','SYN-SKU','Synthetic SKU')", &[]).unwrap();
+        db.execute("UPDATE procurement_orders SET supplier_id=NULL WHERE order_number IN ('SYN-ORDER-A','SYN-ORDER-B')", &[]).unwrap();
+        db.execute("UPDATE procurement_order_lines SET sku_id='synthetic-sku',purpose='gift' WHERE external_line_id='SYN-LINE-A'", &[]).unwrap();
+        let preserved = db.with_connection(|connection| connection.query_row("SELECT order_code,purpose,sku_id FROM procurement_orders JOIN procurement_order_lines ON procurement_order_lines.procurement_order_id=procurement_orders.id WHERE order_number='SYN-ORDER-A'", [], |row| Ok((row.get::<_,String>(0)?,row.get::<_,Option<String>>(1)?,row.get::<_,Option<String>>(2)?)))).unwrap();
+        let replay = import_1688_with_suppliers(&db, &documents, vec!["  ＳＹＮＴＨＥＴＩＣ　ＳＵＰＰＬＩＥＲ Ａ ".into(), "synthetic supplier b".into()]).unwrap();
+        assert_eq!(replay["importedOrders"], 0);
+        assert_eq!(replay["createdSupplierCount"], 0);
+        assert_eq!(replay["linkedSupplierOrderCount"], 2);
+        let final_values = db.with_connection(|connection| {
+            let order = connection.query_row("SELECT order_code,purpose,sku_id FROM procurement_orders JOIN procurement_order_lines ON procurement_order_lines.procurement_order_id=procurement_orders.id WHERE order_number='SYN-ORDER-A'", [], |row| Ok((row.get::<_,String>(0)?,row.get::<_,Option<String>>(1)?,row.get::<_,Option<String>>(2)?)))?;
+            let linked = connection.query_row("SELECT count(*) FROM procurement_orders WHERE supplier_id IS NOT NULL", [], |row| row.get::<_,i64>(0))?;
+            let orders = connection.query_row("SELECT count(*) FROM procurement_orders", [], |row| row.get::<_,i64>(0))?;
+            let ledgers = connection.query_row("SELECT count(*) FROM procurement_ledgers", [], |row| row.get::<_,i64>(0))?;
+            let flags = connection.query_row("SELECT count(*) FROM procurement_import_flags", [], |row| row.get::<_,i64>(0))?;
+            let source_key = connection.query_row("SELECT source_key FROM procurement_import_flags WHERE procurement_order_id=(SELECT id FROM procurement_orders WHERE order_number='SYN-ORDER-A')", [], |row| row.get::<_,String>(0))?;
+            Ok((order, linked, orders, ledgers, flags, source_key))
+        }).unwrap();
+        assert_eq!(final_values.0, preserved);
+        assert_eq!(final_values.1, 2);
+        assert_eq!(final_values.2, 2);
+        assert_eq!(final_values.3, 2);
+        assert_eq!(final_values.4, 2);
+        assert_eq!(final_values.5, "SYN-A");
+        assert_eq!(db.with_connection(suppliers_list_query).unwrap()["items"].as_array().unwrap().len(), 2);
+        db.execute("UPDATE procurement_orders SET supplier_id=(SELECT supplier_id FROM procurement_orders WHERE order_number='SYN-ORDER-B') WHERE order_number='SYN-ORDER-A'", &[]).unwrap();
+        let retained_supplier_id: Option<String> = db.with_connection(|connection| connection.query_row("SELECT supplier_id FROM procurement_orders WHERE order_number='SYN-ORDER-A'", [], |row| row.get(0))).unwrap();
+        let repeated = import_1688_with_suppliers(&db, &documents, vec!["Synthetic   Supplier A".into(), "SYNTHETIC SUPPLIER B".into()]).unwrap();
+        assert_eq!(repeated["createdSupplierCount"], 0);
+        let after_repeat_supplier_id: Option<String> = db.with_connection(|connection| connection.query_row("SELECT supplier_id FROM procurement_orders WHERE order_number='SYN-ORDER-A'", [], |row| row.get(0))).unwrap();
+        assert_eq!(after_repeat_supplier_id, retained_supplier_id);
+        assert_eq!(db.with_connection(suppliers_list_query).unwrap()["items"].as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn reimport_old_unlinked_orders_from_zero_suppliers_creates_and_links_two_without_changing_history() {
+        let db = database();
+        let documents = vec![
+            json!({"sourceKey":"SYN-OLD-A","orderNumber":"SYN-OLD-ORDER-A","status":"交易成功","currency":"CNY","totalAmountMinor":1250,"goodsTotalMinor":1250,"supplierName":"Synthetic Supplier A","orderedAt":"2026-12-27T00:00:00Z","lines":[{"externalLineId":"SYN-OLD-LINE-A","productTitle":"Synthetic Old Product A","orderedQty":1,"unitPriceMinor":1250,"lineGoodsAmountRawMinor":1250,"lineGoodsAmountNetMinor":1250}]}),
+            json!({"sourceKey":"SYN-OLD-B","orderNumber":"SYN-OLD-ORDER-B","status":"交易成功","currency":"CNY","totalAmountMinor":875,"goodsTotalMinor":875,"supplierName":"Synthetic Supplier B","orderedAt":"2026-12-27T00:00:00Z","lines":[{"externalLineId":"SYN-OLD-LINE-B","productTitle":"Synthetic Old Product B","orderedQty":1,"unitPriceMinor":875,"lineGoodsAmountRawMinor":875,"lineGoodsAmountNetMinor":875}]})
+        ];
+        let initial = import_1688(&db, &documents).unwrap();
+        assert_eq!(initial["importedOrders"], 2);
+        assert_eq!(db.with_connection(suppliers_list_query).unwrap()["items"], json!([]));
+        let unlinked = db.with_connection(|connection| connection.query_row("SELECT count(*) FROM procurement_orders WHERE supplier_id IS NULL", [], |row| row.get::<_,i64>(0))).unwrap();
+        assert_eq!(unlinked, 2);
+        db.execute("INSERT INTO skus(organization_id,id,code,name) VALUES('local','synthetic-old-sku-a','SYN-OLD-SKU-A','Synthetic old SKU A'),('local','synthetic-old-sku-b','SYN-OLD-SKU-B','Synthetic old SKU B')", &[]).unwrap();
+        db.execute("UPDATE procurement_order_lines SET sku_id=CASE external_line_id WHEN 'SYN-OLD-LINE-A' THEN 'synthetic-old-sku-a' ELSE 'synthetic-old-sku-b' END,purpose=CASE external_line_id WHEN 'SYN-OLD-LINE-A' THEN 'gift' ELSE 'personal_use' END WHERE external_line_id IN ('SYN-OLD-LINE-A','SYN-OLD-LINE-B')", &[]).unwrap();
+        let before = procurement_import_snapshot(&db);
+
+        let replay = import_1688_with_suppliers(&db, &documents, vec!["Ｓｙｎｔｈｅｔｉｃ　Ｓｕｐｐｌｉｅｒ Ａ".into(), "  synthetic   supplier b ".into()]).unwrap();
+
+        assert_eq!(replay["importedOrders"], 0);
+        assert_eq!(replay["createdSupplierCount"], 2);
+        assert_eq!(replay["createdSuppliers"].as_array().unwrap().len(), 2);
+        assert_eq!(replay["linkedSupplierOrderCount"], 2);
+        assert_eq!(db.with_connection(suppliers_list_query).unwrap()["items"].as_array().unwrap().len(), 2);
+        let linked = db.with_connection(|connection| connection.query_row("SELECT count(*) FROM procurement_orders WHERE supplier_id IS NOT NULL", [], |row| row.get::<_,i64>(0))).unwrap();
+        assert_eq!(linked, 2);
+        assert_eq!(procurement_import_snapshot(&db), before, "order ids/codes, SKU/purpose, ledgers and import flags must stay unchanged");
+    }
+
+    #[test]
+    fn test_1688_import_without_selected_suppliers_keeps_orders_unlinked() {
+        let db = database();
+        let document = json!({"sourceKey":"SYN-NO-CREATE","orderNumber":"SYN-NO-CREATE-ORDER","status":"交易成功","currency":"CNY","totalAmountMinor":300,"supplierName":"Synthetic Supplier A","lines":[]});
+        let result = import_1688_with_suppliers(&db, &[document], vec![]).unwrap();
+        assert_eq!(result["createdSupplierCount"], 0);
+        assert_eq!(result["linkedSupplierOrderCount"], 0);
+        assert_eq!(db.with_connection(suppliers_list_query).unwrap()["items"], json!([]));
+        let supplier_id: Option<String> = db.with_connection(|connection| connection.query_row("SELECT supplier_id FROM procurement_orders WHERE order_number='SYN-NO-CREATE-ORDER'", [], |row| row.get(0))).unwrap();
+        assert_eq!(supplier_id, None);
+    }
+
+    #[test]
+    fn supplier_name_normalization_matches_server_nfkc_whitespace_and_lowercase_rules() {
+        assert_eq!(normalize_supplier_name("  Ｓｙｎｔｈｅｔｉｃ　Supplier   A  "), "synthetic supplier a");
+        assert_eq!(normalize_supplier_name("Synthetic\tSupplier\nA"), "synthetic supplier a");
+        assert_eq!(normalize_supplier_name("İ"), "i\u{307}");
+        assert_eq!(normalize_supplier_name("ı"), "ı");
+        // Node 当前默认 locale 与 Rust 对希腊词尾 sigma 均输出最终 sigma。
+        assert_eq!(normalize_supplier_name("ΟΣ"), "ος");
+        assert_eq!(normalize_supplier_name("\u{feff}Synthetic\u{feff}Supplier A\u{feff}"), "synthetic supplier a");
+        assert_eq!(normalize_supplier_name("Synthetic\u{0085}Supplier A"), "synthetic\u{0085}supplier a");
     }
 
     #[test]

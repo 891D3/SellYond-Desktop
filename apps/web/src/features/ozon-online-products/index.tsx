@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type PointerEvent, type RefObject } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type PointerEvent } from 'react'
 import { ChevronLeftIcon, ChevronRightIcon, CopyIcon, TriangleAlertIcon } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -15,7 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { toastManager } from '@/components/ui/toast'
 import { createClientId } from '@/lib/client-id'
 import { invoke, isDesktopMode, isDesktopRuntime } from '@/lib/ipc-client'
-import { TableScrollbar } from '../ozon-shared/table-scrollbar'
+import { StickyTableHorizontalProxy } from '../ozon-shared/sticky-table-horizontal-proxy'
 import '../ozon-shared/ozon-pages.css'
 import './ozon-online-products.css'
 
@@ -29,62 +29,6 @@ type Store = {
   lastSyncItemCount: number | null
 }
 
-/** 为在线商品表格提供不遮挡行内容的 7px 可拖动纵向轨道。 */
-function OzonProductsVerticalScrollbar({ rootRef }: { rootRef: RefObject<HTMLElement | null> }) {
-  const [metrics, setMetrics] = useState({ client: 0, scroll: 0, top: 0 })
-  const [dragOffset, setDragOffset] = useState<number | null>(null)
-  const trackRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    const scroller = rootRef.current?.querySelector<HTMLElement>('[data-slot="table-container"]')
-    const table = scroller?.querySelector<HTMLElement>('table')
-    if (!scroller) return
-    const update = () => setMetrics({ client: scroller.clientHeight, scroll: scroller.scrollHeight, top: scroller.scrollTop })
-    const observer = new ResizeObserver(update)
-    observer.observe(scroller)
-    if (table) observer.observe(table)
-    scroller.addEventListener('scroll', update, { passive: true })
-    update()
-    return () => { observer.disconnect(); scroller.removeEventListener('scroll', update) }
-  }, [rootRef])
-
-  const range = Math.max(0, metrics.scroll - metrics.client)
-  const trackHeight = metrics.client
-  const thumbHeight = metrics.scroll ? Math.min(trackHeight, Math.max(32, trackHeight * metrics.client / metrics.scroll)) : trackHeight
-  const travel = Math.max(0, trackHeight - thumbHeight)
-  const thumbTop = range ? metrics.top / range * travel : 0
-  const moveTo = (clientY: number, offset: number) => {
-    const bounds = trackRef.current?.getBoundingClientRect()
-    const scroller = rootRef.current?.querySelector<HTMLElement>('[data-slot="table-container"]')
-    if (!bounds || !scroller || !travel) return
-    scroller.scrollTop = Math.max(0, Math.min(travel, clientY - bounds.top - offset)) / travel * range
-  }
-  if (!range) return null
-  return <div ref={trackRef} className="ozon-products-vertical-scrollbar" style={{ height: `${trackHeight}px` }} role="scrollbar" aria-label="在线商品表格纵向滚动" aria-orientation="vertical" aria-valuemin={0} aria-valuemax={range} aria-valuenow={Math.round(metrics.top)} tabIndex={0}
-    onKeyDown={(event) => {
-      const scroller = rootRef.current?.querySelector<HTMLElement>('[data-slot="table-container"]')
-      if (!scroller) return
-      if (event.key === 'ArrowUp') scroller.scrollTop -= 40
-      else if (event.key === 'ArrowDown') scroller.scrollTop += 40
-      else if (event.key === 'PageUp') scroller.scrollTop -= scroller.clientHeight
-      else if (event.key === 'PageDown') scroller.scrollTop += scroller.clientHeight
-      else if (event.key === 'Home') scroller.scrollTop = 0
-      else if (event.key === 'End') scroller.scrollTop = range
-      else return
-      event.preventDefault()
-    }}
-    onPointerDown={(event) => {
-      const thumb = event.currentTarget.querySelector<HTMLElement>('.ozon-products-vertical-scrollbar-thumb')
-      const bounds = thumb?.getBoundingClientRect()
-      const offset = bounds && event.target === thumb ? event.clientY - bounds.top : thumbHeight / 2
-      setDragOffset(offset)
-      event.currentTarget.setPointerCapture(event.pointerId)
-      moveTo(event.clientY, offset)
-    }}
-    onPointerMove={(event) => { if (dragOffset !== null) moveTo(event.clientY, dragOffset) }}
-    onPointerUp={() => setDragOffset(null)} onPointerCancel={() => setDragOffset(null)}
-  ><span className="ozon-products-vertical-scrollbar-thumb" style={{ height: `${thumbHeight}px`, transform: `translateY(${thumbTop}px)` }} /></div>
-}
 type Product = {
   id: string
   productId: string | null
@@ -582,6 +526,7 @@ export function OzonOnlineProductsFeature({ organizationId, onOpenDesktopSetting
   const [skuQueryError, setSkuQueryError] = useState<string | null>(null)
   const productLoadRequestRef = useRef(0)
   const skuQueryRequestRef = useRef(0)
+  const productsTableFrameRef = useRef<HTMLDivElement>(null)
   const productsTableBodyScrollRef = useRef<HTMLDivElement>(null)
   const [skuId, setSkuId] = useState('')
   const [savingMap, setSavingMap] = useState(false)
@@ -889,16 +834,19 @@ export function OzonOnlineProductsFeature({ organizationId, onOpenDesktopSetting
         {run?.status === 'failed' && <p role="status" className="ozon-sync-note">同步未完成。已有商品和关联保持不变；错误类别：{run.errorCategory ?? '未知'}。</p>}
         {!store.credentialsConfigured && <p role="status" className="ozon-sync-note">此门店尚无可用凭据，请前往桌面设置添加连接信息。</p>}
         {productsError && <p role="alert" className="ozon-products-error">商品列表读取失败：{productsError} <Button variant="outline" size="compact" type="button" disabled={loadingProducts} onClick={() => void loadProducts(store.id, cursor)}>重新读取</Button></p>}
-        <div className="ozon-table-frame ozon-pages-table-frame" aria-busy={loadingProducts}>
+        <div className="ozon-table-frame ozon-pages-table-frame" aria-busy={loadingProducts} ref={productsTableFrameRef}>
           {loadingProducts && <div className="ozon-table-loading-overlay"><LoadingStatus>正在读取商品清单…</LoadingStatus></div>}
           <div className="ozon-products-table-region">
+            <div className="ozon-products-table-sticky-header" data-testid="ozon-products-sticky-header"><Table aria-label="Ozon 商品清单表头" className="ozon-products-table ozon-pages-table" data-horizontal-sync-table>
+              {productTableColumns}
+              <TableHeader><TableRow>
+                <TableHead className="ozon-sticky-name">商品名称</TableHead><TableHead className="ozon-sticky-code">商品编码</TableHead><TableHead className="ozon-sticky-status">商品状态</TableHead>
+                <TableHead>商品SKU</TableHead><TableHead>价格信息</TableHead><TableHead className="num">rFBS库存</TableHead><TableHead>评价</TableHead><TableHead>评级</TableHead><TableHead>内容评级</TableHead><TableHead>体积重量</TableHead><TableHead>创建日期</TableHead><TableHead>操作</TableHead>
+              </TableRow></TableHeader>
+            </Table></div>
             <div className="ozon-products-table-body-scroll" data-testid="ozon-products-table-scroll" ref={productsTableBodyScrollRef} tabIndex={0} aria-label="在线商品表格滚动区">
-              <Table aria-label="Ozon 商品清单" className="ozon-products-table ozon-pages-table">
+              <Table aria-label="Ozon 商品清单" className="ozon-products-table ozon-pages-table" data-horizontal-sync-table>
                 {productTableColumns}
-                <TableHeader><TableRow>
-                  <TableHead className="ozon-sticky-name">商品名称</TableHead><TableHead className="ozon-sticky-code">商品编码</TableHead><TableHead className="ozon-sticky-status">商品状态</TableHead>
-                  <TableHead>商品SKU</TableHead><TableHead>价格信息</TableHead><TableHead className="num">rFBS库存</TableHead><TableHead>评价</TableHead><TableHead>评级</TableHead><TableHead>内容评级</TableHead><TableHead>体积重量</TableHead><TableHead>创建日期</TableHead><TableHead>操作</TableHead>
-                </TableRow></TableHeader>
                 <TableBody>
                   {products.map((item) => <TableRow className="ozon-product-row" key={item.id}>
                 <TableCell className="ozon-sticky-name"><div className="ozon-product-name-cell">
@@ -924,10 +872,9 @@ export function OzonOnlineProductsFeature({ organizationId, onOpenDesktopSetting
                 </TableBody>
               </Table>
             </div>
-            <TableScrollbar rootRef={productsTableBodyScrollRef} label="在线商品表格横向滚动" />
-            <OzonProductsVerticalScrollbar rootRef={productsTableBodyScrollRef} />
           </div>
-        <PaginationBar aria-label="在线商品列表分页" className="ozon-pagination ozon-pagination-bar">
+        </div>
+        <div className="sticky-list-footer" data-short-list={products.length <= 6 ? 'true' : undefined}><StickyTableHorizontalProxy rootRef={productsTableFrameRef} label="在线商品表格横向滚动"/><PaginationBar aria-label="在线商品列表分页" className="ozon-pagination ozon-pagination-bar">
           <div className="ozon-pagination-start">
             <div className="ozon-page-size-control">
               <span className="ozon-page-size-label">每页</span>
@@ -944,7 +891,7 @@ export function OzonOnlineProductsFeature({ organizationId, onOpenDesktopSetting
               {paginationItems.map((item, index) => typeof item === 'number'
                 ? <PaginationItem key={item}><PaginationLink href="#ozon-products" size="compact" isActive={item === page} aria-label={`第 ${item} 页`} aria-current={item === page ? 'page' : undefined} aria-disabled={loadingProducts || totalCount === 0} tabIndex={loadingProducts || totalCount === 0 ? -1 : undefined} className={loadingProducts || totalCount === 0 ? 'pointer-events-none opacity-50' : undefined} onClick={(event) => { event.preventDefault(); if (!loadingProducts && totalCount > 0) setCursor(item <= 1 ? null : String((item - 1) * pageSize)) }}>{item}</PaginationLink></PaginationItem>
                 : <PaginationItem key={`${item}-${index}`}><PaginationEllipsis /></PaginationItem>)}
-              <PaginationItem><PaginationNext href="#ozon-products" size="compact" aria-label="下一页" aria-disabled={!nextCursor || loadingProducts || totalCount === 0} tabIndex={!nextCursor || loadingProducts || totalCount === 0 ? -1 : undefined} className={`[&>span]:sr-only ${!nextCursor || loadingProducts || totalCount === 0 ? 'pointer-events-none opacity-50' : ''}`} onClick={(event) => { event.preventDefault(); if (!nextCursor || loadingProducts || totalCount === 0) return; setCursor(nextCursor); window.scrollTo({ top: 0, behavior: 'smooth' }) }} /></PaginationItem>
+              <PaginationItem><PaginationNext href="#ozon-products" size="compact" aria-label="下一页" aria-disabled={!nextCursor || loadingProducts || totalCount === 0} tabIndex={!nextCursor || loadingProducts || totalCount === 0 ? -1 : undefined} className={`[&>span]:sr-only ${!nextCursor || loadingProducts || totalCount === 0 ? 'pointer-events-none opacity-50' : ''}`} onClick={(event) => { event.preventDefault(); if (!nextCursor || loadingProducts || totalCount === 0) return; setCursor(nextCursor); document.querySelector<HTMLElement>('.page-content-scroll')?.scrollTo({ top: 0, behavior: 'smooth' }) }} /></PaginationItem>
             </PaginationContent>
           </Pagination>
           <div className="ozon-pagination-end">
@@ -952,8 +899,7 @@ export function OzonOnlineProductsFeature({ organizationId, onOpenDesktopSetting
             {run?.status === 'running' && <p role="status" className="ozon-sync-note ozon-sync-progress">商品同步进行中：已处理 {run.pageCount} 页、{run.itemCount} 条商品。</p>}
             <span className="ozon-pagination-range">第 {rangeStart}–{rangeEnd} 条，共 {totalCount} 条</span>
           </div>
-        </PaginationBar>
-        </div>
+        </PaginationBar></div>
       </>}
     </> : null}
 

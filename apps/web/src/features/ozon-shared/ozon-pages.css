@@ -100,18 +100,37 @@ table.ozon-pages-table[data-slot="table"] thead th {
   white-space: nowrap;
 }
 
+/* 宽表右侧内容与 8px 主区竖轨留出至少 16px 阅读余量。 */
+table.ozon-pages-table[data-slot="table"] :is(th, td):last-child { padding-right: 16px; }
+
 .ozon-pages-table tbody td.num {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
-/* 共享桌面端辅助横向滚动条；替代原生横条并保持主题下的清晰度。 */
-.table-horizontal-scrollbar { position: relative; box-sizing: border-box; height: 16px; overflow: hidden; border-top: 1px solid var(--border-soft); padding: 4px 12px; background: var(--background); touch-action: none; cursor: pointer; }
+/* 共享横向 DOM 轨道与原生伪元素使用相同的透明轨、7px thumb token。 */
+.table-horizontal-scrollbar { position: relative; box-sizing: border-box; height: var(--app-scrollbar-size); overflow: hidden; padding: 0 12px; background: var(--app-scrollbar-track-color); touch-action: none; cursor: pointer; }
 .table-horizontal-scrollbar:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.table-horizontal-scrollbar::before { position: absolute; top: 4px; right: 12px; left: 12px; height: 8px; border-radius: 9999px; background: color-mix(in srgb, var(--border) 72%, var(--background)); content: ""; }
-.table-horizontal-scrollbar-thumb { position: absolute; top: 4px; left: 12px; height: 8px; border-radius: 9999px; background: color-mix(in srgb, var(--foreground) 34%, var(--background)); cursor: grab; }
-.dark .table-horizontal-scrollbar-thumb { background: color-mix(in srgb, var(--foreground) 56%, var(--border)); }
-.table-horizontal-scrollbar:active .table-horizontal-scrollbar-thumb { cursor: grabbing; background: color-mix(in srgb, var(--foreground) 48%, var(--border)); }
+.table-horizontal-scrollbar::before { position: absolute; top: 0; right: 12px; left: 12px; height: var(--app-scrollbar-size); border-radius: 9999px; background: var(--app-scrollbar-track-color); content: ""; }
+.table-horizontal-scrollbar-thumb { position: absolute; top: 0; left: 12px; box-sizing: border-box; height: var(--app-scrollbar-size); border: var(--app-scrollbar-thumb-border) solid transparent; border-radius: 9999px; background: var(--app-scrollbar-thumb-color); background-clip: content-box; cursor: grab; }
+.table-horizontal-scrollbar-thumb:hover,
+.table-horizontal-scrollbar:active .table-horizontal-scrollbar-thumb { background: var(--app-scrollbar-thumb-hover-color); background-clip: content-box; }
+.table-horizontal-scrollbar:active .table-horizontal-scrollbar-thumb { cursor: grabbing; }
+.sticky-list-footer { position: sticky; z-index: 60; bottom: -18px; background: var(--background); padding-top: 0; }
+.sticky-list-footer[data-short-list="true"] { position: static; }
+.sticky-table-horizontal-proxy { position: sticky; z-index: 61; bottom: 0; display: none; box-sizing: border-box; width: 100%; height: 8px; overflow-x: auto; overflow-y: hidden; background: var(--app-scrollbar-track-color); scrollbar-width: none; touch-action: none; cursor: pointer; }
+.sticky-table-horizontal-proxy.is-visible { display: block; }
+.sticky-table-horizontal-proxy::-webkit-scrollbar { display: none; width: 0; height: 0; }
+.sticky-table-horizontal-proxy::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+.sticky-table-horizontal-spacer { display: block; height: 1px; pointer-events: none; }
+.sticky-table-horizontal-thumb { position: absolute; top: 0; left: 0; height: 8px; border-radius: 9999px; background: var(--app-scrollbar-thumb-color); }
+.sticky-table-horizontal-thumb:hover,
+.sticky-table-horizontal-proxy:active .sticky-table-horizontal-thumb { background: var(--app-scrollbar-thumb-hover-color); }
+.sticky-list-footer [data-slot="pagination-bar"],
+.ozon-keywords-pagination-bar { position: sticky; z-index: 60; bottom: -18px; border-radius: 0 0 9px 9px !important; background: var(--background); }
+.sticky-list-footer[data-short-list="true"] [data-slot="pagination-bar"],
+.ozon-keywords-table-frame[data-short-list="true"] .ozon-keywords-pagination-bar { position: static; }
+.sticky-list-footer[data-short-list="true"] [data-slot="pagination-bar"] { border-top-width: 0; }
 .prototype-table-frame:has(> .table-horizontal-scrollbar) > [data-slot="table-container"],
 .prototype-table-frame:has(> .table-horizontal-scrollbar) > [data-slot="table-container"]::-webkit-scrollbar { scrollbar-width: none; }
 .prototype-table-frame:has(> .table-horizontal-scrollbar) > [data-slot="table-container"]::-webkit-scrollbar { display: none; }

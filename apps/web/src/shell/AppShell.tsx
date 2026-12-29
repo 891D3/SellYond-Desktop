@@ -256,8 +256,10 @@ export function AppShell({
                 {tabPage !== 'workbench' && <ActionButton variant="ghost" size="icon-xs" className="page-tab-close" type="button" aria-label={`关闭${pageLabels[tabPage]}页签`} onClick={() => onClosePage(tabPage)}><span aria-hidden="true">×</span></ActionButton>}
               </span>)}
             </TabsList>}
-            {notice && <Alert variant="success" className="feedback"><AlertDescription><span>{notice}</span></AlertDescription><AlertAction><ActionButton variant="ghost" size="icon-xs" type="button" aria-label="关闭提示" onClick={onDismissNotice}><span aria-hidden="true">×</span></ActionButton></AlertAction></Alert>}
-            {children}
+            <div className="page-content-scroll" id="main-scroll" data-testid="main-content-scroll">
+              {notice && <Alert variant="success" className="feedback"><AlertDescription><span>{notice}</span></AlertDescription><AlertAction><ActionButton variant="ghost" size="icon-xs" type="button" aria-label="关闭提示" onClick={onDismissNotice}><span aria-hidden="true">×</span></ActionButton></AlertAction></Alert>}
+              {children}
+            </div>
           </Tabs>
         </main>
       </div>
