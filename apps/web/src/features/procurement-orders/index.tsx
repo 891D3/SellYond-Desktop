@@ -87,6 +87,10 @@ class SkuRecommendationStore {
 type Result = { filter: Filter; counts: { all: number; unclassified: number; unclassifiedOrders: number; pendingSku: number; awaitingReceipt: number; giftConsumable: number; personalUse: number; received: number; successful: number; closed: number }; pagination: { page: number; pageSize: number; totalCount: number; totalPages: number }; orderSummary: ProcurementOrderSummary; sourcePlatforms: string[]; lines: Line[] }
 
 const purposeLabels: Record<Purpose, string> = { unclassified: '待判定', cross_border_stock: '跨境备货', gift: '赠品', consumable: '耗材', personal_use: '自用' }
+const bulkPurposeOptions = [
+  { value: 'cross_border_stock' as const, label: '整单跨境备货' },
+  { value: 'personal_use' as const, label: '整单自用' },
+]
 /** 采购单据顶部页签按业务维度分为两段：左段为总览与待办，右段为订单生命周期状态。 */
 const filterSegments: Array<{
   key: 'overview' | 'lifecycle'
@@ -597,7 +601,7 @@ export function ProcurementOrdersFeature({ organizationId, canEdit, canCreateCat
                     </div>
                   </div>
                   <div className="order-group-actions text-xs" data-testid="procurement-order-group-actions">
-                    {canEdit && order.orderStatus !== 'closed' && eligible.length > 0 && <Select value="" onValueChange={(purpose) => { if (purpose === 'cross_border_stock' || purpose === 'personal_use') void mark(eligible.map((line) => line.id), purpose) }}><SelectTrigger size="compact" disabled={busy} className="procurement-order-purpose-trigger" aria-label={`整单用途：${order.orderCode}`} data-testid="procurement-order-purpose-trigger"><SelectValue placeholder="批量用途"/></SelectTrigger><SelectContent><SelectItem value="cross_border_stock">跨境备货</SelectItem><SelectItem value="personal_use">自用</SelectItem></SelectContent></Select>}
+                    {canEdit && order.orderStatus !== 'closed' && eligible.length > 0 && <BulkOrderPurposeSelect orderCode={order.orderCode} lineIds={eligible.map((line) => line.id)} busy={busy} onChange={(lineIds, purpose) => void mark(lineIds, purpose)}/>}
                     {canEdit && order.orderStatus !== 'closed' && recommendationCandidateLines.length > 0 && <Button type="button" size="compact" variant="outline" disabled={busy} onClick={() => void confirmOrderRecommendations(orderCode, lines)}>{confirmingOrderCode === orderCode ? '正在确认推荐…' : '确认本单推荐 SKU'}</Button>}
                   </div>
                 </div>
@@ -615,7 +619,6 @@ export function ProcurementOrdersFeature({ organizationId, canEdit, canCreateCat
           </Fragment>
         })}</TableBody>
       </Table></div>
-      <TableScrollbar rootRef={tableScrollRef} label="采购单据表格横向滚动" />
       </> : filter === 'received' && !hasActiveFilters ? <Empty data-testid="procurement-received-empty"><EmptyHeader><EmptyTitle>暂无已收货订单</EmptyTitle><EmptyDescription>当前没有符合条件的已收货采购订单。</EmptyDescription></EmptyHeader></Empty> : hasActiveFilters ? <Empty><EmptyHeader><EmptyTitle>筛选无匹配</EmptyTitle><EmptyDescription>当前筛选条件没有可展示的采购行，请调整条件或重置筛选。</EmptyDescription></EmptyHeader><EmptyContent><Button type="button" variant="outline" onClick={() => { const dates=initialDateRange();setKeyword('');setProductAttribute('all');setDateFrom(dates.dateFrom);setDateTo(dates.dateTo);setPage(1) }} size="compact">重置筛选</Button></EmptyContent></Empty> : <Empty><EmptyHeader><EmptyTitle>暂无采购单据</EmptyTitle><EmptyDescription>当前筛选条件下没有采购订单。</EmptyDescription></EmptyHeader>{canEdit && <EmptyContent data-testid="procurement-empty-actions"><Button type="button" onClick={() => void openProcurementDialog()} size="compact">1688订单导入</Button></EmptyContent>}</Empty>}
       {result && <ProcurementPaginationBar result={result} pageSize={pageSize} onPageChange={(nextPage) => setPage(nextPage)} onPageSizeChange={(nextPageSize) => { setPageSize(nextPageSize); setPage(1) }} />}
     </div>}
@@ -966,5 +969,19 @@ function PurposeSelect({ label, value, disabled, excludeUnclassified = false, on
   const options = (Object.keys(purposeLabels) as Purpose[]).filter((purpose) => !excludeUnclassified || purpose !== 'unclassified').map((purpose) => ({ value: purpose, label: purposeLabels[purpose] }))
   return <Select items={options} value={options.find((option) => option.value === value) ?? null} itemToStringValue={(option) => option?.label ?? ''} onValueChange={(option) => { if (option) onChange(option.value) }} disabled={disabled}>
     <SelectTrigger aria-label={label} size="compact" className="procurement-purpose-select w-[88px] min-w-0"><SelectValue placeholder={purposeLabels.unclassified}/></SelectTrigger><SelectContent>{options.map((option) => <SelectItem key={option.value} value={option}>{option.label}</SelectItem>)}</SelectContent>
+  </Select>
+}
+
+function BulkOrderPurposeSelect({ orderCode, lineIds, busy, onChange }: { orderCode: string; lineIds: string[]; busy: boolean; onChange: (lineIds: string[], purpose: 'cross_border_stock' | 'personal_use') => void }) {
+  const [value, setValue] = useState('')
+  const items = Object.fromEntries(bulkPurposeOptions.map((option) => [option.value, option.label]))
+  return <Select items={items} value={value} disabled={busy} onValueChange={(purpose) => {
+    if (purpose === 'cross_border_stock' || purpose === 'personal_use') {
+      setValue(purpose)
+      onChange(lineIds, purpose)
+    }
+  }}>
+    <SelectTrigger size="compact" disabled={busy} className="procurement-order-purpose-trigger" aria-label={`整单用途：${orderCode}`} data-testid="procurement-order-purpose-trigger"><SelectValue placeholder="批量用途"/></SelectTrigger>
+    <SelectContent>{bulkPurposeOptions.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent>
   </Select>
 }

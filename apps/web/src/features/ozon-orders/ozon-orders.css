@@ -50,8 +50,9 @@
 }
 
 .ozon-orders-fields .ozon-orders-store-trigger {
-  width: 16.25rem;
-  max-width: 100%;
+  width: 10rem;
+  min-width: 10rem;
+  max-width: 10rem;
 }
 
 .ozon-orders-period-controls {
@@ -232,11 +233,18 @@
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
+  overscroll-behavior-inline: contain;
 }
 
 /* 使用独立的 8px 可拖动轨道，避免操作系统隐藏原生滚动条；轨道在表格帧内且与分页分离。 */
 .ozon-orders-table-body-scroll [data-slot='table-container']::-webkit-scrollbar {
   display: none;
+}
+
+.ozon-orders-table-frame > .table-horizontal-scrollbar {
+  display: block;
+  width: 100%;
+  min-width: 0;
 }
 
 .ozon-orders-table-body-scroll :is(button, a, input, select, [tabindex]) {
@@ -405,7 +413,7 @@
 }
 .ozon-orders-table :is(.ozon-order-sticky-product),
 .ozon-orders-table-header :is(.ozon-order-sticky-product) {
-  left: 250px;
+  left: 170px;
   box-shadow: inset -1px 0 0 var(--ozon-border);
 }
 .dark .ozon-orders-table :is(.ozon-order-sticky-product),
@@ -417,6 +425,14 @@
 }
 .ozon-orders-table tbody .ozon-order-row.is-selected > [data-slot='table-cell'] {
   background-color: var(--ozon-row-selected);
+}
+
+.ozon-orders-table tbody td:nth-child(3) [data-slot='badge'] {
+  display: inline-flex;
+  max-width: none;
+  flex: 0 0 auto;
+  white-space: nowrap;
+  word-break: keep-all;
 }
 
 @container ozon-orders-frame (max-width: 720px) {
@@ -723,8 +739,9 @@
   }
 
   .ozon-orders-fields .ozon-orders-store-trigger {
-    width: min(12rem, 100%);
-    max-width: 12rem;
+    width: 10rem;
+    min-width: 10rem;
+    max-width: 10rem;
   }
 
   .ozon-orders-actions {
@@ -765,9 +782,9 @@
 
   .ozon-orders-fields [data-slot='select-trigger'],
   .ozon-orders-fields .ozon-orders-store-trigger {
-    width: 100%;
-    min-width: 0;
-    max-width: 12rem;
+    width: 10rem;
+    min-width: 10rem;
+    max-width: 10rem;
   }
 
   .ozon-orders-period-controls {

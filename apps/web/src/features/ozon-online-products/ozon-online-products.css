@@ -8,6 +8,13 @@
   min-width: 0;
 }
 
+/* 在线商品门店控件固定为 160px，长名称由控件自身截断。 */
+.ozon-products-topbar .ozon-toolbar-fields > .ozon-toolbar-field:first-child [data-slot='select-trigger'] {
+  width: 10rem;
+  min-width: 10rem;
+  max-width: 10rem;
+}
+
 .ozon-toolbar-fields {
   display: flex;
   min-width: 0;
