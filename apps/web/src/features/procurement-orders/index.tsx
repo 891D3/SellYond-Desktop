@@ -17,6 +17,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatProcurementAmount, formatProcurementQuantity } from '../procurement-format.js'
 import { missingExternalLineDetailNotice } from '../procurement-import/procurement-import-errors.js'
 import { procurementReturnBadge } from './procurement-return-status.js'
+import { formatProcurementOrderTime } from './procurement-date.js'
 import { PROCUREMENT_PAGE_SIZE_OPTIONS, procurementOrderRangeText, procurementPaginationItems, procurementSyncMetaText, type ProcurementOrderSummary } from './procurement-pagination.js'
 import { ProcurementSkuLinkModal } from './sku-link-modal.js'
 import type { SkuCandidate } from './sku-link-helpers.js'
@@ -530,7 +531,7 @@ export function ProcurementOrdersFeature({ organizationId, canEdit, canCreateCat
           const orderSummary = hasShipping || hasDiscount
             ? `货品 ${formatProcurementAmount(order.goodsTotalAmount)}${hasShipping ? ` + 运费 ${formatProcurementAmount(order.shippingFeeAmount)}` : ''}${hasDiscount ? ` · 平台优惠 −${formatProcurementAmount(order.implicitDiscountAmount)}` : ''}`
             : `同单 ${order.orderLineCount} 个规格 · 运费 ${formatProcurementAmount(order.shippingFeeAmount)}`
-          const orderTimeLabel = order.orderedAt ? new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(order.orderedAt)).replaceAll('-', '/') : ''
+          const orderTimeLabel = formatProcurementOrderTime(order.orderedAt) ?? ''
           const carrierLabel = order.logisticsCompany?.trim() || ''
           const trackingLabel = order.trackingNumber?.trim() || ''
           const logisticsTooltipLabel = carrierLabel || trackingLabel
