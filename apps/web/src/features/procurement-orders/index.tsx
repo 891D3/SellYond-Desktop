@@ -1,6 +1,6 @@
+import { userFacingError } from '@/lib/user-facing-error'
 import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -12,7 +12,9 @@ import { Pagination, PaginationContent, PaginationEllipsis, PaginationItem, Pagi
 import { PaginationBar } from '@/components/ui/pagination-bar'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { TableFrame, type TableFrameColumn } from '@/components/table-frame/table-frame'
 import { Tabs, TabsList, TabsTab } from '@/components/ui/tabs'
+import { toastManager } from '@/components/ui/toast'
 import { Tooltip, TooltipPopup, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatProcurementAmount, formatProcurementQuantity } from '../procurement-format.js'
 import { missingExternalLineDetailNotice } from '../procurement-import/procurement-import-errors.js'
@@ -120,6 +122,31 @@ const filterSegments: Array<{
   },
 ]
 const maximumBulkSelection = 100
+/** 主采购表按冻结验收列序声明统一几何；商品列吸收容器剩余空间。 */
+const procurementTableColumns: readonly TableFrameColumn[] = [
+  { key: 'select', align: 'center', frozen: true },
+  { key: 'product', align: 'left', frozen: true, frozenLast: true },
+  { key: 'sku', align: 'center' },
+  { key: 'attributes', align: 'left' },
+  { key: 'quantity', align: 'right', role: 'numeric' },
+  { key: 'amount', align: 'right', role: 'price' },
+  { key: 'fulfillment', align: 'center' },
+]
+const purposeQueueColumns: readonly TableFrameColumn[] = [
+  { key: 'select', align: 'center', frozen: true },
+  { key: 'product', align: 'left' },
+  { key: 'quantity', align: 'right', role: 'numeric' },
+  { key: 'amount', align: 'right', role: 'price' },
+  { key: 'purpose', align: 'center' },
+]
+const memoryTableColumns: readonly TableFrameColumn[] = [
+  { key: 'supplier', align: 'left' },
+  { key: 'source', align: 'left' },
+  { key: 'sku', align: 'left' },
+  { key: 'hits', align: 'right', role: 'numeric' },
+  { key: 'status', align: 'center' },
+  { key: 'actions', align: 'center', role: 'actions' },
+]
 const ProcurementImportFeature = lazy(() => import('../procurement-import/index.js').then((module) => ({ default: module.ProcurementImportFeature })))
 
 function initialDateRange() {
@@ -141,7 +168,6 @@ export function ProcurementOrdersFeature({ organizationId, canEdit, canCreateCat
   const [queuePage, setQueuePage] = useState(1)
   const [queueQuery, setQueueQuery] = useState('')
   const purposeQueueRequestRef = useRef(0)
-  const [importFeedback, setImportFeedback] = useState<{ createdCount: number; updatedCount: number; skippedCount: number; skippedClosedCount?: number; failedCount: number; missingExternalLineDetailCount: number; supplierSummary?: { matchedSupplierCount: number; createdSuppliers: Array<{ id: string; supplierCode: string; name: string }>; linkedOrderCount: number; unlinkedSupplierNames: string[]; supplierLinkAvailable: boolean } } | null>(null)
   const [result, setResult] = useState<Result | null>(null)
   const [selected, setSelected] = useState<string[]>([])
   const [collapsedOrders, setCollapsedOrders] = useState<string[]>([])
@@ -155,13 +181,11 @@ export function ProcurementOrdersFeature({ organizationId, canEdit, canCreateCat
   const [dateFrom, setDateFrom] = useState(initialDates.dateFrom)
   const [dateTo, setDateTo] = useState(initialDates.dateTo)
   const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(50)
+  const [pageSize, setPageSize] = useState(() => { const requested = Number(new URLSearchParams(window.location.search).get('pageSize')); return (PROCUREMENT_PAGE_SIZE_OPTIONS as readonly number[]).includes(requested) ? requested : 50 })
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
   const [activeLogisticsTooltip, setActiveLogisticsTooltip] = useState<string | null>(null)
   const logisticsTooltipSource = useRef<'pointer' | 'focus' | null>(null)
   const [confirmingOrderCode, setConfirmingOrderCode] = useState<string | null>(null)
-  const tableScrollRef = useRef<HTMLDivElement>(null)
   const tableFrameRef = useRef<HTMLDivElement>(null)
   const memoryTableFrameRef = useRef<HTMLDivElement>(null)
   const [skuLine, setSkuLine] = useState<Line | null>(null)
@@ -192,7 +216,7 @@ export function ProcurementOrdersFeature({ organizationId, canEdit, canCreateCat
       const body = await response.json() as Result & { error?: string }
       if (!response.ok) throw new Error(body.error || '采购单据暂时无法读取。')
       setError(''); setResult(body); setSelected([])
-    } catch (cause) { setError(cause instanceof Error ? cause.message : '采购单据暂时无法读取。') }
+    } catch (cause) { setError(userFacingError(cause, '采购单据暂时无法读取，请稍后重试。')) }
     finally { setLoading(false) }
   }, [listUrl])
 
@@ -205,7 +229,7 @@ export function ProcurementOrdersFeature({ organizationId, canEdit, canCreateCat
         const body = await response.json() as Result & { error?: string }
         if (!response.ok) throw new Error(body.error || '采购单据暂时无法读取。')
         if (current) { setError(''); setResult(body); setSelected([]) }
-      }).catch((cause: unknown) => { if (current) setError(cause instanceof Error ? cause.message : '采购单据暂时无法读取。') })
+      }).catch((cause: unknown) => { if (current) setError(userFacingError(cause, '采购单据暂时无法读取，请稍后重试。')) })
       .finally(() => { if (current) setLoading(false) })
     return () => { current = false }
   }, [active,listUrl])
@@ -229,15 +253,15 @@ export function ProcurementOrdersFeature({ organizationId, canEdit, canCreateCat
 
   async function mark(lineIds: string[], purpose: Purpose) {
     if (!lineIds.length) return
-    setBusy(true); setError(''); setNotice('')
+    setBusy(true); setError('')
     try {
       const response = await fetch(`/api/organizations/${organizationId}/procurement/purpose`, { method: 'PATCH', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lineIds, purpose }) })
       const body = await response.json() as { changedCount?: number; error?: string }
       if (!response.ok) throw new Error(body.error || '用途判定未完成。')
-      setNotice(`已确认 ${body.changedCount ?? 0} 行为“${purposeLabels[purpose]}”。用途只记录业务归属，不生成可售 SKU 或成本流水。`)
+      toastManager.add({ title: '用途判定已保存', description: `已确认 ${body.changedCount ?? 0} 行为“${purposeLabels[purpose]}”。用途只记录业务归属，不生成可售 SKU 或成本流水。`, type: 'success' })
       await load()
       if (importOpen && dialogMode === 'queue') await loadPurposeQueue()
-    } catch (cause) { setError(cause instanceof Error ? cause.message : '用途判定未完成。') }
+    } catch (cause) { toastManager.add({ title: '用途判定未完成', description: cause instanceof Error ? cause.message : '请稍后重试。', type: 'error', priority: 'high' }) }
     finally { setBusy(false) }
   }
 
@@ -292,12 +316,12 @@ export function ProcurementOrdersFeature({ organizationId, canEdit, canCreateCat
 
   async function confirmLinks(lines: Array<{ line: Line; skuId: string; method: string }>, options?: { noticeSuffix?: string; nextLineAfterConfirm?: Line | null }) {
     if (!lines.length) return null
-    setBusy(true); setError(''); setNotice('')
+    setBusy(true); setError('')
     try {
       const response = await fetch(`/api/organizations/${organizationId}/procurement/sku-confirmations`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idempotencyKey: createClientId(), links: lines.map(({ line, skuId, method }) => ({ lineId: line.id, skuId, method, remember, expectedUpdatedAt: line.lineUpdatedAt })) }) })
       const body = await response.json() as { linkedCount?: number; error?: string }
       if (!response.ok) throw new Error(body.error || 'SKU 关联未完成。')
-      setNotice(`已确认关联 ${body.linkedCount ?? 0} 行。系统只保存来源映射，不创建或更新供应商报价。${remember ? '后续同来源商品行将显示映射建议，仍需人工确认。' : ''}${options?.noticeSuffix ?? ''}`)
+      toastManager.add({ title: 'SKU 关联已保存', description: `已确认关联 ${body.linkedCount ?? 0} 行。系统只保存来源映射，不创建或更新供应商报价。${remember ? '后续同来源商品行将显示映射建议，仍需人工确认。' : ''}${options?.noticeSuffix ?? ''}`, type: 'success' })
       const nextLine = options?.nextLineAfterConfirm ?? null
       if (nextLine) {
         // 确认并下一条：立即切换弹窗目标行并进入加载态，避免后台刷新列表期间短暂暴露旧行状态。
@@ -308,7 +332,7 @@ export function ProcurementOrdersFeature({ organizationId, canEdit, canCreateCat
         await load()
       }
       return body.linkedCount ?? 0
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'SKU 关联未完成。'); return null }
+    } catch (cause) { toastManager.add({ title: 'SKU 关联未完成', description: cause instanceof Error ? cause.message : '请稍后重试。', type: 'error', priority: 'high' }); return null }
     finally { setBusy(false) }
   }
 
@@ -316,7 +340,7 @@ export function ProcurementOrdersFeature({ organizationId, canEdit, canCreateCat
   async function confirmOrderRecommendations(orderCode: string, lines: Line[]) {
     const candidateLines = lines.filter((line) => line.purpose === 'cross_border_stock' && line.orderStatus !== 'closed' && !line.skuId && Number(line.receivedGoodQty) === 0).slice(0, maximumBulkSelection)
     if (!candidateLines.length) return
-    setBusy(true); setConfirmingOrderCode(orderCode); setError(''); setNotice('')
+    setBusy(true); setConfirmingOrderCode(orderCode); setError('')
     try {
       const links: Array<{ line: Line; skuId: string; method: string }> = []
       for (const line of candidateLines) {
@@ -327,13 +351,13 @@ export function ProcurementOrdersFeature({ organizationId, canEdit, canCreateCat
         if (candidate) links.push({ line, skuId: candidate.skuId, method: candidate.method })
       }
       if (!links.length) {
-        setNotice(`订单 ${orderCode} 没有可确认的 L1 精确推荐 SKU（已跳过 ${candidateLines.length} 行）。请在明细行点击「待选」手动选择。`)
+        toastManager.add({ title: '未找到可确认的推荐 SKU', description: `订单 ${orderCode} 没有可确认的 L1 精确推荐 SKU（已跳过 ${candidateLines.length} 行）。请在明细行点击「待选」手动选择。`, type: 'warning' })
         return
       }
       const skippedCount = candidateLines.length - links.length
       await confirmLinks(links, { noticeSuffix: skippedCount > 0 ? `其余 ${skippedCount} 行没有 L1 精确推荐，已跳过。` : '' })
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '本单推荐 SKU 确认失败。')
+      toastManager.add({ title: '本单推荐 SKU 确认失败', description: cause instanceof Error ? cause.message : '请稍后重试。', type: 'error', priority: 'high' })
     } finally {
       setBusy(false); setConfirmingOrderCode(null)
     }
@@ -435,12 +459,12 @@ export function ProcurementOrdersFeature({ organizationId, canEdit, canCreateCat
       })
       const body = await response.json() as { error?: string }
       if (!response.ok) throw new Error(body.error || '快捷建档失败。')
-      setNotice('商品与 SKU 已创建并关联；商品当前为待补资料。' + (remember ? '后续同来源商品行将显示映射建议，仍需人工确认。' : ''))
+      toastManager.add({ title: '商品与 SKU 已创建', description: '商品与 SKU 已创建并关联；商品当前为待补资料。' + (remember ? '后续同来源商品行将显示映射建议，仍需人工确认。' : ''), type: 'success' })
       setQuickCreateOpen(false)
       setSkuLine(null)
       await load()
     } catch (cause) {
-      setQuickCreateError(cause instanceof Error ? cause.message : '快捷建档失败。')
+      toastManager.add({ title: '快捷建档失败', description: cause instanceof Error ? cause.message : '请稍后重试。', type: 'error', priority: 'high' })
     } finally {
       setBusy(false)
     }
@@ -479,7 +503,7 @@ export function ProcurementOrdersFeature({ organizationId, canEdit, canCreateCat
     <header className="procurement-orders-topbar" data-testid="procurement-page-heading">
       <h1 className="sr-only">采购单据</h1>
       {/* 单一 Tabs + 透明 tablist 包裹两段独立 32px 灰底分组容器，保证全页唯一选中态与跨段键盘导航。 */}
-      <Tabs value={filter} onValueChange={(value) => { setFilter(value as Filter); setPage(1); setNotice('') }} className="procurement-order-tabs-root min-w-0 max-w-full">
+      <Tabs value={filter} onValueChange={(value) => { setFilter(value as Filter); setPage(1) }} className="procurement-order-tabs-root min-w-0 max-w-full">
         <div className="procurement-order-tabs-scroller min-w-0 max-w-full overflow-x-auto" data-testid="procurement-order-tabs"><TabsList size="compact" aria-label="采购单据状态" className="procurement-order-tabs-list h-8 flex-nowrap gap-[10px] bg-transparent p-0 whitespace-nowrap text-muted-foreground">
           {filterSegments.map((segment) => <div key={segment.key} role="group" aria-label={segment.label} className="procurement-order-tabs-segment" data-segment={segment.key}>
             {segment.tabs.map((tab) => <TabsTab key={tab.value} value={tab.value} size="compact"><span>{tab.label}</span><Badge variant="secondary" className="min-w-[2ch] justify-center tabular-nums">{result?.counts?.[tab.count] ?? '—'}</Badge></TabsTab>)}
@@ -493,17 +517,12 @@ export function ProcurementOrdersFeature({ organizationId, canEdit, canCreateCat
         <Input className="procurement-keyword-filter w-[410px] min-w-[280px] max-w-full shrink-0 rounded-md" aria-label="关键词" placeholder="搜索订单、供应商、商品、物流单号或内部 SKU" value={keyword} onChange={(event) => { setKeyword(event.target.value); setPage(1) }} size="compact"/>
         <FilterSelect className="procurement-attribute-select w-[96px] min-w-[96px] shrink-0" label="商品属性" value={productAttribute} options={[{value:'all',label:'全部属性'},{value:'cross_border_stock',label:'跨境备货'},{value:'gift',label:'赠品'},{value:'consumable',label:'耗材'},{value:'personal_use',label:'自用'}]} onChange={(value) => { setProductAttribute(value); setPage(1) }} placeholder="全部属性"/>
     </div>
-    {notice && <p role="status" className="procurement-status-notice">{notice}</p>}{error && <p role="alert">{error}</p>}
-    {loading ? <LoadingStatus>正在读取采购单据…</LoadingStatus> : <div className="procurement-orders-table-frame table-frame border" data-testid="procurement-orders-table-frame" ref={tableFrameRef}>
+    {error && <div role="alert" className="procurement-load-error"><span>{error}</span><Button type="button" variant="outline" size="compact" onClick={() => void load()}>重新读取</Button></div>}
+    {loading ? <LoadingStatus>正在读取采购单据…</LoadingStatus> : <TableFrame className="procurement-orders-table-frame" data-testid="procurement-orders-table-frame" ref={tableFrameRef} columns={procurementTableColumns} footer={result ? <div className="sticky-list-footer" data-short-list={result.lines.length <= 6 ? 'true' : undefined}><StickyTableHorizontalProxy rootRef={tableFrameRef} label="采购单据表格横向滚动" empty={!visibleLines.length}/><ProcurementPaginationBar result={result} pageSize={pageSize} onPageChange={(nextPage) => setPage(nextPage)} onPageSizeChange={(nextPageSize) => { setPageSize(nextPageSize); setPage(1) }} /></div> : null}>
       {visibleLines.length ? <>
-      <div className="procurement-orders-table-sticky-header w-full" data-testid="procurement-orders-table-sticky-header">
-        <Table className="procurement-orders-table ozon-pages-table min-w-[1150px] table-fixed" data-testid="procurement-orders-table-header" data-horizontal-sync-table>
-          <colgroup><col className="procurement-col-check"/><col className="procurement-col-product"/><col className="procurement-col-quantity"/><col className="procurement-col-amount"/><col className="procurement-col-purpose"/><col className="procurement-col-sku"/><col className="procurement-col-fulfillment"/></colgroup>
-          <TableHeader><TableRow><TableHead className="sticky left-0 z-40 procurement-sticky-check-head"><Checkbox aria-label="全选当前视图（最多 100 行）" checked={allVisibleSelected} indeterminate={someVisibleSelected && !allVisibleSelected} disabled={busy || selectableVisibleLines.length === 0 || selectableVisibleLines.length > maximumBulkSelection} onCheckedChange={(checked) => setSelected(checked === true ? selectableVisibleLines.map((line) => line.id) : [])}/></TableHead><TableHead>商品与规格 / 来源留档</TableHead><TableHead className="num">数量</TableHead><TableHead className="num">单价 / 净额</TableHead><TableHead className="procurement-purpose-head text-center">用途判定</TableHead><TableHead className="procurement-sku-head text-center">内部 SKU 关联</TableHead><TableHead className="procurement-fulfillment-head text-center">履约 / 状态</TableHead></TableRow></TableHeader>
-        </Table>
-      </div>
-      <div className="w-full" data-testid="procurement-orders-table-scroll" ref={tableScrollRef} tabIndex={0} aria-label="采购单据表格横向滚动区"><Table className="procurement-orders-table ozon-pages-table min-w-[1150px] table-fixed" data-testid="procurement-orders-table" data-horizontal-sync-table>
-        <colgroup><col className="procurement-col-check"/><col className="procurement-col-product"/><col className="procurement-col-quantity"/><col className="procurement-col-amount"/><col className="procurement-col-purpose"/><col className="procurement-col-sku"/><col className="procurement-col-fulfillment"/></colgroup>
+      <Table className="procurement-orders-table ozon-column-procurement ozon-pages-table" data-testid="procurement-orders-table" containerless>
+        <colgroup><col className="procurement-col-check"/><col className="procurement-col-product"/><col className="procurement-col-sku"/><col className="procurement-col-purpose"/><col className="procurement-col-quantity"/><col className="procurement-col-amount"/><col className="procurement-col-fulfillment"/></colgroup>
+        <TableHeader><TableRow><TableHead><Checkbox aria-label="全选当前视图（最多 100 行）" checked={allVisibleSelected} indeterminate={someVisibleSelected && !allVisibleSelected} disabled={busy || selectableVisibleLines.length === 0 || selectableVisibleLines.length > maximumBulkSelection} onCheckedChange={(checked) => setSelected(checked === true ? selectableVisibleLines.map((line) => line.id) : [])}/></TableHead><TableHead>商品与规格 / 采购单号</TableHead><TableHead>内部 SKU 关联</TableHead><TableHead>商品属性</TableHead><TableHead>数量</TableHead><TableHead>单价 / 净额</TableHead><TableHead>履约 / 状态</TableHead></TableRow></TableHeader>
         <TableBody>{groups.map(([orderCode, lines]) => {
           const order = lines[0]!
           const eligible = lines.filter((line) => line.purpose === 'unclassified' && line.orderStatus !== 'closed' && !line.sourceLineMissing && Number(line.receivedGoodQty) === 0)
@@ -529,17 +548,17 @@ export function ProcurementOrdersFeature({ organizationId, canEdit, canCreateCat
           const recommendationCandidateLines = lines.filter((line) => line.purpose === 'cross_border_stock' && line.orderStatus !== 'closed' && !line.skuId && Number(line.receivedGoodQty) === 0)
           const isOrderCollapsed = collapsedOrders.includes(orderCode)
           return <Fragment key={orderCode}>
-            <TableRow className="order-group bg-muted/40" data-testid="procurement-order-group" data-order-status={order.orderStatus} data-order-code={orderCode} data-collapsed={isOrderCollapsed ? 'true' : 'false'}>
-              <TableCell className="sticky left-0 z-20 bg-muted/40"><Checkbox aria-label={`选择订单 ${orderCode} 的可见行`} checked={orderAllSelected} indeterminate={orderSomeSelected && !orderAllSelected} disabled={busy || !canEdit || order.orderStatus === 'closed' || selectedOrderIds.length + selected.length - selectedOrderIds.filter((id) => selected.includes(id)).length > maximumBulkSelection} onCheckedChange={(checked) => setSelected((current) => checked === true ? [...new Set([...current, ...selectedOrderIds])] : current.filter((id) => !selectedOrderIds.includes(id)))}/></TableCell>
-              <TableCell colSpan={6} className="order-group-cell bg-muted/40" data-order-header={orderCode}>
+            <TableRow className="order-group bg-muted/40" data-row-kind="group" data-testid="procurement-order-group" data-order-status={order.orderStatus} data-order-code={orderCode} data-collapsed={isOrderCollapsed ? 'true' : 'false'}>
+              <TableCell className="sticky left-0 z-20 bg-muted/40" style={{ backgroundColor: 'color-mix(in srgb, var(--background), var(--foreground) 2.5%)' }}><Checkbox aria-label={`选择订单 ${orderCode} 的可见行`} checked={orderAllSelected} indeterminate={orderSomeSelected && !orderAllSelected} disabled={busy || !canEdit || order.orderStatus === 'closed' || selectedOrderIds.length + selected.length - selectedOrderIds.filter((id) => selected.includes(id)).length > maximumBulkSelection} onCheckedChange={(checked) => setSelected((current) => checked === true ? [...new Set([...current, ...selectedOrderIds])] : current.filter((id) => !selectedOrderIds.includes(id)))}/></TableCell>
+              <TableCell colSpan={6} className="order-group-cell bg-muted/40" style={{ backgroundColor: 'color-mix(in srgb, var(--background), var(--foreground) 2.5%)' }} data-order-header={orderCode}>
                 <div className="order-group-content" data-testid="procurement-order-group-content">
                   <div className="order-group-info text-sm" data-testid="procurement-order-group-info">
-                    <div className="order-group-meta-row order-group-primary-row">
+                    <div className="order-group-frozen-info" data-testid="procurement-order-group-frozen-info" style={{ backgroundColor: 'color-mix(in srgb, var(--background), var(--foreground) 2.5%)' }}>
                       <Button type="button" size="compact" variant="ghost" className="procurement-order-collapse-trigger" data-testid="procurement-order-collapse-trigger" data-order-code={orderCode} aria-expanded={!isOrderCollapsed} aria-label={isOrderCollapsed ? `展开订单 ${orderCode} 的 ${lines.length} 行` : `折叠订单 ${orderCode} 的 ${lines.length} 行`} onClick={() => toggleOrderCollapsed(orderCode)}><IconGlyph name="angle-down" className={`procurement-order-collapse-icon${isOrderCollapsed ? ' is-collapsed' : ''}`} /></Button>
-                      <strong className="order-group-code">{order.orderCode}</strong>
+                      <strong className="order-group-code" data-testid="procurement-order-code">{order.orderCode}</strong>
+                      <Badge variant={lines[0]!.lifecycleStatus === 'closed' ? 'secondary' : lines[0]!.lifecycleStatus === 'received' || lines[0]!.lifecycleStatus === 'successful' ? 'success' : 'info'} className="order-group-status">{lines[0]!.lifecycleStatus === 'closed' ? '已关闭' : lines[0]!.lifecycleStatus === 'received' ? '已收货' : lines[0]!.lifecycleStatus === 'successful' ? '交易成功' : order.sourceOrderStatus}</Badge>
                     </div>
                     <div className="order-group-meta-row order-group-secondary-row">
-                    <Badge variant={lines[0]!.lifecycleStatus === 'closed' ? 'secondary' : lines[0]!.lifecycleStatus === 'received' || lines[0]!.lifecycleStatus === 'successful' ? 'success' : 'info'} className="order-group-status">{lines[0]!.lifecycleStatus === 'closed' ? '已关闭' : lines[0]!.lifecycleStatus === 'received' ? '已收货' : lines[0]!.lifecycleStatus === 'successful' ? '交易成功' : order.sourceOrderStatus}</Badge>
                     <span className="order-group-time text-xs text-muted-foreground tabular-nums" data-testid="procurement-order-time" data-order-time={order.orderedAt ?? ''} title={orderTimeLabel ? `订单创建时间：${orderTimeLabel}` : '订单创建时间未记录'}>{orderTimeLabel || '时间未记录'}</span>
                     <Tooltip open={activeLogisticsTooltip === orderCode} onOpenChange={(open) => {
                       if (open) {
@@ -590,31 +609,27 @@ export function ProcurementOrdersFeature({ organizationId, canEdit, canCreateCat
             {!isOrderCollapsed && lines.map((line) => <TableRow key={line.id} data-testid="procurement-order-line" data-order-status={line.orderStatus} data-state={selected.includes(line.id) ? 'selected' : undefined} data-line-id={line.id} data-order-code={line.orderCode}>
               <TableCell className="sticky left-0 z-10 bg-background"><Checkbox aria-label={`选择订单 ${orderCode} 的行`} checked={selected.includes(line.id)} disabled={!canEdit || busy || line.sourceLineMissing || line.orderStatus === 'closed' || Number(line.receivedGoodQty) > 0 || (!selected.includes(line.id) && selected.length >= maximumBulkSelection)} onCheckedChange={(checked) => setSelected((current) => checked === true ? [...current, line.id] : current.filter((id) => id !== line.id))}/></TableCell>
               <TableCell className="bg-background"><div className="procurement-product-content min-w-0" data-testid="procurement-product-row-content"><div className="flex min-w-0 items-center gap-2"><strong className="block min-w-0 truncate" title={line.productTitle}>{displayProcurementTitle(line.productTitle)}</strong>{line.sourcePlatform === '1688' && /^\d{6,20}$/.test(line.externalProductId) && <a href={`https://detail.1688.com/offer/${line.externalProductId}.html`} target="_blank" rel="noreferrer" className="inline-flex shrink-0 rounded-md border px-2 py-0.5 text-xs text-muted-foreground no-underline hover:bg-muted hover:text-foreground">1688 ↗</a>}</div>{line.externalSpecText && <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground"><Badge className="procurement-spec-chip" variant="secondary">{procurementSpecLabel(line.externalSpecText)}</Badge></div>}</div></TableCell>
-              <TableCell className="text-right tabular-nums"><div className="procurement-quantity-content"><span data-testid="procurement-order-line-quantity" title={`精确数量：${line.orderedQty}`}>{formatProcurementQuantity(line.orderedQty)} {line.unitCode || '件'}</span>{sourceQuantityStatus(line) && <small className="procurement-quantity-subline" data-testid="procurement-source-quantity-status">{sourceQuantityStatus(line)}</small>}</div></TableCell>
-              <TableCell className={`procurement-amount-cell text-right tabular-nums ${line.sourceLineMissing ? 'opacity-50' : ''}`}><span className="procurement-amt-main block" data-testid="procurement-order-line-amount" title={`精确净额：${line.lineGoodsAmountNet}`}>{formatProcurementAmount(line.lineGoodsAmountNet)}</span><span className="procurement-amt-subline block text-xs leading-5 text-muted-foreground">{line.sourceLineMissing ? '来源已缺失 · 保留历史' : Number(line.lineGoodsAmountRaw) > Number(line.lineGoodsAmountNet) ? `原价 ${formatProcurementAmount(line.lineGoodsAmountRaw)} · 含优惠` : `单价 ${formatProcurementAmount(line.unitPriceRaw)}`}</span></TableCell>
-              <TableCell className="procurement-purpose-cell text-right"><div className="procurement-purpose-content">{line.sourceLineMissing ? <Badge variant="secondary">来源缺失 · 只读</Badge> : canEdit ? <PurposeSelect label={`第 ${line.externalLineId} 行用途`} value={line.purpose} disabled={busy || line.orderStatus === 'closed' || Number(line.receivedGoodQty) > 0} onChange={(purpose) => void mark([line.id], purpose)}/> : <Badge variant="secondary">{purposeLabels[line.purpose]}</Badge>}{line.suggestedPurpose && canEdit && !line.sourceLineMissing && line.orderStatus !== 'closed' && <Button type="button" size="compact" className="suggest-btn" disabled={busy} onClick={() => void mark([line.id], line.suggestedPurpose!)}>采纳：{purposeLabels[line.suggestedPurpose]} ✓</Button>}</div></TableCell>
               <TableCell className="procurement-sku-cell whitespace-normal text-center"><SkuAssociation line={line} recommendationStore={recommendationStore} canEdit={canEdit} busy={busy} onOpen={() => void openSku(line)} onConfirm={() => void confirmRecommendation(line)}/></TableCell>
-              <TableCell className="procurement-fulfillment-cell text-right"><div className="procurement-fulfillment-content grid justify-items-end gap-1"><PurposeStatus line={line}/><FulfillmentStatusBadge line={line}/>{line.sourceReceiptStatus && <span className="procurement-source-status-subline" data-testid="procurement-source-status">来源收货：{line.sourceReceiptStatus}</span>}{line.sourceReturnStatus && <span className="procurement-source-status-subline" data-testid="procurement-source-status">来源退货：{line.sourceReturnStatus}</span>}</div></TableCell>
+              <TableCell className="procurement-purpose-cell text-left"><div className="procurement-purpose-content">{line.sourceLineMissing ? <Badge variant="secondary">来源缺失 · 只读</Badge> : canEdit ? <PurposeSelect label={`第 ${line.externalLineId} 行用途`} value={line.purpose} disabled={busy || line.orderStatus === 'closed' || Number(line.receivedGoodQty) > 0} onChange={(purpose) => void mark([line.id], purpose)}/> : <Badge variant="secondary">{purposeLabels[line.purpose]}</Badge>}</div></TableCell>
+              <TableCell className="ozon-column-quantity text-right tabular-nums"><div className="procurement-quantity-content ozon-column-quantity"><span data-testid="procurement-order-line-quantity" title={`精确数量：${line.orderedQty}`}>{formatProcurementQuantity(line.orderedQty)} {line.unitCode || '件'}</span></div></TableCell>
+              <TableCell className={`procurement-amount-cell text-right tabular-nums ${line.sourceLineMissing ? 'opacity-50' : ''}`}><span className="procurement-amount-primary"><small>净额</small><strong className="procurement-amt-main" data-testid="procurement-order-line-amount" title={`精确净额：${line.lineGoodsAmountNet}`}>{formatProcurementAmount(line.lineGoodsAmountNet)}</strong></span><span className="procurement-amt-subline block text-xs leading-5 text-muted-foreground">{line.sourceLineMissing ? '来源已缺失 · 保留历史' : Number(line.lineGoodsAmountRaw) > Number(line.lineGoodsAmountNet) ? `原价 ${formatProcurementAmount(line.lineGoodsAmountRaw)} · 含优惠` : `单价 ${formatProcurementAmount(line.unitPriceRaw)}`}</span></TableCell>
+              <TableCell className="procurement-fulfillment-cell"><div className="procurement-fulfillment-content grid justify-items-center gap-1"><PurposeStatus line={line}/><FulfillmentStatusBadge line={line}/>{line.sourceReceiptStatus && <span className="procurement-source-status-subline" data-testid="procurement-source-status">来源收货：{line.sourceReceiptStatus}</span>}{line.sourceReturnStatus && <span className="procurement-source-status-subline" data-testid="procurement-source-status">来源退货：{line.sourceReturnStatus}</span>}</div></TableCell>
             </TableRow>)}
           </Fragment>
         })}</TableBody>
-      </Table></div>
+      </Table>
       </> : filter === 'received' && !hasActiveFilters ? <Empty data-testid="procurement-received-empty"><EmptyHeader><EmptyTitle>暂无已收货订单</EmptyTitle><EmptyDescription>当前没有符合条件的已收货采购订单。</EmptyDescription></EmptyHeader></Empty> : hasActiveFilters ? <Empty><EmptyHeader><EmptyTitle>筛选无匹配</EmptyTitle><EmptyDescription>当前筛选条件没有可展示的采购行，请调整条件或重置筛选。</EmptyDescription></EmptyHeader><EmptyContent><Button type="button" variant="outline" onClick={() => { const dates=initialDateRange();setKeyword('');setProductAttribute('all');setDateFrom(dates.dateFrom);setDateTo(dates.dateTo);setPage(1) }} size="compact">重置筛选</Button></EmptyContent></Empty> : <Empty><EmptyHeader><EmptyTitle>暂无采购单据</EmptyTitle><EmptyDescription>当前筛选条件下没有采购订单。</EmptyDescription></EmptyHeader>{canEdit && <EmptyContent data-testid="procurement-empty-actions"><Button type="button" onClick={() => void openProcurementDialog()} size="compact">1688订单导入</Button></EmptyContent>}</Empty>}
-      {result && <div className="sticky-list-footer" data-short-list={result.lines.length <= 6 ? 'true' : undefined}><StickyTableHorizontalProxy rootRef={tableFrameRef} label="采购单据表格横向滚动"/><ProcurementPaginationBar result={result} pageSize={pageSize} onPageChange={(nextPage) => setPage(nextPage)} onPageSizeChange={(nextPageSize) => { setPageSize(nextPageSize); setPage(1) }} /></div>}
-    </div>}
-    <Dialog open={importOpen} disablePointerDismissal onOpenChange={(open, details) => { if (!open && (dialogBusy || !['close-press', 'escape-key'].includes(details.reason))) { details.cancel(); return }; setImportOpen(open); if (!open) { purposeQueueRequestRef.current += 1; setQueueLoading(false); setQueueSelection([]); setQueueQuery(''); setQueuePage(1); setImportFeedback(null) } }}>
+    </TableFrame>}
+    <Dialog open={importOpen} disablePointerDismissal onOpenChange={(open, details) => { if (!open && (dialogBusy || !['close-press', 'escape-key'].includes(details.reason))) { details.cancel(); return }; setImportOpen(open); if (!open) { purposeQueueRequestRef.current += 1; setQueueLoading(false); setQueueSelection([]); setQueueQuery(''); setQueuePage(1) } }}>
       <DialogPopup data-dialog-mode={dialogMode} className="w-[min(1280px,calc(100vw-2rem))] max-sm:w-[calc(100vw-16px)] max-h-[min(86dvh,56rem)] max-w-none rounded-[14px] procurement-dialog-popup" closeProps={{ 'aria-label': '关闭 1688 订单导入与用途清单' }}>
         {dialogMode === 'queue' && <section className="flex min-h-0 flex-1 flex-col" data-testid="procurement-purpose-queue" data-loading={queueLoading} data-saving={busy}>
           <DialogHeader className="flex-row items-start justify-between gap-3 pr-16 max-sm:flex-wrap">
             <div className="min-w-0"><DialogTitle>待判定用途清单</DialogTitle><DialogDescription>共 {queueResult?.counts?.unclassifiedOrders ?? 0} 笔 1688 订单 · {queueResult?.counts?.unclassified ?? 0} 行待判定（完成用途判定后自动转入采购单据主列表）</DialogDescription></div>
-            {canEdit && queueHasRows && <Button type="button" size="compact" variant="outline" className="shrink-0" disabled={busy} onClick={() => { setImportSession((current) => current + 1); setDialogMode('import'); setImportFeedback(null) }}>导入1688</Button>}
+            {canEdit && queueHasRows && <Button type="button" size="compact" variant="outline" className="shrink-0" disabled={busy} onClick={() => { setImportSession((current) => current + 1); setDialogMode('import') }}>导入1688</Button>}
           </DialogHeader>
           <DialogPanel className="min-h-0 flex-1 overflow-auto" data-testid="procurement-purpose-queue-panel">
-            {importFeedback && <Alert role="status" variant={importFeedback.failedCount > 0 ? 'warning' : 'success'} className="mb-3" data-testid="procurement-import-result-notice"><AlertDescription>{importFeedback.failedCount > 0
-              ? `入库完成：新增 ${importFeedback.createdCount} 行、更新 ${importFeedback.updatedCount} 行、跳过 ${importFeedback.skippedCount} 行，另有 ${importFeedback.failedCount} 行校验失败已隔离（未入库）。`
-              : `入库完成：新增 ${importFeedback.createdCount} 行、更新 ${importFeedback.updatedCount} 行、重复跳过 ${importFeedback.skippedCount} 行。`}{(importFeedback.skippedClosedCount ?? 0) > 0 && <span className="mt-1 block">另有 {importFeedback.skippedClosedCount} 笔交易关闭订单已跳过，未入库。</span>}{importFeedback.supplierSummary?.supplierLinkAvailable && <span className="mt-1 block">新建供应商 {importFeedback.supplierSummary.createdSuppliers.length} 家；本次关联 {importFeedback.supplierSummary.linkedOrderCount} 笔订单；未匹配 {importFeedback.supplierSummary.unlinkedSupplierNames.length} 家。</span>}{importFeedback.missingExternalLineDetailCount > 0 && <span className="mt-1 block font-medium" data-testid="procurement-import-missing-line-detail-result-notice">{missingExternalLineDetailNotice(importFeedback.missingExternalLineDetailCount)}</span>}</AlertDescription></Alert>}
             <Input className="mb-3 w-full" aria-label="筛选待判定用途" placeholder="搜索订单号、商品或供应商" value={queueQuery} onChange={(event) => { setQueueQuery(event.target.value); setQueuePage(1); void loadPurposeQueue(event.target.value, 1) }} size="compact"/>
-            {queueLoading ? <LoadingStatus>正在读取待判定用途清单…</LoadingStatus> : queueResult?.lines.length ? <div id="procurement-purpose-queue-frame" className="table-frame procurement-purpose-queue-frame" data-testid="procurement-purpose-queue-frame"><Table className="procurement-purpose-queue-table ozon-pages-table min-w-[1040px] table-fixed" data-testid="procurement-purpose-queue-table">
+            {queueLoading ? <LoadingStatus>正在读取待判定用途清单…</LoadingStatus> : queueResult?.lines.length ? <TableFrame id="procurement-purpose-queue-frame" className="procurement-purpose-queue-frame" data-testid="procurement-purpose-queue-frame" columns={purposeQueueColumns} footer={<div className="procurement-purpose-queue-table-footer"><span>按明细行统计 · 每次批量判定最多 100 行</span><span>共 {queueResult?.pagination?.totalCount ?? 0} 行</span><TableScrollbar rootSelector="#procurement-purpose-queue-frame" label="待判定用途队列表横向滚动" /></div>}><Table className="procurement-purpose-queue-table ozon-column-purpose-queue ozon-pages-table" data-testid="procurement-purpose-queue-table" containerless>
               <colgroup><col className="procurement-queue-col-check"/><col className="procurement-queue-col-product"/><col className="procurement-queue-col-quantity"/><col className="procurement-queue-col-amount"/><col className="procurement-queue-col-purpose"/></colgroup>
               <TableHeader className="procurement-purpose-queue-header sticky top-0 z-30"><TableRow><TableHead className="sticky left-0 z-40 bg-background">{canEdit && <Checkbox aria-label="选择当前待判定页（最多 100 行）" checked={(queueResult?.lines.length ?? 0) > 0 && queueResult!.lines.every((line) => queueSelection.includes(line.id))} indeterminate={queueResult!.lines.some((line) => queueSelection.includes(line.id)) && !queueResult!.lines.every((line) => queueSelection.includes(line.id))} disabled={busy || (queueResult?.lines.length ?? 0) > maximumBulkSelection} onCheckedChange={(checked) => setQueueSelection(checked === true ? (queueResult?.lines ?? []).slice(0, maximumBulkSelection).map((line) => line.id) : [])}/>}</TableHead><TableHead>商品与规格 / 来源留档</TableHead><TableHead className="num">数量</TableHead><TableHead className="num">单价 / 净额</TableHead><TableHead className="text-right">用途判定</TableHead></TableRow></TableHeader>
               <TableBody>{purposeQueueGroups.map(([orderCode, lines]) => {
@@ -626,7 +641,7 @@ export function ProcurementOrdersFeature({ organizationId, canEdit, canCreateCat
                     <TableCell colSpan={4} className="procurement-purpose-order-cell"><div className="procurement-purpose-order-content"><div className="procurement-purpose-order-info"><strong className="procurement-purpose-order-code">{orderCode}</strong><span className="procurement-purpose-order-source">{first.sourcePlatform}单号 {first.externalOrderId}</span><span className="procurement-purpose-order-supplier" title={first.supplierName}>{first.supplierName}</span><Badge variant="info">{first.orderStatus === 'closed' ? '已关闭' : first.sourceOrderStatus}</Badge><Badge variant="secondary" className="tabular-nums">实付 {formatProcurementAmount(first.paidTotalAmount)}</Badge><span className="procurement-purpose-order-count">{lines.length} 条待判定</span></div>{canEdit && <div className="procurement-purpose-order-actions">{(['cross_border_stock','gift','consumable','personal_use'] as Purpose[]).map((purpose) => <Button key={purpose} type="button" size="compact" variant="outline" disabled={busy} onClick={() => void mark(lines.slice(0, maximumBulkSelection).map((line) => line.id), purpose)}>整单{purposeLabels[purpose]}</Button>)}</div>}</div></TableCell>
                   </TableRow>
                   {lines.map((line) => <TableRow key={line.id} className="procurement-purpose-queue-line" data-testid="procurement-purpose-queue-line" data-order-status={line.orderStatus} data-state={queueSelection.includes(line.id) ? 'selected' : undefined} data-order-code={line.orderCode} data-line-id={line.id}>
-                    <TableCell className="sticky left-0 z-10">{canEdit && <Checkbox aria-label={`选择 ${line.productTitle}`} checked={queueSelection.includes(line.id)} disabled={busy || (!queueSelection.includes(line.id) && queueSelection.length >= maximumBulkSelection)} onCheckedChange={(checked) => setQueueSelection((current) => checked === true ? [...new Set([...current, line.id])].slice(-maximumBulkSelection) : current.filter((id) => id !== line.id))}/>}</TableCell>
+                    <TableCell className="sticky left-0 z-10 ozon-column-select">{canEdit && <Checkbox aria-label={`选择 ${line.productTitle}`} checked={queueSelection.includes(line.id)} disabled={busy || (!queueSelection.includes(line.id) && queueSelection.length >= maximumBulkSelection)} onCheckedChange={(checked) => setQueueSelection((current) => checked === true ? [...new Set([...current, line.id])].slice(-maximumBulkSelection) : current.filter((id) => id !== line.id))}/>}</TableCell>
                     <TableCell className="procurement-purpose-product-cell whitespace-normal"><div className="procurement-purpose-product-content"><strong className="block truncate" title={line.productTitle}>{line.productTitle}</strong><span className="procurement-purpose-product-source">{line.externalSpecText ? procurementSpecLabel(line.externalSpecText) : '未记录规格'} · {externalProductLabel(line.sourcePlatform)} {line.externalProductId} · SKU {line.externalSkuId}</span></div></TableCell>
                     <TableCell className="text-right tabular-nums" data-testid="queue-quantity">{formatProcurementQuantity(line.orderedQty)} {line.unitCode || '件'}</TableCell>
                     <TableCell className="procurement-purpose-amount-cell text-right tabular-nums" data-testid="queue-amount"><strong>{formatProcurementAmount(line.lineGoodsAmountNet)}</strong><small className="procurement-purpose-amount-subline">单价 {formatProcurementAmount(line.unitPriceRaw)}</small></TableCell>
@@ -634,7 +649,7 @@ export function ProcurementOrdersFeature({ organizationId, canEdit, canCreateCat
                   </TableRow>)}
                 </Fragment>
               })}</TableBody>
-            </Table><div className="procurement-purpose-queue-table-footer"><span>按明细行统计 · 每次批量判定最多 100 行</span><span>共 {queueResult?.pagination?.totalCount ?? 0} 行</span></div><TableScrollbar rootSelector="#procurement-purpose-queue-frame" label="待判定用途队列表横向滚动"/></div> : <Empty><EmptyHeader><EmptyTitle>{(queueResult?.counts?.unclassified ?? 0) > 0 ? '没有匹配的待判定用途订单' : '当前没有可展示的待判定用途订单'}</EmptyTitle><EmptyDescription>{(queueResult?.counts?.unclassified ?? 0) > 0 ? '请调整订单号、商品或供应商关键词。' : '已关闭订单的待判定行会从队列隐藏，相关记录仍保留在存储中用于历史审计。'}</EmptyDescription></EmptyHeader><EmptyContent>{canEdit && <Button type="button" onClick={() => { setImportSession((current) => current + 1); setDialogMode('import'); setImportFeedback(null) }} size="compact">导入1688</Button>}<Button type="button" variant="outline" onClick={closeProcurementDialog} size="compact">返回主列表</Button></EmptyContent></Empty>}
+            </Table></TableFrame> : <Empty><EmptyHeader><EmptyTitle>{(queueResult?.counts?.unclassified ?? 0) > 0 ? '没有匹配的待判定用途订单' : '当前没有可展示的待判定用途订单'}</EmptyTitle><EmptyDescription>{(queueResult?.counts?.unclassified ?? 0) > 0 ? '请调整订单号、商品或供应商关键词。' : '已关闭订单的待判定行会从队列隐藏，相关记录仍保留在存储中用于历史审计。'}</EmptyDescription></EmptyHeader><EmptyContent>{canEdit && <Button type="button" onClick={() => { setImportSession((current) => current + 1); setDialogMode('import') }} size="compact">导入1688</Button>}<Button type="button" variant="outline" onClick={closeProcurementDialog} size="compact">返回主列表</Button></EmptyContent></Empty>}
           </DialogPanel>
           {queueHasRows && <DialogFooter className="flex-wrap" data-testid="procurement-purpose-queue-footer">
             <span className="mr-auto text-xs text-muted-foreground">已选 {queueSelection.length} 行（跨 {new Set((queueResult?.lines ?? []).filter((line) => queueSelection.includes(line.id)).map((line) => line.orderCode)).size} 单 · 每次最多 100 行）</span>
@@ -646,7 +661,7 @@ export function ProcurementOrdersFeature({ organizationId, canEdit, canCreateCat
             <Button type="button" size="compact" variant="outline" onClick={closeProcurementDialog}>关闭</Button>
           </DialogFooter>}
         </section>}
-        {dialogMode === 'import' && <Suspense fallback={<LoadingStatus>正在加载采购导入工作台…</LoadingStatus>}><ProcurementImportFeature key={importSession} organizationId={organizationId} canCreateSupplier={canCreateCatalog} showQueueReturn={dialogHasQueueContext} onReturnToQueue={() => setDialogMode('queue')} onBusyChange={setDialogBusy} onImportCommitted={async (stats) => { setImportFeedback(stats); await load(); if (isDesktopRuntime()) return; setQueuePage(1); setQueueQuery(''); await loadPurposeQueue('', 1); setDialogHasQueueContext(true); setDialogMode('queue') }} onClose={closeProcurementDialog}/></Suspense>}
+        {dialogMode === 'import' && <Suspense fallback={<LoadingStatus>正在加载采购导入工作台…</LoadingStatus>}><ProcurementImportFeature key={importSession} organizationId={organizationId} canCreateSupplier={canCreateCatalog} showQueueReturn={dialogHasQueueContext} onReturnToQueue={() => setDialogMode('queue')} onBusyChange={setDialogBusy} onImportCommitted={async (stats) => { const supplierSummary = stats.supplierSummary?.supplierLinkAvailable ? `新建供应商 ${stats.supplierSummary.createdSuppliers.length} 家，关联 ${stats.supplierSummary.linkedOrderCount} 笔订单。` : ''; const closedSummary = (stats.skippedClosedCount ?? 0) > 0 ? `另跳过 ${stats.skippedClosedCount} 笔交易关闭订单。` : ''; const missingDetailSummary = stats.missingExternalLineDetailCount > 0 ? missingExternalLineDetailNotice(stats.missingExternalLineDetailCount) : ''; toastManager.add({ title: stats.failedCount > 0 ? '采购导入部分完成' : '采购导入完成', description: `新增 ${stats.createdCount} 行、更新 ${stats.updatedCount} 行、跳过 ${stats.skippedCount} 行${stats.failedCount > 0 ? `、${stats.failedCount} 行校验失败已隔离` : ''}。${closedSummary}${supplierSummary}${missingDetailSummary}`, type: stats.failedCount > 0 ? 'warning' : 'success', priority: stats.failedCount > 0 ? 'high' : 'low' }); await load(); if (isDesktopRuntime()) return; setQueuePage(1); setQueueQuery(''); await loadPurposeQueue('', 1); setDialogHasQueueContext(true); setDialogMode('queue') }} onClose={closeProcurementDialog}/></Suspense>}
       </DialogPopup>
     </Dialog>
     <ProcurementSkuLinkModal
@@ -707,8 +722,7 @@ export function ProcurementOrdersFeature({ organizationId, canEdit, canCreateCat
         </DialogHeader>
         <DialogPanel className="procurement-dialog-panel" data-testid="procurement-memory-manager">
           <div className="memory-search-row"><Input aria-label="搜索映射记忆" placeholder="搜索供应商、ID 或 SKU" value={memoryQuery} onChange={(event) => setMemoryQuery(event.target.value)} size="compact" /><Button type="button" variant="outline" onClick={() => void loadMemories().catch((cause) => setError(cause instanceof Error ? cause.message : '映射记忆读取失败。'))} size="compact">搜索</Button></div>
-          <div className="table-frame memory-table-frame" data-testid="procurement-memory-table-frame" ref={memoryTableFrameRef}>
-            <div className="memory-table-scroll"><Table className="memory-table" data-testid="procurement-memory-table">
+          <TableFrame className="memory-table-frame" data-testid="procurement-memory-table-frame" ref={memoryTableFrameRef} columns={memoryTableColumns} footer={<TableScrollbar rootRef={memoryTableFrameRef} label="映射记忆管理表横向滚动" />}><Table className="memory-table ozon-column-memory" data-testid="procurement-memory-table" containerless>
               <colgroup><col className="memory-col-supplier" /><col className="memory-col-source" /><col className="memory-col-sku" /><col className="memory-col-hits" /><col className="memory-col-status" /><col className="memory-col-actions" /></colgroup>
               <TableHeader><TableRow><TableHead>供应商</TableHead><TableHead>平台商品 / SKU ID</TableHead><TableHead>内部 SKU</TableHead><TableHead className="text-right">命中次数</TableHead><TableHead>状态</TableHead><TableHead>操作</TableHead></TableRow></TableHeader>
               <TableBody>{memories.map((memory) => <TableRow key={memory.id}>
@@ -719,8 +733,7 @@ export function ProcurementOrdersFeature({ organizationId, canEdit, canCreateCat
                 <TableCell>{memory.status === 'active' ? <Badge variant="success">生效中</Badge> : <Badge variant="secondary">已停用</Badge>}</TableCell>
                 <TableCell><Button type="button" size="compact" variant="outline" disabled={!canEdit || memory.status !== 'active'} onClick={() => void deactivateMemory(memory.id)}>停用</Button></TableCell>
               </TableRow>)}</TableBody>
-            </Table></div><TableScrollbar rootRef={memoryTableFrameRef} label="映射记忆管理表横向滚动" />
-          </div>
+            </Table></TableFrame>
         </DialogPanel>
         <DialogFooter className="procurement-dialog-footer" data-testid="procurement-memory-footer">
           <p className="procurement-dialog-footer-hint">停用需要 purchase.edit 权限并保留组织审计记录。</p>
@@ -787,21 +800,6 @@ function PurposeStatus({ line }: { line: Line }) {
   if (line.purpose === 'consumable') return <Badge variant="purple">耗材 · 运营费用</Badge>
   if (line.purpose === 'personal_use') return <Badge variant="secondary">自用归档</Badge>
   return <Badge variant="info">跨境备货</Badge>
-}
-
-/** 仅当来源快照字段明确时显示来源实收或退货数量，未知状态不从内部账本推断。 */
-function sourceQuantityStatus(line: Line) {
-  const unit = line.unitCode || '件'
-  const details: string[] = []
-  if (line.sourceIsReceived === false) details.push('来源未收货')
-  if (line.sourceIsReceived === true) details.push(line.actualReceivedQty === null
-    ? '来源已收货，数量未知'
-    : `来源实收 ${formatProcurementQuantity(line.actualReceivedQty)} ${unit}`)
-  if (line.sourceIsReturned === true) details.push(line.sourceReturnedQty === null
-    ? '来源退货数量未知'
-    : `来源退货 ${formatProcurementQuantity(line.sourceReturnedQty)} ${unit}`)
-  if (line.sourceIsReturned === false) details.push('来源未退货')
-  return details.join(' · ')
 }
 
 function procurementReturnBadgeForLine(line: Line) {

@@ -1,3 +1,4 @@
+import { userFacingError } from '@/lib/user-facing-error'
 import { useCallback, useEffect, useId, useRef, useState, type PointerEvent } from 'react'
 import { ChevronLeftIcon, ChevronRightIcon, CopyIcon, TriangleAlertIcon } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -13,6 +14,7 @@ import { Popover, PopoverDescription, PopoverPopup, PopoverTitle, PopoverTrigger
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { toastManager } from '@/components/ui/toast'
+import { TableFrame } from '@/components/table-frame/table-frame'
 import { createClientId } from '@/lib/client-id'
 import { invoke, isDesktopMode, isDesktopRuntime } from '@/lib/ipc-client'
 import { StickyTableHorizontalProxy } from '../ozon-shared/sticky-table-horizontal-proxy'
@@ -122,7 +124,6 @@ function notify(title: string, description: string, type: 'success' | 'error') {
 
 function errorText(error: unknown) {
   const code = error instanceof Error ? error.message : 'request_failed'
-  if (code.startsWith('desktop_upstream_error:')) return code.slice('desktop_upstream_error:'.length)
   return ({
     not_found: isDesktopMode() ? '门店或商品不可用，请刷新当前门店数据。' : '门店或商品不可用，请刷新当前组织数据。',
     not_authorized: '当前组织成员无权访问该数据。',
@@ -134,7 +135,7 @@ function errorText(error: unknown) {
     ozon_products_invalid_response: 'Ozon 返回结构不符合已核实的清单字段要求。',
     ozon_products_sync_in_progress: '这个同步请求仍在处理中，请刷新同步状态。',
     ozon_metrics_partial: '基础商品清单已完成，部分指标来源未完成；请查看指标状态。',
-  } as Record<string, string>)[code] ?? '操作未完成，请稍后重试。'
+  } as Record<string, string>)[code] ?? userFacingError(error, '操作未完成，请稍后重试。')
 }
 
 function dateLabel(value: string | null) {
@@ -527,7 +528,6 @@ export function OzonOnlineProductsFeature({ organizationId, onOpenDesktopSetting
   const productLoadRequestRef = useRef(0)
   const skuQueryRequestRef = useRef(0)
   const productsTableFrameRef = useRef<HTMLDivElement>(null)
-  const productsTableBodyScrollRef = useRef<HTMLDivElement>(null)
   const [skuId, setSkuId] = useState('')
   const [savingMap, setSavingMap] = useState(false)
   const [galleryProduct, setGalleryProduct] = useState<Product | null>(null)
@@ -584,7 +584,6 @@ export function OzonOnlineProductsFeature({ organizationId, onOpenDesktopSetting
       if (requestId !== productLoadRequestRef.current) return
       setNextCursor(null)
       setProductsError(errorText(error))
-      notify('商品列表读取失败', errorText(error), 'error')
     } finally {
       if (requestId === productLoadRequestRef.current) setLoadingProducts(false)
     }
@@ -670,7 +669,6 @@ export function OzonOnlineProductsFeature({ organizationId, onOpenDesktopSetting
       setSkus([])
       const message = errorText(error)
       setSkuQueryError(message)
-      notify('商品SKU 查询失败', message, 'error')
     } finally {
       if (requestId === skuQueryRequestRef.current) setLoadingSkus(false)
     }
@@ -784,6 +782,11 @@ export function OzonOnlineProductsFeature({ organizationId, onOpenDesktopSetting
     <col className="ozon-column-reviews" /><col className="ozon-column-rating" /><col className="ozon-column-content-rating" />
     <col className="ozon-column-volume-weight" /><col className="ozon-column-created-at" /><col className="ozon-column-actions" />
   </colgroup>
+  const productTableAlignment = [
+    { align: 'left', role: 'text', frozen: true }, { align: 'left', role: 'text', frozen: true, frozenLast: true }, { align: 'center', role: 'text' }, { align: 'left', role: 'text' },
+    { align: 'right', role: 'price' }, { align: 'right', role: 'numeric' }, { align: 'right', role: 'numeric' }, { align: 'right', role: 'numeric' },
+    { align: 'right', role: 'numeric' }, { align: 'right', role: 'numeric' }, { align: 'left', role: 'text' }, { align: 'center', role: 'actions' },
+  ] as const
 
   if (loading) return <section className="ozon-products-page ozon-page" data-testid="ozon-products-workbench" aria-label="Ozon 在线商品"><h1 className="sr-only">在线商品</h1><LoadingStatus>{isDesktopMode() ? '正在读取当前门店的 Ozon 数据…' : '正在读取当前组织的 Ozon 门店…'}</LoadingStatus></section>
 
@@ -834,47 +837,7 @@ export function OzonOnlineProductsFeature({ organizationId, onOpenDesktopSetting
         {run?.status === 'failed' && <p role="status" className="ozon-sync-note">同步未完成。已有商品和关联保持不变；错误类别：{run.errorCategory ?? '未知'}。</p>}
         {!store.credentialsConfigured && <p role="status" className="ozon-sync-note">此门店尚无可用凭据，请前往桌面设置添加连接信息。</p>}
         {productsError && <p role="alert" className="ozon-products-error">商品列表读取失败：{productsError} <Button variant="outline" size="compact" type="button" disabled={loadingProducts} onClick={() => void loadProducts(store.id, cursor)}>重新读取</Button></p>}
-        <div className="ozon-table-frame ozon-pages-table-frame" aria-busy={loadingProducts} ref={productsTableFrameRef}>
-          {loadingProducts && <div className="ozon-table-loading-overlay"><LoadingStatus>正在读取商品清单…</LoadingStatus></div>}
-          <div className="ozon-products-table-region">
-            <div className="ozon-products-table-sticky-header" data-testid="ozon-products-sticky-header"><Table aria-label="Ozon 商品清单表头" className="ozon-products-table ozon-pages-table" data-horizontal-sync-table>
-              {productTableColumns}
-              <TableHeader><TableRow>
-                <TableHead className="ozon-sticky-name">商品名称</TableHead><TableHead className="ozon-sticky-code">商品编码</TableHead><TableHead className="ozon-sticky-status">商品状态</TableHead>
-                <TableHead>商品SKU</TableHead><TableHead>价格信息</TableHead><TableHead className="num">rFBS库存</TableHead><TableHead>评价</TableHead><TableHead>评级</TableHead><TableHead>内容评级</TableHead><TableHead>体积重量</TableHead><TableHead>创建日期</TableHead><TableHead>操作</TableHead>
-              </TableRow></TableHeader>
-            </Table></div>
-            <div className="ozon-products-table-body-scroll" data-testid="ozon-products-table-scroll" ref={productsTableBodyScrollRef} tabIndex={0} aria-label="在线商品表格滚动区">
-              <Table aria-label="Ozon 商品清单" className="ozon-products-table ozon-pages-table" data-horizontal-sync-table>
-                {productTableColumns}
-                <TableBody>
-                  {products.map((item) => <TableRow className="ozon-product-row" key={item.id}>
-                <TableCell className="ozon-sticky-name"><div className="ozon-product-name-cell">
-                  {(item.primaryImageUrl ?? item.imageUrls[0] ?? item.localImageProductId) ? <button className="ozon-image-button" type="button" aria-label={`查看 ${item.title ?? item.offerId} 的商品图片`} onClick={() => openGallery(item)}><CachedProductImage productId={item.localImageProductId} src={item.primaryImageUrl ?? item.imageUrls[0] ?? null} /></button> : <div className="ozon-image-placeholder" aria-label="暂无商品主图">图</div>}
-                  <button className="ozon-product-name-trigger" type="button" aria-label={`查看商品 ${item.title ?? item.offerId} 详情`} title={`查看商品 ${item.title ?? item.offerId} 详情`} onClick={() => openGallery(item)}><span className="ozon-product-name-trigger-label">{item.title || item.offerId || '—'}</span></button>
-                </div></TableCell>
-                <TableCell className="ozon-sticky-code"><div className="ozon-code-cell"><span>货号：{item.offerId}</span><span>SKU：{item.ozonSku ?? '—'}</span></div></TableCell>
-                <TableCell className="ozon-sticky-status"><div className="ozon-status-cell"><Badge variant={statusVariant(item.status)}>{statusLabel(item.status)}</Badge></div></TableCell>
-                <TableCell>{item.linkedSku ? <span>{item.linkedSku.productName}<small className="ozon-subline">{item.linkedSku.code}</small></span> : '未关联'}</TableCell>
-                <TableCell><div className="ozon-price-metrics">
-                  <div className="ozon-price-metric" data-testid="ozon-price-marketing-seller-price"><span>卖家营销价：</span><OzonMetricCell product={item} source="marketingSellerPrice" value={priceMetricLabel(item.priceMetrics.marketingSellerPrice)} /></div>
-                  <div className="ozon-price-metric" data-testid="ozon-price-min-price"><span>最低价：</span><OzonMetricCell product={item} source="minPrice" value={priceMetricLabel(item.priceMetrics.minPrice)} /></div>
-                  <div className="ozon-price-metric" data-testid="ozon-price-product-price"><span>商品价格：</span><OzonMetricCell product={item} source="productPrice" value={priceMetricLabel(item.priceMetrics.price)} /></div>
-                </div></TableCell>
-                <TableCell className="num"><OzonMetricCell product={item} source="rfbsStock" value={item.rfbsStock !== null ? integerQuantityLabel(item.rfbsStock) : '—'} /></TableCell>
-                <TableCell><div className="ozon-metric-cell ozon-centered-metric-cell" data-testid="ozon-reviews-count"><span>{item.reviewCount !== null ? integerQuantityLabel(String(item.reviewCount)) : '—'}</span></div></TableCell>
-                <TableCell><div className="ozon-metric-cell ozon-centered-metric-cell"><span>{item.rating ?? '—'}</span></div></TableCell>
-                <TableCell><div className="ozon-metric-cell ozon-centered-metric-cell"><span>{item.contentRating ?? '—'}</span></div></TableCell>
-                <TableCell><OzonMetricCell product={item} source="volumeWeight" value={item.volumeWeightValue !== null && item.volumeWeightUnit ? `${exactDecimalLabel(item.volumeWeightValue)} ${item.volumeWeightUnit}` : '—'} /></TableCell>
-                <TableCell className="ozon-created-date-cell">{dateLabel(item.sourceCreatedAt)}</TableCell><TableCell><div className="ozon-action-cell"><Button type="button" variant="outline" size="compact" onClick={() => { setSelected(item); setSkuId(item.linkedSku?.id ?? ''); setSkuQuery('') }}>{item.linkedSku ? '查看/修改' : '关联 SKU'}</Button></div></TableCell>
-                  </TableRow>)}
-                  {!products.length && !loadingProducts && !productsError && <TableRow className="ozon-products-empty-row" data-testid="ozon-products-empty-row"><TableCell colSpan={12}><div className="ozon-products-empty">当前页没有符合条件的商品。首次使用请点击“同步商品”。</div></TableCell></TableRow>}
-                </TableBody>
-              </Table>
-            </div>
-          </div>
-        </div>
-        <div className="sticky-list-footer" data-short-list={products.length <= 6 ? 'true' : undefined}><StickyTableHorizontalProxy rootRef={productsTableFrameRef} label="在线商品表格横向滚动"/><PaginationBar aria-label="在线商品列表分页" className="ozon-pagination ozon-pagination-bar">
+        <TableFrame columns={productTableAlignment} className="ozon-table-frame ozon-pages-table-frame" aria-busy={loadingProducts} ref={productsTableFrameRef} footer={<div className="sticky-list-footer" data-short-list={products.length <= 6 ? 'true' : undefined}><StickyTableHorizontalProxy rootRef={productsTableFrameRef} label="在线商品表格横向滚动" empty={!products.length && !loadingProducts && !productsError}/><PaginationBar aria-label="在线商品列表分页" className="ozon-pagination ozon-pagination-bar">
           <div className="ozon-pagination-start">
             <div className="ozon-page-size-control">
               <span className="ozon-page-size-label">每页</span>
@@ -899,7 +862,39 @@ export function OzonOnlineProductsFeature({ organizationId, onOpenDesktopSetting
             {run?.status === 'running' && <p role="status" className="ozon-sync-note ozon-sync-progress">商品同步进行中：已处理 {run.pageCount} 页、{run.itemCount} 条商品。</p>}
             <span className="ozon-pagination-range">第 {rangeStart}–{rangeEnd} 条，共 {totalCount} 条</span>
           </div>
-        </PaginationBar></div>
+        </PaginationBar></div>}>
+          {loadingProducts && <div className="ozon-table-loading-overlay"><LoadingStatus>正在读取商品清单…</LoadingStatus></div>}
+          <Table aria-label="Ozon 商品清单" className="ozon-products-table ozon-pages-table" containerless data-horizontal-sync-table>
+                {productTableColumns}
+                <TableHeader><TableRow>
+                  <TableHead className="ozon-sticky-name">商品名称</TableHead><TableHead className="ozon-sticky-code">商品编码</TableHead><TableHead className="ozon-status-col">商品状态</TableHead>
+                  <TableHead>商品SKU</TableHead><TableHead className="num ozon-price-col">价格信息</TableHead><TableHead className="num">rFBS库存</TableHead><TableHead>评价</TableHead><TableHead>评级</TableHead><TableHead>内容评级</TableHead><TableHead>体积重量</TableHead><TableHead>创建日期</TableHead><TableHead>操作</TableHead>
+                </TableRow></TableHeader>
+                <TableBody>
+                  {products.map((item) => <TableRow className="ozon-product-row" key={item.id}>
+                <TableCell className="ozon-sticky-name"><div className="ozon-product-name-cell">
+                  {(item.primaryImageUrl ?? item.imageUrls[0] ?? item.localImageProductId) ? <button className="ozon-image-button" type="button" aria-label={`查看 ${item.title ?? item.offerId} 的商品图片`} onClick={() => openGallery(item)}><CachedProductImage productId={item.localImageProductId} src={item.primaryImageUrl ?? item.imageUrls[0] ?? null} /></button> : <div className="ozon-image-placeholder" aria-label="暂无商品主图">图</div>}
+                  <button className="ozon-product-name-trigger" type="button" aria-label={`查看商品 ${item.title ?? item.offerId} 详情`} title={`查看商品 ${item.title ?? item.offerId} 详情`} onClick={() => openGallery(item)}><span className="ozon-product-name-trigger-label">{item.title || item.offerId || '—'}</span></button>
+                </div></TableCell>
+                <TableCell className="ozon-sticky-code"><div className="ozon-code-cell"><span>货号：{item.offerId}</span><span>SKU：{item.ozonSku ?? '—'}</span></div></TableCell>
+                <TableCell className="ozon-status-col"><div className="ozon-status-cell"><Badge variant={statusVariant(item.status)}>{statusLabel(item.status)}</Badge></div></TableCell>
+                <TableCell>{item.linkedSku ? <span>{item.linkedSku.productName}<small className="ozon-subline">{item.linkedSku.code}</small></span> : '未关联'}</TableCell>
+                <TableCell className="ozon-price-col"><div className="ozon-price-metrics">
+                  <div className="ozon-price-metric" data-testid="ozon-price-marketing-seller-price"><span>卖家营销价：</span><OzonMetricCell product={item} source="marketingSellerPrice" value={priceMetricLabel(item.priceMetrics.marketingSellerPrice)} /></div>
+                  <div className="ozon-price-metric" data-testid="ozon-price-min-price"><span>最低价：</span><OzonMetricCell product={item} source="minPrice" value={priceMetricLabel(item.priceMetrics.minPrice)} /></div>
+                  <div className="ozon-price-metric" data-testid="ozon-price-product-price"><span>商品价格：</span><OzonMetricCell product={item} source="productPrice" value={priceMetricLabel(item.priceMetrics.price)} /></div>
+                </div></TableCell>
+                <TableCell className="num"><OzonMetricCell product={item} source="rfbsStock" value={item.rfbsStock !== null ? integerQuantityLabel(item.rfbsStock) : '—'} /></TableCell>
+                <TableCell><div className="ozon-metric-cell ozon-centered-metric-cell" data-testid="ozon-reviews-count"><span>{item.reviewCount !== null ? integerQuantityLabel(String(item.reviewCount)) : '—'}</span></div></TableCell>
+                <TableCell><div className="ozon-metric-cell ozon-centered-metric-cell"><span>{item.rating ?? '—'}</span></div></TableCell>
+                <TableCell><div className="ozon-metric-cell ozon-centered-metric-cell"><span>{item.contentRating ?? '—'}</span></div></TableCell>
+                <TableCell><OzonMetricCell product={item} source="volumeWeight" value={item.volumeWeightValue !== null && item.volumeWeightUnit ? `${exactDecimalLabel(item.volumeWeightValue)} ${item.volumeWeightUnit}` : '—'} /></TableCell>
+                <TableCell className="ozon-created-date-cell">{dateLabel(item.sourceCreatedAt)}</TableCell><TableCell><div className="ozon-action-cell"><Button type="button" variant="outline" size="compact" onClick={() => { setSelected(item); setSkuId(item.linkedSku?.id ?? ''); setSkuQuery('') }}>{item.linkedSku ? '查看/修改' : '关联 SKU'}</Button></div></TableCell>
+                  </TableRow>)}
+                  {!products.length && !loadingProducts && !productsError && <TableRow className="ozon-products-empty-row" data-testid="ozon-products-empty-row"><TableCell colSpan={12}><div className="ozon-products-empty">当前页没有符合条件的商品。首次使用请点击“同步商品”。</div></TableCell></TableRow>}
+                </TableBody>
+              </Table>
+        </TableFrame>
       </>}
     </> : null}
 

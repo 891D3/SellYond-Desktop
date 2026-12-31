@@ -190,73 +190,26 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* 表格帧保留容器查询，冻结列按窄容器规则取消。 */
-.ozon-orders-table-frame {
-  container-type: inline-size;
-  container-name: ozon-orders-frame;
-  overflow: visible;
-  border-radius: var(--ozon-radius-frame);
-  isolation: isolate;
-}
-.ozon-orders-table-frame.ozon-pages-table-frame { overflow: visible; }
-
-.dark .ozon-orders-page {
-  --ozon-surface: #111111;
-}
-
-.ozon-orders-table-body-scroll {
-  min-width: 0;
-}
-
-.ozon-orders-table-body-scroll [data-slot='table-container'] {
-  max-height: none;
-  min-height: 0;
-  overflow: clip;
-  scrollbar-width: none;
-  overscroll-behavior-inline: contain;
-}
-
-.ozon-orders-table-sticky-header { position: sticky; z-index: 30; top: -24px; overflow: clip; border-bottom: 1px solid var(--ozon-border); background: var(--ozon-surface); }
-.ozon-orders-table-sticky-header [data-slot='table-container'] { overflow: clip; scrollbar-width: none; }
-
-.ozon-orders-table-body-scroll :is(button, a, input, select, [tabindex]) {
-  scroll-margin-top: 104px;
-}
-
-@media (max-width: 850px) {
-  .ozon-orders-table-body-scroll :is(button, a, input, select, [tabindex]) {
-    scroll-margin-top: 100px;
-  }
-}
-
+/* 订单页只声明业务列宽与内容布局；TableFrame 统一管理横滚、表头、冻结列和页脚。 */
 .ozon-orders-table {
   width: 100%;
-  min-width: 1095px;
+  min-width: 1300px;
   table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
 }
 .ozon-orders-table tbody tr:last-child td { border-bottom: 1px solid var(--border); }
-
 .ozon-orders-table th,
-.ozon-orders-table td {
-  vertical-align: middle;
-}
-
+.ozon-orders-table td { vertical-align: middle; }
 .ozon-orders-table thead th {
-  position: sticky;
-  z-index: 3;
-  top: 0;
-  border-bottom: 1px solid var(--ozon-border);
-  background: var(--ozon-surface);
+  height: 40px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-subtle);
   white-space: nowrap;
 }
-
-table.ozon-orders-table[data-slot='table'] thead th.ozon-order-sticky-id,
-table.ozon-orders-table[data-slot='table'] thead th.ozon-order-sticky-product {
-  z-index: 5;
-}
-
 .ozon-orders-table td {
-  /* 48×64 缩略图 + 上下 6px 内边距形成 88px 普通行；内容超出时表格自然增高。 */
+  /* 48×64 缩略图与上下各 6px 内边距组成 88px 常规行。 */
   height: 88px;
   padding: 6px 12px;
   font-size: 13px;
@@ -264,192 +217,32 @@ table.ozon-orders-table[data-slot='table'] thead th.ozon-order-sticky-product {
   overflow-wrap: anywhere;
   white-space: normal;
 }
-
-/* 列宽定义与原实现保持逐列一致。 */
-.ozon-orders-table .ozon-orders-column-id { width: 170px; }
-.ozon-orders-table .ozon-orders-column-product { width: calc(100% - 835px); min-width: 260px; }
-.ozon-orders-table .ozon-orders-column-status { width: 100px; }
-.ozon-orders-table .ozon-orders-column-money {
-  width: 85px;
-}
-.ozon-orders-table .ozon-orders-column-delivery { width: 200px; }
-.ozon-orders-table .ozon-orders-column-time { width: 160px; }
-.ozon-orders-table .ozon-orders-column-actions { width: 120px; }
-.ozon-orders-table :is(th, td):last-child { padding-right: 24px; }
-.ozon-orders-table th:nth-child(4) {
-  padding-inline: 0.5rem;
-  text-align: right;
-  white-space: nowrap;
-}
-
-.ozon-orders-table thead tr > th:last-child {
-  padding-right: 24px;
-  text-align: right;
-}
-
-.ozon-order-actions-cell {
+.ozon-orders-table .ozon-orders-column-id { width: 200px; }
+.ozon-orders-table .ozon-orders-column-product { width: calc(100% - 1020px); min-width: 280px; }
+.ozon-orders-table .ozon-orders-column-status { width: 150px; }
+.ozon-orders-table .ozon-orders-column-money { width: 110px; }
+.ozon-orders-table .ozon-orders-column-delivery { width: 180px; }
+.ozon-orders-table .ozon-orders-column-time { width: 210px; white-space: nowrap; }
+.ozon-orders-table .ozon-orders-column-actions { width: 170px; }
+.ozon-orders-table :is(th, td):last-child { padding-inline: 12px; }
+.ozon-order-status-cell {
   display: grid;
+  width: 100%;
   min-width: 0;
-  justify-items: end;
-  gap: 4px;
+  justify-items: center;
+  text-align: center;
 }
-
-.ozon-order-action-button {
-  box-sizing: border-box;
-  width: 88px;
-  min-width: 88px;
-  height: 32px;
-  min-height: 32px;
-  padding-inline: 6px;
-  white-space: nowrap;
-}
-
-.ozon-label-unavailable-note {
-  margin-bottom: 8px;
-}
-
-.ozon-label-print-action {
-  display: inline-flex;
-  flex: 0 0 auto;
+.ozon-order-actions-cell {
+  display: flex;
+  width: 100%;
+  min-width: 0;
   align-items: center;
-  gap: 4px;
-  height: 40px;
-}
-
-.ozon-label-print-indicator {
-  display: grid;
-  /* 图标槽与 16px 勾号同宽，避免 SVG 的最小内容撑开 12px 隐式网格轨道造成偏心。 */
-  flex: 0 0 16px;
-  width: 16px;
-  height: 40px;
-  place-items: center;
-}
-
-.ozon-label-print-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 9999px;
-  background: var(--success);
-}
-
-.ozon-label-print-check {
-  width: 16px;
-  height: 16px;
-  color: var(--muted-foreground);
-  stroke-width: 3;
-}
-
-
-.ozon-label-selection-toolbar { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0 1.5rem 0.75rem; }
-.ozon-label-selection-toolbar p,
-.ozon-label-count { margin: 0; color: var(--ozon-muted); font-size: 12px; }
-.ozon-label-candidates-table { min-width: 0; }
-.ozon-label-candidates-mobile { display: none; }
-.ozon-label-candidate-card { display: flex; min-width: 0; align-items: flex-start; gap: 0.75rem; border-bottom: 1px solid var(--border); padding: 0.75rem 0; }
-.ozon-label-candidate-copy { display: grid; min-width: 0; gap: 0.25rem; overflow-wrap: anywhere; }
-.ozon-label-candidate-copy small { color: var(--ozon-muted); }
-.ozon-label-limit-notice { margin: 0 1.5rem 0.75rem; font-size: 12px; }
-/* 弹窗内的标签提示：批量弹窗中替换列表上方的错误提示，左右与页面内边距对齐。 */
-.ozon-label-alert { margin: 0 1.5rem 0.75rem; }
-.ozon-label-footer { flex-direction: row; align-items: center; justify-content: space-between; }
-.ozon-label-footer-actions { display: flex; align-items: center; gap: 0.5rem; }
-
-.ozon-orders-table th:first-child,
-.ozon-orders-table td:first-child {
-  text-align: left;
-}
-
-.ozon-orders-table tbody .ozon-order-row {
-  border-bottom: 1px solid var(--ozon-border-soft);
-}
-
-.ozon-orders-table-frame .ozon-orders-table [data-slot='table-body'] [data-slot='table-row'].ozon-order-row:last-child {
-  border-bottom: 1px solid var(--ozon-border);
-}
-
-.ozon-orders-table td small {
-  display: block;
-  margin-top: 0.3rem;
-  color: var(--ozon-muted);
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
-
-.ozon-orders-table td > :first-child { margin-top: 0; }
-.ozon-orders-table td > :last-child { margin-bottom: 0; }
-.ozon-orders-table td .ozon-order-number { margin-top: 0.25rem; font-variant-numeric: tabular-nums; line-height: 1.35; }
-.ozon-orders-table td .ozon-order-fulfillment { margin-top: 0.15rem; line-height: 1.35; }
-.ozon-orders-table td .ozon-order-destination { margin-top: 0.3rem; }
-.ozon-orders-table td .ozon-order-tracking { margin-top: 0.3rem; font-variant-numeric: tabular-nums; }
-.ozon-orders-table td .ozon-order-product-sku { margin-top: 0; font-variant-numeric: tabular-nums; }
-.ozon-order-meta-label { display: inline-block; }
-.ozon-order-id-value { display: inline-block; }
-.ozon-order-date-token { white-space: nowrap; font-variant-numeric: tabular-nums; }
-
-/* 冻结前两列：表头 z-index 4、正文 z-index 2；偏移与冻结宽度保持不变。 */
-.ozon-orders-table :is(.ozon-order-sticky-id, .ozon-order-sticky-product),
-.ozon-orders-table-header :is(.ozon-order-sticky-id, .ozon-order-sticky-product) {
-  position: sticky;
-  z-index: 2;
-  background: var(--background);
-}
-.ozon-orders-table-header thead .ozon-order-sticky-id,
-.ozon-orders-table-header thead .ozon-order-sticky-product {
-  z-index: 4;
-  background: var(--ozon-surface);
-}
-.ozon-orders-table-header thead th:nth-child(n + 3) {
-  position: relative;
-  z-index: 1;
-  background: var(--ozon-surface);
-}
-.ozon-orders-table :is(.ozon-order-sticky-id),
-.ozon-orders-table-header :is(.ozon-order-sticky-id) {
-  left: 0;
-  padding-inline: 0.75rem;
-}
-.ozon-orders-table :is(.ozon-order-sticky-product),
-.ozon-orders-table-header :is(.ozon-order-sticky-product) {
-  left: 170px;
-  box-shadow: inset -1px 0 0 var(--ozon-border);
-}
-.ozon-orders-table :is(.ozon-order-sticky-id, .ozon-order-sticky-product) {
-  transform: translateX(var(--table-horizontal-offset, 0px));
-}
-.dark .ozon-orders-table :is(.ozon-order-sticky-product),
-.dark .ozon-orders-table-header :is(.ozon-order-sticky-product) {
-  box-shadow: inset -1px 0 0 var(--ozon-border);
-}
-.ozon-orders-table tbody .ozon-order-row:hover > [data-slot='table-cell'] {
-  background-color: var(--ozon-row-hover);
-}
-.ozon-orders-table tbody .ozon-order-row.is-selected > [data-slot='table-cell'] {
-  background-color: var(--ozon-row-selected);
-}
-
-.ozon-orders-table tbody td:nth-child(3) [data-slot='badge'] {
-  display: inline-flex;
-  max-width: none;
-  flex: 0 0 auto;
+  justify-content: center;
+  gap: 8px;
   white-space: nowrap;
-  word-break: keep-all;
 }
-
-@container ozon-orders-frame (max-width: 720px) {
-  .ozon-orders-table :is(.ozon-order-sticky-id, .ozon-order-sticky-product),
-  .ozon-orders-table-header :is(.ozon-order-sticky-id, .ozon-order-sticky-product) {
-    position: static;
-    left: auto;
-    z-index: auto;
-  }
-  .ozon-orders-table :is(.ozon-order-sticky-product),
-  .ozon-orders-table-header :is(.ozon-order-sticky-product),
-  .dark .ozon-orders-table :is(.ozon-order-sticky-product),
-  .dark .ozon-orders-table-header :is(.ozon-order-sticky-product) {
-    box-shadow: none;
-  }
-}
-
+.ozon-order-actions-cell .ozon-order-action-button { flex: 0 0 auto; }
+.ozon-order-action-button { min-width: 0; padding-inline: 8px; white-space: nowrap; }
 .ozon-order-id {
   display: flex;
   width: 100%;
@@ -619,15 +412,15 @@ table.ozon-orders-table[data-slot='table'] thead th.ozon-order-sticky-product {
 }
 
 .ozon-orders-table td.ozon-order-money {
-  padding-inline: 0.5rem;
-  text-align: right;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
-  white-space: normal;
+  white-space: nowrap;
 }
 
 .ozon-order-money-lines {
   display: block;
-  white-space: pre-line;
+  white-space: pre;
+  font-variant-numeric: tabular-nums;
 }
 
 /* 关键时间最多四行：12px/1.3 加 2px 行间距后仍落在普通行内容高度内。 */
@@ -1040,7 +833,7 @@ table.ozon-orders-table[data-slot='table'] thead th.ozon-order-sticky-product {
 }
 
 @media (max-width: 640px) {
-  .ozon-orders-table .ozon-order-actions-cell { flex-direction: column; align-items: stretch; }
+  .ozon-orders-table .ozon-order-actions-cell { flex-direction: row; align-items: center; }
   .ozon-order-actions-cell .ozon-label-print-action { align-self: flex-start; }
   .ozon-label-selection-toolbar { align-items: flex-start; flex-direction: column; padding-inline: 1rem; }
   .ozon-label-candidates-table { display: none; }

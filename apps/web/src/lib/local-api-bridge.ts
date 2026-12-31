@@ -149,14 +149,15 @@ async function localApi(url: URL, init?: RequestInit): Promise<Response> {
   if (/^\/api\/organizations\/[^/]+\/suppliers$/.test(path)) {
     if (method === 'GET') {
       const result = await command<{ items: JsonObject[] }>('suppliers_list', undefined, { items: [] })
-      const suppliers = result.items.map((item) => ({ id: item.id, supplier_code: item.id, name: item.name, status: item.status === 'inactive' ? 'archived' : 'active', source_platform: null, source_url: null, invoice_tax_rate_percent: null, lead_time_min_days: null, lead_time_max_days: null, linked_products: [], linked_product_count: 0, linked_sku_count: 0, created_at: '', updated_at: '', last_actor_type: 'user', last_actor_name: null }))
+      const suppliers = result.items.map((item) => ({ id: String(item.id), supplier_code: String(item.supplier_code ?? ''), name: String(item.name), status: item.status === 'inactive' ? 'archived' : 'active', source_platform: item.source_platform == null ? null : String(item.source_platform), source_url: item.source_url == null ? null : String(item.source_url), invoice_tax_rate_percent: item.invoice_tax_rate_percent == null ? null : String(item.invoice_tax_rate_percent), lead_time_min_days: typeof item.lead_time_min_days === 'number' ? item.lead_time_min_days : null, lead_time_max_days: typeof item.lead_time_max_days === 'number' ? item.lead_time_max_days : null, linked_products: Array.isArray(item.linked_products) ? item.linked_products.map(String) : [], linked_product_count: Number(item.linked_product_count ?? 0), linked_sku_count: Number(item.linked_sku_count ?? 0), created_at: String(item.created_at ?? ''), updated_at: String(item.updated_at ?? ''), last_actor_type: item.last_actor_type === 'integration' ? 'integration' : item.last_actor_type === 'system' ? 'system' : item.last_actor_type === 'unknown' ? 'unknown' : 'user', last_actor_name: String(item.last_actor_name ?? '') }))
       return response({ suppliers, pagination: { page: Number(query.get('page') ?? 1), pageSize: Number(query.get('pageSize') ?? 20), total: suppliers.length, skuTotal: 0 } })
     }
     if (!isDesktopRuntime()) return readOnly()
     const input = await bodyObject(init)
     if (method === 'POST') {
       const supplier = supplierFromInput(input, String(input.id ?? `supplier-${Date.now()}`))
-      await command('supplier_save', { supplier }, {})
+      const saved = await command<{ id: string; supplierCode: string }>('supplier_save', { supplier }, { id: String(supplier.id), supplierCode: '' })
+      supplier.supplier_code = saved.supplierCode
       return response({ bundle: { supplier } })
     }
     return readOnly()
@@ -182,7 +183,7 @@ async function localApi(url: URL, init?: RequestInit): Promise<Response> {
 
   if (/^\/api\/organizations\/[^/]+\/supplier-suggestions$/.test(path)) {
     const result = await command<{ items: JsonObject[] }>('suppliers_list', undefined, { items: [] })
-    return response({ suppliers: result.items.filter((item) => item.status !== 'inactive').map((item) => ({ id: item.id, supplier_code: item.id, name: item.name, status: 'active', source_platform: null })) })
+    return response({ suppliers: result.items.filter((item) => item.status !== 'inactive').map((item) => ({ id: item.id, supplier_code: item.supplier_code, name: item.name, status: 'active', source_platform: null })) })
   }
   if (/^\/api\/organizations\/[^/]+\/products$/.test(path) && method === 'GET') {
     const result = await command<{ products: JsonObject[] }>('products_list', { search: query.get('q') ?? '' }, { products: [] })

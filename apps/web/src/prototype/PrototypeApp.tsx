@@ -149,8 +149,8 @@ export default function PrototypeApp() {
         <i className="fi-rr-sidebar" aria-hidden="true" />
       </Button>
       <div className="prototype-brand">
-        <img className="prototype-brand-mark" src="/sellyond-globe-arrow.png" alt="" />
-        <div className="prototype-brand-word"><img src="/sellyond-wordmark-transparent.png" alt="SellYond" /><small>跨境业务系统</small></div>
+        <img className="prototype-brand-mark" src={`${import.meta.env.BASE_URL}sellyond-globe-arrow.png`} alt="" />
+        <div className="prototype-brand-word"><img src={`${import.meta.env.BASE_URL}sellyond-wordmark-transparent.png`} alt="SellYond" /><small>跨境业务系统</small></div>
       </div>
       {/* 工作台作为无子菜单的一级入口单独呈现；其余菜单按分组标题和二级链接呈现。 */}
       <nav className="prototype-nav" aria-label="页面导航">

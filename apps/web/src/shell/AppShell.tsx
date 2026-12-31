@@ -187,7 +187,7 @@ export function AppShell({
         inert={isMobileViewport && !mobileOpen}
       >
         {/* 使用可见字标文本和副标题提供品牌链接名称，地球图标保持装饰语义。 */}
-        <a className="brand" href={platform ? '#system/registrations' : '#workbench'} aria-label={platform ? 'SellYond 平台管理' : 'SellYond 跨境业务系统，返回工作台'} onClick={(event) => { event.preventDefault(); platform ? platform.onNavigate('registrations') : onNavigate('workbench') }}><img className="brand-mark" src="/sellyond-globe-arrow.png" alt="" aria-hidden="true" width="44" height="44"/><span className="brand-lockup"><span className="brand-wordmark" role="img" aria-label="SellYond"/><span className="brand-caption">{platform ? '平台管理' : '跨境业务系统'}</span></span>{!platform && <span className="sr-only">，返回工作台</span>}</a>
+        <a className="brand" href={platform ? '#system/registrations' : '#workbench'} aria-label={platform ? 'SellYond 平台管理' : 'SellYond 跨境业务系统，返回工作台'} onClick={(event) => { event.preventDefault(); platform ? platform.onNavigate('registrations') : onNavigate('workbench') }}><img className="brand-mark" src={`${import.meta.env.BASE_URL}sellyond-globe-arrow.png`} alt="" aria-hidden="true" width="44" height="44"/><span className="brand-lockup"><span className="brand-wordmark" role="img" aria-label="SellYond" style={{ maskImage: `url("${import.meta.env.BASE_URL}sellyond-wordmark-transparent.png")` }}/><span className="brand-caption">{platform ? '平台管理' : '跨境业务系统'}</span></span>{!platform && <span className="sr-only">，返回工作台</span>}</a>
         <nav className="nav" aria-label="主菜单">
           {platform ? <>
             <div className="nav-group"><p className="platform-nav-heading">用户管理</p>
@@ -256,7 +256,7 @@ export function AppShell({
                 {tabPage !== 'workbench' && <ActionButton variant="ghost" size="icon-xs" className="page-tab-close" type="button" aria-label={`关闭${pageLabels[tabPage]}页签`} onClick={() => onClosePage(tabPage)}><span aria-hidden="true">×</span></ActionButton>}
               </span>)}
             </TabsList>}
-            <div className="page-content-scroll" id="main-scroll" data-testid="main-content-scroll">
+            <div className="page-content-scroll" id="main-scroll" data-testid="main-content-scroll" data-slot="page-content-scroll">
               {notice && <Alert variant="success" className="feedback"><AlertDescription><span>{notice}</span></AlertDescription><AlertAction><ActionButton variant="ghost" size="icon-xs" type="button" aria-label="关闭提示" onClick={onDismissNotice}><span aria-hidden="true">×</span></ActionButton></AlertAction></Alert>}
               {children}
             </div>
