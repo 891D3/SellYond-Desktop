@@ -59,6 +59,7 @@ export default defineConfig({
   build: {
     outDir: resolve(import.meta.dirname, 'dist-item414-preview'),
     emptyOutDir: true,
+    cssMinify: false,
     rollupOptions: { input: { index: resolve(import.meta.dirname, 'item414-preview/index.html') } },
   },
 })

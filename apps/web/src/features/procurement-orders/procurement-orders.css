@@ -517,7 +517,7 @@
 
 .procurement-orders-page [data-testid="procurement-order-line"]:hover td,
 .procurement-orders-page [data-testid="procurement-order-line"]:hover td[data-column-key="select"] {
-  background-color: color-mix(in srgb, var(--background), var(--foreground) 1.5%);
+  background-color: var(--table-hover-bg);
 }
 
 .procurement-orders-page [data-testid="procurement-order-line"] td:nth-child(2) {
@@ -2219,7 +2219,7 @@ body:has(.procurement-dialog-popup) [data-slot="select-positioner"] { z-index: 6
 .procurement-orders-page .procurement-orders-table.ozon-column-procurement .procurement-amt-subline { max-width: 100%; }
 .procurement-orders-page .procurement-orders-table tbody tr[data-row-kind="group"] td {
   z-index: 3;
-  border-bottom: 0;
+  border-bottom: 1px solid var(--border-soft);
   box-shadow: none;
   background: inherit;
   padding-block: 10px;
@@ -2228,10 +2228,10 @@ body:has(.procurement-dialog-popup) [data-slot="select-positioner"] { z-index: 6
 .procurement-orders-page .procurement-orders-table tbody tr[data-row-kind="group"] > td,
 .procurement-orders-page .procurement-orders-table tbody tr[data-row-kind="group"] .order-group-info,
 .procurement-orders-page .procurement-orders-table tbody tr[data-row-kind="group"] .order-group-frozen-info {
-  background-color: color-mix(in srgb, var(--background), var(--foreground) 2.5%);
   box-shadow: none;
 }
-.procurement-orders-page .procurement-orders-table tbody tr[data-row-kind="group"] td.order-group-cell { background-color: color-mix(in srgb, var(--background), var(--foreground) 2.5%); }
+.procurement-orders-page .procurement-orders-table tbody tr[data-row-kind="group"] { background-color: color-mix(in srgb, var(--background), var(--foreground) 1.6%); }
+.procurement-orders-page .procurement-orders-table tbody tr[data-row-kind="group"] > td { background-color: inherit; }
 .procurement-orders-page .order-group-info { min-width: 0; }
 .procurement-orders-page .order-group-info .procurement-order-collapse-trigger[data-testid="procurement-order-collapse-trigger"] {
   width: 24px;

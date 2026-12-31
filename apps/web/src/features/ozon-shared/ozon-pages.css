@@ -11,7 +11,7 @@
   --ozon-radius-compact: 6px;
   --ozon-radius-micro: 5px;
   --ozon-radius-chip: 4px;
-  --ozon-row-hover: color-mix(in srgb, var(--card), var(--color-black) 2%);
+  --ozon-row-hover: var(--table-hover-bg);
   --ozon-row-selected: color-mix(in srgb, var(--card), var(--color-black) 4%);
   display: grid;
   min-width: 0;
@@ -28,7 +28,7 @@
 /* 列表页仅通过共享 COSS compact 变体选择控件尺寸。 */
 
 .dark .ozon-page {
-  --ozon-row-hover: color-mix(in srgb, var(--card), var(--color-white) 2%);
+  --ozon-row-hover: var(--table-hover-bg);
   --ozon-row-selected: color-mix(in srgb, var(--card), var(--color-white) 4%);
 }
 

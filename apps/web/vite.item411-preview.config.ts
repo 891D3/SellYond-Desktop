@@ -46,5 +46,5 @@ export default defineConfig({
   ...baseConfig,
   plugins: [...(baseConfig.plugins ?? []), previewRoutes, rootEntry],
   base: `${previewPath}/`,
-  build: { outDir: resolve(import.meta.dirname, 'dist-item411-preview'), emptyOutDir: true, rollupOptions: { input: { index: resolve(import.meta.dirname, 'item411-preview/index.html') } } },
+  build: { outDir: resolve(import.meta.dirname, 'dist-item411-preview'), emptyOutDir: true, cssMinify: false, rollupOptions: { input: { index: resolve(import.meta.dirname, 'item411-preview/index.html') } } },
 })

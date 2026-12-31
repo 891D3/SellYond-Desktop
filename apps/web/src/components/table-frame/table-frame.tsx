@@ -8,11 +8,12 @@ export type TableFrameColumn = { key?: string; align: 'left' | 'center' | 'right
 
 /** 给单张原生表格提供固定卡片、横滚视口和独立全宽页脚。 */
 /** 页面只传最小表宽和列定义，横向视口与页脚仍由框架统一承载。 */
-type TableFrameProps = Omit<ComponentProps<'div'>, 'children'> & { children: ReactNode; footer: ReactNode; columns: readonly TableFrameColumn[]; showPagination?: boolean; minTableWidth?: number | { belowViewportWidth: number; width: number } }
+type TableFrameProps = Omit<ComponentProps<'div'>, 'children'> & { children: ReactNode; footer?: ReactNode; proxy?: ReactNode; columns: readonly TableFrameColumn[]; showPagination?: boolean; minTableWidth?: number | { belowViewportWidth: number; width: number } }
 
 export const TableFrame = forwardRef<HTMLDivElement, TableFrameProps>(function TableFrame({
   children,
   footer,
+  proxy,
   columns,
   showPagination = true,
   minTableWidth,
@@ -25,6 +26,9 @@ export const TableFrame = forwardRef<HTMLDivElement, TableFrameProps>(function T
     const frame = frameRef.current
     const table = frame?.querySelector('table')
     if (!frame || !table) return
+    frame.dataset.hasPaginationFooter = String(Boolean(frame.querySelector('[data-slot="table-footer"] [data-slot="pagination-bar"]')))
+    const pagination = frame.querySelector<HTMLElement>('[data-slot="table-footer"] [data-slot="pagination-bar"]')
+    if (pagination) pagination.style.borderTopWidth = '0px'
     if (minTableWidth !== undefined) {
       const minimum = typeof minTableWidth === 'number' ? minTableWidth : window.innerWidth < minTableWidth.belowViewportWidth ? minTableWidth.width : frame.clientWidth
       table.style.width = '100%'
@@ -69,8 +73,29 @@ export const TableFrame = forwardRef<HTMLDivElement, TableFrameProps>(function T
     updateFrozenOffset()
     const frozenObserver = firstFrozenCell ? new ResizeObserver(updateFrozenOffset) : null
     if (firstFrozenCell) frozenObserver?.observe(firstFrozenCell)
+    if (table) frozenObserver?.observe(table)
+    const frozenStyleObserver = firstFrozenCell ? new MutationObserver(() => {
+      updateFrozenOffset()
+      requestAnimationFrame(updateFrozenOffset)
+    }) : null
+    if (firstFrozenCell) frozenStyleObserver?.observe(firstFrozenCell, { attributes: true, attributeFilter: ['style', 'class'] })
+    frozenStyleObserver?.observe(table, { attributes: true, attributeFilter: ['style', 'class'] })
     const scrollport = frameRef.current?.querySelector<HTMLElement>('[data-slot="table-scroll"]')
-    if (!scrollport) return () => frozenObserver?.disconnect()
+    if (!scrollport) return () => { frozenObserver?.disconnect(); frozenStyleObserver?.disconnect() }
+    const pageScrollport = frame.closest<HTMLElement>('.page-content-scroll')
+    const updateStickyHeaderTop = () => {
+      if (!pageScrollport) return
+      // WebKit 将横向 auto 与纵向 clip 组合计算为 hidden，sticky 会相对内层横滚区定位。
+      const needsOuterScrollportOffset = getComputedStyle(scrollport).overflowY === 'hidden'
+      const offset = needsOuterScrollportOffset
+        ? Math.max(0, pageScrollport.getBoundingClientRect().top - scrollport.getBoundingClientRect().top)
+        : 0
+      for (const header of table.querySelectorAll<HTMLElement>('thead th')) {
+        header.style.top = offset > 0 ? `${offset}px` : ''
+      }
+    }
+    const stickyHeaderObserver = pageScrollport ? new ResizeObserver(updateStickyHeaderTop) : null
+    if (pageScrollport) stickyHeaderObserver?.observe(frame)
     const updateScrolledState = () => {
       const scrolled = scrollport.scrollLeft > 0 && scrollport.scrollWidth > scrollport.clientWidth
       const next = String(scrolled)
@@ -81,11 +106,18 @@ export const TableFrame = forwardRef<HTMLDivElement, TableFrameProps>(function T
     const savedScrollLeft = preservedScrollLeft.get(frame.id) ?? (Number.isFinite(persistedScrollLeft) ? persistedScrollLeft : undefined)
     if (savedScrollLeft !== undefined) scrollport.scrollLeft = savedScrollLeft
     updateScrolledState()
+    updateStickyHeaderTop()
+    pageScrollport?.addEventListener('scroll', updateStickyHeaderTop, { passive: true })
+    window.addEventListener('resize', updateStickyHeaderTop, { passive: true })
     const saveScrollPosition = () => { preservedScrollLeft.set(frame.id, scrollport.scrollLeft); window.sessionStorage.setItem(storageKey, String(scrollport.scrollLeft)); updateScrolledState() }
     scrollport.addEventListener('scroll', saveScrollPosition, { passive: true })
     return () => {
       scrollport.removeEventListener('scroll', saveScrollPosition)
+      pageScrollport?.removeEventListener('scroll', updateStickyHeaderTop)
+      window.removeEventListener('resize', updateStickyHeaderTop)
+      stickyHeaderObserver?.disconnect()
       frozenObserver?.disconnect()
+      frozenStyleObserver?.disconnect()
     }
   }, [children, columns, minTableWidth])
 
@@ -93,6 +125,6 @@ export const TableFrame = forwardRef<HTMLDivElement, TableFrameProps>(function T
     <div className="table-frame-scroll" data-slot="table-scroll" tabIndex={0} aria-label="表格横向滚动区">
       {children}
     </div>
-    <div className="table-frame-footer" data-slot="table-footer">{footer}</div>
+    {showPagination || footer !== undefined && footer !== null ? <div className="table-frame-footer" data-slot="table-footer">{proxy}{footer}</div> : <><div className="table-frame-footer-empty" data-slot="table-footer" aria-hidden="true" />{proxy ? <div className="table-frame-footer-proxy" data-slot="table-footer-proxy" style={{ position: 'sticky', zIndex: 30, bottom: 0, boxSizing: 'border-box', width: '100%' }}>{proxy}</div> : null}</>}
   </div>
 })

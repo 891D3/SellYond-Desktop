@@ -2,10 +2,14 @@ node_modules/
 dist/
 apps/web/dist-item414-preview/
 apps/web/dist-item410-preview/
+apps/web/dist-item410-preview-*.tar.gz
+apps/web/dist-item410-keywords-preview/
+apps/web/dist-item410-keywords-preview.tar.gz
 apps/web/dist-item410-product-master-preview/
 apps/web/dist-item410-product-master-preview.tar.gz
 apps/web/dist-item410-preview-package.tar.gz
 apps/web/dist-item411-preview/
+apps/web/dist-item411-preview.tar.gz
 dist-worker/
 .wrangler/
 coverage/
