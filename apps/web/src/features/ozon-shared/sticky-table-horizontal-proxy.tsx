@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 
 /** 只绘制一条真实可拖动 DOM 横轨，并同步同一卡片内的 thead 与 tbody 表。 */
-export function StickyTableHorizontalProxy({ rootRef, rootSelector, label }: { rootRef?: RefObject<HTMLElement | null>; rootSelector?: string; label: string }) {
+export function StickyTableHorizontalProxy({ rootRef, rootSelector, label, empty = false }: { rootRef?: RefObject<HTMLElement | null>; rootSelector?: string; label: string; empty?: boolean }) {
   const [visible, setVisible] = useState(false)
   const [range, setRange] = useState(0)
   const [value, setValue] = useState(0)
@@ -17,37 +17,53 @@ export function StickyTableHorizontalProxy({ rootRef, rootSelector, label }: { r
     const track = trackRef.current
     if (!root || !track) return
     rootElementRef.current = root
-    const tables = [...root.querySelectorAll<HTMLElement>('table')]
+    const scrollport = root.querySelector<HTMLElement>('[data-slot="table-scroll"]') ?? root
+    const nativeScrollport = scrollport !== root
+    const isEmptyTable = () => empty
+    const tables = [...scrollport.querySelectorAll<HTMLElement>('table')]
     if (tables.length === 0) return
     const setOffset = (next: number) => {
       const offset = Math.max(0, Math.min(rangeRef.current, next))
       valueRef.current = offset
       setValue(Math.round(offset))
-      if (Math.abs(track.scrollLeft - offset) > 0.5) track.scrollLeft = offset
-      tables.forEach((table) => {
+      if (!nativeScrollport && Math.abs(track.scrollLeft - offset) > 0.5) track.scrollLeft = offset
+      if (Math.abs(scrollport.scrollLeft - offset) > 0.5) scrollport.scrollLeft = offset
+      if (!nativeScrollport) tables.forEach((table) => {
         table.style.transform = `translateX(${-offset}px)`
         table.style.setProperty('--table-horizontal-offset', `${offset}px`)
       })
       const trackWidth = track.clientWidth
-      const content = Math.max(...tables.map((table) => Math.max(table.scrollWidth, table.offsetWidth)))
-      const thumbWidth = content ? Math.min(trackWidth, Math.max(32, trackWidth * root.clientWidth / content)) : trackWidth
+      const content = isEmptyTable() ? scrollport.clientWidth : scrollport.scrollWidth
+      const viewportWidth = nativeScrollport ? scrollport.clientWidth : root.clientWidth
+      const thumbWidth = content ? Math.min(trackWidth, Math.max(32, trackWidth * viewportWidth / content)) : trackWidth
       const travel = Math.max(0, trackWidth - thumbWidth)
-      setThumb({ width: thumbWidth, left: rangeRef.current ? offset / rangeRef.current * travel : 0 })
+      const thumbLeft = rangeRef.current ? offset / rangeRef.current * travel : 0
+      const thumbElement = track.querySelector<HTMLElement>('.table-frame-scroll-thumb')
+      if (thumbElement) {
+        thumbElement.style.width = `${thumbWidth}px`
+        thumbElement.style.transform = `translateX(${thumbLeft}px)`
+      }
+      track.setAttribute('aria-valuenow', String(Math.round(offset)))
+      setThumb({ width: thumbWidth, left: thumbLeft })
     }
     const update = () => {
-      const content = Math.max(...tables.map((table) => Math.max(table.scrollWidth, table.offsetWidth)))
-      rangeRef.current = Math.max(0, content - root.clientWidth)
+      const content = isEmptyTable() ? scrollport.clientWidth : scrollport.scrollWidth
+      rangeRef.current = Math.max(0, content - scrollport.clientWidth)
+      const hasOverflow = rangeRef.current > 1
+      track.dataset.overflow = hasOverflow ? 'true' : 'false'
+      track.style.height = hasOverflow ? '8px' : '0px'
+      track.style.display = hasOverflow ? 'block' : 'none'
       setRange(rangeRef.current)
-      setVisible(rangeRef.current > 1)
+      setVisible(hasOverflow)
       const spacer = track.firstElementChild as HTMLElement | null
-      if (spacer) spacer.style.width = `${Math.max(root.clientWidth, content)}px`
-      const pager = root.querySelector<HTMLElement>('[data-slot="pagination-bar"]') ?? root.parentElement?.querySelector<HTMLElement>('.sticky-list-footer [data-slot="pagination-bar"]')
-      track.style.bottom = pager ? `${Math.max(0, pager.getBoundingClientRect().height - 18)}px` : '-18px'
+      if (spacer) spacer.style.width = `${nativeScrollport ? track.clientWidth : Math.max(track.clientWidth, content)}px`
       setOffset(valueRef.current)
     }
     const observer = new ResizeObserver(update)
-    observer.observe(root)
+    observer.observe(scrollport)
     tables.forEach((table) => observer.observe(table))
+    const contentObserver = nativeScrollport ? new MutationObserver(update) : null
+    contentObserver?.observe(scrollport, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'style', 'width'] })
     const wheel = (event: WheelEvent) => {
       if (rangeRef.current <= 0) return
       const delta = Math.abs(event.deltaX) > 0 ? event.deltaX : event.shiftKey ? event.deltaY : 0
@@ -59,18 +75,21 @@ export function StickyTableHorizontalProxy({ rootRef, rootSelector, label }: { r
     }
     const focus = (event: FocusEvent) => {
       if (!(event.target instanceof HTMLElement) || !root.contains(event.target)) return
-      const outer = root.getBoundingClientRect()
+      const outer = scrollport.getBoundingClientRect()
       const focused = event.target.getBoundingClientRect()
       if (focused.left < outer.left) setOffset(valueRef.current - (outer.left - focused.left))
       else if (focused.right > outer.right) setOffset(valueRef.current + focused.right - outer.right)
     }
     const onScroll = () => setOffset(track.scrollLeft)
-    track.addEventListener('scroll', onScroll, { passive: true })
-    root.addEventListener('wheel', wheel, { passive: false })
+    const onNativeScroll = () => setOffset(scrollport.scrollLeft)
+    if (!nativeScrollport) track.addEventListener('scroll', onScroll, { passive: true })
+    scrollport.addEventListener('scroll', onNativeScroll, { passive: true })
+    if (nativeScrollport) scrollport.addEventListener('wheel', wheel, { passive: false })
+    else root.addEventListener('wheel', wheel, { passive: false })
     root.addEventListener('focusin', focus)
     update()
-    return () => { observer.disconnect(); track.removeEventListener('scroll', onScroll); root.removeEventListener('wheel', wheel); root.removeEventListener('focusin', focus) }
-  }, [rootRef, rootSelector])
+    return () => { observer.disconnect(); contentObserver?.disconnect(); track.removeEventListener('scroll', onScroll); scrollport.removeEventListener('scroll', onNativeScroll); root.removeEventListener('wheel', wheel); scrollport.removeEventListener('wheel', wheel); root.removeEventListener('focusin', focus) }
+  }, [rootRef, rootSelector, empty])
 
   const movePointer = (clientX: number, dragOffset: number) => {
     const track = trackRef.current
@@ -80,8 +99,10 @@ export function StickyTableHorizontalProxy({ rootRef, rootSelector, label }: { r
     const left = Math.max(0, Math.min(travel, clientX - track.getBoundingClientRect().left - dragOffset))
     const next = left / travel * rangeRef.current
     const root = rootElementRef.current
-    if (Math.abs(track.scrollLeft - next) > 0.5) track.scrollLeft = next
-    root?.querySelectorAll<HTMLElement>('table').forEach((table) => {
+    const scrollport = root?.querySelector<HTMLElement>('[data-slot="table-scroll"]') ?? root
+    if (scrollport !== root) scrollport.scrollLeft = next
+    else if (Math.abs(track.scrollLeft - next) > 0.5) track.scrollLeft = next
+    if (scrollport === root) scrollport?.querySelectorAll<HTMLElement>('table').forEach((table) => {
       table.style.transform = `translateX(${-next}px)`
       table.style.setProperty('--table-horizontal-offset', `${next}px`)
     })
@@ -90,9 +111,9 @@ export function StickyTableHorizontalProxy({ rootRef, rootSelector, label }: { r
     setThumb((current) => ({ ...current, left }))
   }
 
-  return <div ref={trackRef} className={`sticky-table-horizontal-proxy${visible ? ' is-visible' : ''}`} role="scrollbar" aria-label={label} aria-orientation="horizontal" aria-valuemin={0} aria-valuemax={range} aria-valuenow={value} tabIndex={visible ? 0 : -1}
+  return <div ref={trackRef} data-slot="hscroll-proxy" data-overflow={visible ? 'true' : 'false'} className={`sticky-table-horizontal-proxy${visible ? ' is-visible' : ''}`} role="scrollbar" aria-label={label} aria-orientation="horizontal" aria-valuemin={0} aria-valuemax={range} aria-valuenow={value} tabIndex={visible ? 0 : -1}
     onPointerDown={(event) => {
-      const thumbElement = event.currentTarget.querySelector<HTMLElement>('.sticky-table-horizontal-thumb')
+      const thumbElement = event.currentTarget.querySelector<HTMLElement>('.table-frame-scroll-thumb')
       const bounds = thumbElement?.getBoundingClientRect()
       const dragOffset = bounds && event.target === thumbElement ? event.clientX - bounds.left : thumb.width / 2
       dragOffsetRef.current = dragOffset
@@ -109,5 +130,5 @@ export function StickyTableHorizontalProxy({ rootRef, rootSelector, label }: { r
       const track = trackRef.current
       if (track) movePointer(track.getBoundingClientRect().left + (track.clientWidth - thumb.width) * clamped / Math.max(1, rangeRef.current) + thumb.width / 2, thumb.width / 2)
     }}
-  ><span className="sticky-table-horizontal-spacer" /><span className="sticky-table-horizontal-thumb" style={{ width: `${thumb.width}px`, transform: `translateX(${thumb.left}px)` }} /></div>
+  ><span className="sticky-table-horizontal-spacer" /><span className="sticky-table-horizontal-thumb table-frame-scroll-thumb" style={{ width: `${thumb.width}px`, transform: `translateX(${thumb.left}px)` }} /></div>
 }

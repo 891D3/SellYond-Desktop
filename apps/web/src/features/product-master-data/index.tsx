@@ -1,3 +1,4 @@
+import { userFacingError } from '@/lib/user-facing-error'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -16,12 +17,25 @@ import { Tabs, TabsList, TabsTab } from '@/components/ui/tabs'
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { Pagination, PaginationContent, PaginationEllipsis, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from '@/components/ui/pagination'
 import { PaginationBar } from '@/components/ui/pagination-bar'
+import { TableFrame, type TableFrameColumn } from '@/components/table-frame/table-frame'
 import { toastManager } from '@/components/ui/toast'
 import { IconGlyph } from '@/components/ui/icon-glyph'
 import { createClientId } from '@/lib/client-id'
 import { useTwoLineVariantSummary } from '@/hooks/use-two-line-variant-summary'
 import '../ozon-shared/ozon-pages.css'
 import './layout.css'
+
+const productTableColumns: readonly TableFrameColumn[] = [
+  { key: 'product-name', align: 'left', role: 'text', frozen: true },
+  { key: 'product-code', align: 'left', role: 'text', frozen: true, frozenLast: true },
+  { key: 'sku-variants', align: 'left', role: 'text' },
+  { key: 'specification', align: 'right', role: 'numeric' },
+  { key: 'supplier-count', align: 'right', role: 'numeric' },
+  { key: 'supplier-reference-price', align: 'right', role: 'price' },
+  { key: 'channel-mapping', align: 'center', role: 'text' },
+  { key: 'data-status', align: 'center', role: 'text' },
+  { key: 'operation-info', align: 'left', role: 'text' },
+]
 
 type Product = {
   id: string
@@ -49,6 +63,7 @@ type Product = {
   last_actor_id: string | null
   last_actor_type: 'user' | 'system' | 'integration'
   last_actor_name: string | null
+  channel_mapping?: string | null
 }
 
 type SkuDraft = {
@@ -385,7 +400,7 @@ function messageFor(error: unknown) {
     catalog_invalid_url: '链接必须是有效的 HTTP(S) 地址。',
     catalog_supplier_sku_code_conflict: '该供应商下已有相同的供货 SKU 编码，请核对后重试。',
   }
-  return messages[code] ?? '操作暂时未完成，请检查填写内容后重试。'
+  return messages[code] ?? userFacingError(error, '操作暂时未完成，请检查填写内容后重试。')
 }
 
 function FormField({ label, id, children, description }: { label: string; id: string; children: ReactNode; description?: string }) {
@@ -662,9 +677,8 @@ export function ProductMasterDataFeature({ organizationId, canRead, canEdit, onI
       const message = productPersistenceCompleted
         ? `商品信息已保存，但图片上传未完成。${diagnostic ? `OSS 返回 HTTP ${diagnostic[2]}（${diagnostic[3]}），请按此错误码核对 OSS 权限和配置。` : '请确认 OSS 配置并重试保存。'}`
         : messageFor(saveError)
-      setError(message)
-      // 保存失败时错误状态在列表层下方不可见，因此同步用全局 Toast 明确告知并保留当前表单。
-      toastManager.add({ title: productPersistenceCompleted ? '图片上传未完成' : '商品保存失败', description: message, type: 'error', timeout: 4_000, priority: 'high' })
+      // 操作失败用全局 Toast 汇报；表单保持打开并保留字段内容，避免列表区新增回执推移表格。
+      toastManager.add({ title: productPersistenceCompleted ? '图片上传未完成' : '商品保存失败', description: message, type: 'error', timeout: 3600, priority: 'high' })
       throw saveError
     }
   }
@@ -691,45 +705,60 @@ export function ProductMasterDataFeature({ organizationId, canRead, canEdit, onI
   }
 
   return <div className="grid min-w-0 w-full gap-4 catalog-product-master">
-    {error ? <p role="alert">{error}</p> : null}
+    {error ? <div role="alert" className="product-load-error">{error} <Button variant="outline" size="compact" onClick={() => void load(query)}>重新读取</Button></div> : null}
     <div className="catalog-toolbar"><div className="catalog-search">
       <Field><FieldLabel htmlFor="product-search" className="sr-only">搜索商品</FieldLabel><Input id="product-search" type="search" placeholder="搜索商品编码、名称、条码或外部商品编码" value={query} onChange={(event) => { setQuery(event.target.value); setPage(1) }} size="compact" /></Field>
       <Field><FieldLabel htmlFor="product-completeness" className="sr-only">资料状态</FieldLabel><Select items={[{value: "all", label: "全部资料"}, {value: "complete", label: "资料完整"}, {value: "incomplete", label: "待补资料"}]} value={completeness} onValueChange={(value) => { setCompleteness(String(value ?? 'all')); setPage(1) }}><SelectTrigger id="product-completeness" size="compact"><SelectValue /></SelectTrigger><SelectPopup><SelectItem value="all">全部资料</SelectItem><SelectItem value="complete">资料完整</SelectItem><SelectItem value="incomplete">待补资料</SelectItem></SelectPopup></Select></Field>
     </div>{canEdit ? <div className="flex gap-2"><Button variant="outline" onClick={onImport} size="compact">表格导入</Button><Button onClick={() => { setEditing(null); setWizardOpen(true) }} size="compact">新建商品</Button></div> : null}</div>
-    {loading ? <LoadingStatus>正在读取商品…</LoadingStatus> : visibleProducts.length ? <>
-      <div className="prototype-table-frame catalog-product-table-frame" ref={tableFrameRef}>
-        <div className="catalog-product-sticky-header" data-testid="catalog-product-sticky-header"><Table className="catalog-table catalog-product-table ozon-pages-table" data-horizontal-sync-table>
-          <colgroup><col className="prototype-column-product"/><col className="prototype-column-code"/><col/><col/><col/><col/><col/><col/><col/></colgroup>
-          <TableHeader><TableRow><TableHead>商品名称</TableHead><TableHead>商品编码</TableHead><TableHead>SKU / 变体</TableHead><TableHead>商品规格</TableHead><TableHead>供应商</TableHead><TableHead className="num">供应商参考价</TableHead><TableHead>渠道映射</TableHead><TableHead>资料状态</TableHead><TableHead>操作信息</TableHead></TableRow></TableHeader>
-        </Table></div>
-        <Table className="catalog-table catalog-product-table ozon-pages-table" data-horizontal-sync-table>
-          <colgroup><col className="prototype-column-product"/><col className="prototype-column-code"/><col/><col/><col/><col/><col/><col/><col/></colgroup>
-          <TableBody>{visibleProducts.map((product) => {
-            return <TableRow key={product.id} className="cursor-pointer" tabIndex={0} aria-label={`查看商品 ${product.name} 详情`} onClick={() => void openDetail(product)} onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); void openDetail(product) } }}>
-              <TableCell><div className="prototype-product-cell">{product.primary_image ? <img className="prototype-product-image" src={product.primary_image} alt="" /> : <span className="prototype-product-image loading-321" aria-hidden="true" />}<span className="prototype-product-copy"><Button variant="link" className="h-auto p-0 whitespace-normal text-left" onClick={(event) => { event.stopPropagation(); void openDetail(product) }}>{product.name}</Button><small>{product.category_id || '未分类'} · {product.image_count} 张图片</small></span></div></TableCell>
-              <TableCell><span className="prototype-table-number font-mono text-xs text-muted-foreground">{product.product_code}</span></TableCell><ProductVariantCell product={product} />
-              <TableCell>{product.length_mm && product.width_mm && product.height_mm ? `${Number(product.length_mm)} × ${Number(product.width_mm)} × ${Number(product.height_mm)} mm` : '尺寸待补充'}<div className="text-muted-foreground">净重 {product.net_weight_g ? `${Number(product.net_weight_g)} g` : '待补充'}</div></TableCell>
-              <TableCell>{product.supplier_count} 家</TableCell><TableCell className="num">{formatAmount(product.price_min) ? `¥ ${formatAmount(product.price_min)}${product.price_max !== product.price_min && formatAmount(product.price_max) ? `–${formatAmount(product.price_max)}` : ''} / 件` : '暂无报价'}</TableCell><TableCell>未映射</TableCell>
-              <TableCell><Badge variant={isProductComplete(product) ? 'success' : 'warning'}>{isProductComplete(product) ? '资料完整' : '待补资料'}</Badge></TableCell>
-              <TableCell><div className="grid gap-1"><span>{formatOperationTime(product)}</span><span className="text-muted-foreground">最后操作人：{formatLastActor(product)}</span></div></TableCell>
-            </TableRow>
-          })}</TableBody>
-        </Table>
-      </div>
-      <div className="sticky-list-footer" data-short-list={visibleProducts.length <= 6 ? 'true' : undefined}><StickyTableHorizontalProxy rootRef={tableFrameRef} label="商品主数据表格横向滚动"/><PaginationBar aria-label="商品列表分页" className="catalog-pagination" data-testid="catalog-pagination"
-        pageSize={<span className="catalog-pagination-start"><span className="catalog-page-size"><span>每页</span><Select items={[10, 20, 50, 100].map((value) => ({ value: String(value), label: `${value} 条` }))} value={String(pageSize)} onValueChange={(value) => { if (value) { setPageSize(Number(value)); setPage(1) } }}><SelectTrigger size="compact" aria-label="每页条数"><SelectValue /></SelectTrigger><SelectPopup>{[10, 20, 50, 100].map((value) => <SelectItem key={value} value={String(value)}>{value} 条</SelectItem>)}</SelectPopup></Select></span><span className="catalog-pagination-summary"><span>共 </span><span className="font-semibold">{filteredProducts.length} 个商品 · {filteredSkuCount} 个 SKU</span></span></span>}
-        range={<span className="catalog-pagination-range">第 {filteredProducts.length ? (page - 1) * pageSize + 1 : 0}–{Math.min(page * pageSize, filteredProducts.length)} 条，共 {filteredProducts.length} 条</span>}
-        controls={<Pagination className="catalog-pagination-controls">
-          <PaginationContent>
-            <PaginationItem><PaginationPrevious href="#catalog" size="compact" aria-label="上一页" aria-disabled={page <= 1} tabIndex={page <= 1 ? -1 : undefined} className={`catalog-pagination-previous [&>span]:sr-only ${page <= 1 ? 'pointer-events-none opacity-50' : ''}`} onClick={(event) => { event.preventDefault(); setPage((current) => Math.max(1, current - 1)) }} /></PaginationItem>
-            {paginationItems.map((item, index) => typeof item === 'number'
-              ? <PaginationItem key={item}><PaginationLink href="#catalog" size="compact" isActive={item === page} aria-label={`第 ${item} 页`} onClick={(event) => { event.preventDefault(); setPage(item) }}>{item}</PaginationLink></PaginationItem>
-              : <PaginationItem key={`${item}-${index}`}><PaginationEllipsis /></PaginationItem>)}
-            <PaginationItem><PaginationNext href="#catalog" size="compact" aria-label="下一页" aria-disabled={page >= pageCount} tabIndex={page >= pageCount ? -1 : undefined} className={`catalog-pagination-next [&>span]:sr-only ${page >= pageCount ? 'pointer-events-none opacity-50' : ''}`} onClick={(event) => { event.preventDefault(); setPage((current) => Math.min(pageCount, current + 1)) }} /></PaginationItem>
-          </PaginationContent>
-        </Pagination>}
-      /></div>
-    </> : <Empty><EmptyHeader><EmptyTitle>{organizationHasProducts?.organizationId === organizationId && organizationHasProducts.value ? '没有符合条件的商品' : '暂无商品档案'}</EmptyTitle><EmptyDescription>{organizationHasProducts?.organizationId === organizationId && organizationHasProducts.value ? '调整搜索内容或筛选条件。' : '创建商品后，档案与 SKU 会显示在此处。'}</EmptyDescription></EmptyHeader></Empty>}
+    {loading ? <LoadingStatus>正在读取商品…</LoadingStatus> : <TableFrame
+      data-testid="product-master-data-table-frame"
+      className="catalog-product-table-frame"
+      ref={tableFrameRef}
+      columns={productTableColumns}
+      footer={<div className="sticky-list-footer" data-short-list={visibleProducts.length <= 6 ? 'true' : undefined}>
+        <StickyTableHorizontalProxy rootRef={tableFrameRef} label="商品主数据表格横向滚动" empty={!visibleProducts.length}/>
+        <PaginationBar aria-label="商品列表分页" className="catalog-pagination" data-testid="catalog-pagination"
+          pageSize={<span className="catalog-pagination-start"><span className="catalog-page-size"><span>每页</span><Select items={[10, 20, 50, 100].map((value) => ({ value: String(value), label: `${value} 条` }))} value={String(pageSize)} onValueChange={(value) => { if (value) { setPageSize(Number(value)); setPage(1) } }}><SelectTrigger size="compact" aria-label="每页条数"><SelectValue /></SelectTrigger><SelectPopup>{[10, 20, 50, 100].map((value) => <SelectItem key={value} value={String(value)}>{value} 条</SelectItem>)}</SelectPopup></Select></span><span className="catalog-pagination-summary"><span>共 </span><span className="font-semibold">{filteredProducts.length} 个商品 · {filteredSkuCount} 个 SKU</span></span></span>}
+          range={<span className="catalog-pagination-range">第 {filteredProducts.length ? (page - 1) * pageSize + 1 : 0}–{Math.min(page * pageSize, filteredProducts.length)} 条，共 {filteredProducts.length} 条</span>}
+          controls={<Pagination className="catalog-pagination-controls">
+            <PaginationContent>
+              <PaginationItem><PaginationPrevious href="#catalog" size="compact" aria-label="上一页" aria-disabled={page <= 1} tabIndex={page <= 1 ? -1 : undefined} className={`catalog-pagination-previous [&>span]:sr-only ${page <= 1 ? 'pointer-events-none opacity-50' : ''}`} onClick={(event) => { event.preventDefault(); setPage((current) => Math.max(1, current - 1)) }} /></PaginationItem>
+              {paginationItems.map((item, index) => typeof item === 'number'
+                ? <PaginationItem key={item}><PaginationLink href="#catalog" size="compact" isActive={item === page} aria-disabled={!filteredProducts.length ? 'true' : undefined} tabIndex={filteredProducts.length ? undefined : -1} className={!filteredProducts.length ? 'pointer-events-none opacity-50' : undefined} aria-label={`第 ${item} 页`} onClick={(event) => { event.preventDefault(); if (filteredProducts.length) setPage(item) }}>{item}</PaginationLink></PaginationItem>
+                : <PaginationItem key={`${item}-${index}`}><PaginationEllipsis /></PaginationItem>)}
+              <PaginationItem><PaginationNext href="#catalog" size="compact" aria-label="下一页" aria-disabled={page >= pageCount} tabIndex={page >= pageCount ? -1 : undefined} className={`catalog-pagination-next [&>span]:sr-only ${page >= pageCount ? 'pointer-events-none opacity-50' : ''}`} onClick={(event) => { event.preventDefault(); setPage((current) => Math.min(pageCount, current + 1)) }} /></PaginationItem>
+            </PaginationContent>
+          </Pagination>}
+        />
+      </div>}
+    >
+      <Table className="catalog-product-table" data-testid="product-master-data-table" containerless>
+        <colgroup>
+          <col className="product-column-name"/><col className="product-column-code"/><col className="product-column-sku"/>
+          <col className="product-column-spec"/><col className="product-column-supplier"/><col className="product-column-price"/>
+          <col className="product-column-channel"/><col className="product-column-status"/><col className="product-column-operation"/>
+        </colgroup>
+        <TableHeader><TableRow><TableHead>商品名称</TableHead><TableHead>商品编码</TableHead><TableHead>SKU / 变体</TableHead><TableHead>商品规格</TableHead><TableHead>供应商</TableHead><TableHead>供应商参考价</TableHead><TableHead>渠道映射</TableHead><TableHead>资料状态</TableHead><TableHead>操作信息</TableHead></TableRow></TableHeader>
+        <TableBody className="z-0">
+          {visibleProducts.map((product) => <TableRow key={product.id} className="cursor-pointer product-master-row" tabIndex={0} aria-label={`查看商品 ${product.name} 详情`} onClick={() => void openDetail(product)} onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); void openDetail(product) } }}>
+            <TableCell><div className="product-master-name-cell">{product.primary_image ? <img className="product-master-image" src={product.primary_image} alt="" /> : <span className="product-master-image product-master-image-empty" aria-hidden="true" />}<span className="product-master-copy"><Button variant="link" className="h-auto p-0 whitespace-normal text-left" onClick={(event) => { event.stopPropagation(); void openDetail(product) }}>{product.name}</Button><small>{product.category_id || '未分类'} · {product.image_count} 张图片</small></span></div></TableCell>
+            <TableCell><span className="prototype-table-number font-mono text-xs text-muted-foreground">{product.product_code}</span></TableCell>
+            <ProductVariantCell product={product} />
+            <TableCell><div className="product-master-specification">{product.length_mm && product.width_mm && product.height_mm ? `${Number(product.length_mm)} × ${Number(product.width_mm)} × ${Number(product.height_mm)} mm` : '尺寸待补充'}<span className="text-muted-foreground">净重 {product.net_weight_g ? `${Number(product.net_weight_g)} g` : '待补充'}</span></div></TableCell>
+            <TableCell><span className="product-master-supplier-count">{product.supplier_count} 家</span></TableCell>
+            <TableCell><span className="product-master-price">{formatAmount(product.price_min) ? <><span>¥</span><strong>{formatAmount(product.price_min)}{product.price_max !== product.price_min && formatAmount(product.price_max) ? `–${formatAmount(product.price_max)}` : ''}</strong><span>/ 件</span></> : <span className="text-muted-foreground">暂无报价</span>}</span></TableCell>
+            <TableCell><span className="product-channel-enum">{product.channel_mapping || '未映射'}</span></TableCell>
+            <TableCell><span className="product-master-status"><Badge variant={isProductComplete(product) ? 'success' : 'warning'}>{isProductComplete(product) ? '资料完整' : '待补资料'}</Badge></span></TableCell>
+            <TableCell><div className="product-master-operation"><span>{formatOperationTime(product)}</span><span className="text-muted-foreground">最后操作人：{formatLastActor(product)}</span></div></TableCell>
+          </TableRow>)}
+          {!visibleProducts.length && <TableRow data-testid="product-master-empty-row"><TableCell colSpan={9} className="product-master-empty-cell"><div className="product-master-empty-copy">
+            {organizationHasProducts?.organizationId === organizationId && organizationHasProducts.value
+              ? <><strong>没有符合条件的商品</strong><span>调整搜索内容或筛选条件后重试。</span><Button variant="outline" size="compact" onClick={() => { setQuery(''); setCompleteness('all'); setPage(1) }}>清除筛选</Button></>
+              : <><strong>暂无商品档案</strong><span>创建商品或导入表格后，档案与 SKU 会显示在此处。</span>{canEdit ? <span className="product-master-empty-actions"><Button size="compact" onClick={() => { setEditing(null); setWizardOpen(true) }}>新建商品</Button><Button variant="outline" size="compact" onClick={onImport}>表格导入</Button></span> : null}</>}
+          </div></TableCell></TableRow>}
+        </TableBody>
+      </Table>
+    </TableFrame>}
     <ProductWizard key={`${organizationId}-${editing?.product.id ?? 'new'}-${wizardOpen ? 'open' : 'closed'}`} organizationId={organizationId} suppliers={suppliers} open={wizardOpen} editing={editing} onOpenChange={setWizardOpen} onSave={saveProduct} />
     <ProductDetail organizationId={organizationId} product={detailProduct} bundle={detail} loading={detailLoading} error={detailError} canEdit={canEdit} onClose={closeDetail} onEdit={beginEdit} />
   </div>
@@ -853,7 +882,7 @@ function ProductWizard({ organizationId, suppliers, open, editing, onOpenChange,
 
   // 校验反馈使用原型的页面顶部提示，不把错误固定在向导滚动内容中。
   function showValidationError(message: string) {
-    if (message) toastManager.add({ title: '请检查填写内容', description: message, type: 'error', timeout: 3200, priority: 'high' })
+    if (message) toastManager.add({ title: '请检查填写内容', description: message, type: 'error', timeout: 3600, priority: 'high' })
   }
 
   function moveTo(next: string) {

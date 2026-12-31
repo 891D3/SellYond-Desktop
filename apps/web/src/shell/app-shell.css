@@ -6,7 +6,7 @@
 .brand { display: flex; align-items: center; gap: 10px; padding: 2px 8px 8px; }
 .brand-mark { width: 44px; height: 44px; flex: none; object-fit: contain; }
 .brand-lockup { min-width: 0; display: flex; flex-direction: column; align-items: center; }
-.brand-wordmark { display: block; width: 80px; aspect-ratio: 3 / 1; background-color: var(--foreground); mask: url('/sellyond-wordmark-transparent.png') center / contain no-repeat; }
+.brand-wordmark { display: block; width: 80px; aspect-ratio: 3 / 1; background-color: var(--foreground); mask: center / contain no-repeat; }
 .brand-caption { display: block; margin-top: -2px; color: var(--muted-foreground); font-size: .625rem; line-height: 1.2; text-align: center; white-space: nowrap; }
 .nav-icon { display: inline-block; flex: none; line-height: 1; }
 .ozon-brand-icon { width: 16px; height: 16px; object-fit: contain; }
@@ -85,9 +85,15 @@
 .app.mobile-viewport .topbar { flex-basis: 52px; height: 52px; padding: 0 18px; gap: 12px; }
 .app.mobile-viewport .topbar-left { display: flex; align-items: center; gap: 12px; }
 .app.mobile-viewport .page { padding: 29px 20px 42px; }
-.page-tabs { min-width: 0; height: 100%; min-height: 0; display: flex; flex-direction: column; }
+.page-tabs { min-width: 0; height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 0; }
 .page-tabs-list { box-sizing: border-box; display: flex; flex: 0 0 36px; height: 36px; width: 100%; margin: 0; align-items: flex-end; justify-content: flex-start; gap: 4px; overflow-x: auto; border-bottom: 1px solid var(--border); padding: 2px var(--page-inline-gutter) 0; scrollbar-width: none; }
-.page-content-scroll { box-sizing: border-box; min-width: 0; min-height: 0; flex: 1; overflow-x: hidden; overflow-y: auto; padding: 16px var(--page-inline-gutter) 18px; }
+.page-content-scroll { box-sizing: border-box; min-width: 0; min-height: 0; flex: 1; overflow-x: hidden; overflow-y: auto; padding: 0; }
+.page-content-scroll > .page-tab-panel { padding: 16px var(--page-inline-gutter) 0; }
+.page-content-scroll > .page-tab-panel:not([hidden]) > :first-child { margin-block-start: 0; }
+.page-content-scroll:has(> .page-tab-panel:not([hidden]) [data-slot="table-frame"]) { overflow-x: hidden; overflow-y: auto; padding: 0; }
+.page-content-scroll:has(> .page-tab-panel:not([hidden]) [data-slot="table-frame"]) > .page-tab-panel { padding-top: 16px; }
+.page-tabs:has(> .page-content-scroll > .page-tab-panel:not([hidden]) [data-slot="table-frame"]) { gap: 0; }
+.page-content-scroll [role="alert"] { box-sizing: border-box; border: 1px solid color-mix(in srgb, var(--destructive) 38%, var(--border)); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--destructive) 6%, var(--background)); padding: 10px 12px; color: var(--destructive-foreground); }
 .page-content-scroll::-webkit-scrollbar { width: var(--app-scrollbar-size); height: 0; }
 .page-content-scroll::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
 .page-content-scroll::-webkit-scrollbar-track { border-radius: 0; background: var(--app-scrollbar-track-color); }
@@ -102,7 +108,7 @@
 .page-tab-item [data-slot="tabs-tab"][aria-selected="true"] { border-bottom-color: var(--primary); color: var(--foreground); }
 .page-tab-item [data-slot="tabs-tab"]:hover { border-color: var(--hover-border); }
 .page-tab-close { position: absolute; top: 50%; right: 3px; width: 14px; height: 14px; min-width: 14px; min-height: 14px; flex: none; transform: translateY(-50%); border-radius: 4px; padding: 0; font-size: 11px; line-height: 1; }
-.page-tab-panel { min-width: 0; padding-top: 4px; }
+.page-tab-panel { min-width: 0; padding-top: 0; }
 .mobile-open .backdrop { display: block; }
 
 @media (max-width: 1120px) {

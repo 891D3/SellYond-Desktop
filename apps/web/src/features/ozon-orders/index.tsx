@@ -1,3 +1,4 @@
+import { userFacingError } from '@/lib/user-facing-error'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CheckIcon, CircleAlertIcon, CopyIcon } from 'lucide-react'
 import { Alert, AlertAction, AlertDescription } from '@/components/ui/alert'
@@ -14,6 +15,7 @@ import { PaginationBar } from '@/components/ui/pagination-bar'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { TableFrame, type TableFrameColumn } from '@/components/table-frame/table-frame'
 import { Tabs, TabsList, TabsTab } from '@/components/ui/tabs'
 import { toastManager } from '@/components/ui/toast'
 import { Tooltip, TooltipPopup, TooltipTrigger } from '@/components/ui/tooltip'
@@ -22,7 +24,7 @@ import { invoke, isDesktopRuntime } from '@/lib/ipc-client'
 import { StickyTableHorizontalProxy } from '../ozon-shared/sticky-table-horizontal-proxy'
 import { isDesktopMode } from '@/lib/ipc-client'
 import { LatestOrdersRequestGuard } from './latest-orders-request-guard'
-import { expectedDeliveryLabel, formatMoney, moneyRows, nonEmptyText, rawSubstatusNames, truncateProductName } from './display'
+import { expectedDeliveryLabel, formatMoney, nonEmptyText, rawSubstatusNames, truncateProductName } from './display'
 import '../ozon-shared/ozon-pages.css'
 import './ozon-orders.css'
 
@@ -119,6 +121,15 @@ type OrderTriggerKind = 'posting' | 'detail'
 type ActiveOrderTrigger = { postingNumber: string; kind: OrderTriggerKind; element: HTMLButtonElement }
 
 const printedLabelSessionKey = 'ozon-order-printed-labels:v1'
+const orderTableAlignment: readonly TableFrameColumn[] = [
+  { key: 'shipment-order-id', align: 'left', role: 'text', frozen: true },
+  { key: 'product-sku', align: 'left', role: 'text', frozen: true, frozenLast: true },
+  { key: 'status-timing', align: 'center', role: 'text' },
+  { key: 'order-amount', align: 'right', role: 'price' },
+  { key: 'delivery-warehouse', align: 'left', role: 'text' },
+  { key: 'key-times', align: 'left', role: 'text' },
+  { key: 'actions', align: 'center', role: 'actions' },
+]
 
 /** 读取当前浏览器标签页的已成功生成货件集合；存储不可用时退化为当前组件内记忆。 */
 function readPrintedLabelKeys() {
@@ -173,6 +184,19 @@ function formatDate(value: string | null | undefined) {
   if (!value) return '—'
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? '—' : new Intl.DateTimeFormat('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(date)
+}
+
+/** Orders 列表独立处理日元前缀；其他币种沿用共享金额格式。 */
+function formatOrderMoney(value: string | null | undefined, currency: string | null | undefined) {
+  const formatted = formatMoney(value, currency)
+  if (currency !== 'JPY' || formatted === '—') return formatted
+  return `¥ ${formatted.slice(0, -4)}`
+}
+
+/** 订单多币种金额逐行显示，保留精确数值并统一处理日元前缀。 */
+function orderMoneyRows(productsAmounts: Array<{ currencyCode: string; amount: string }> | undefined, productsAmount: string | null, currencyCode: string | null) {
+  if (productsAmounts?.length) return productsAmounts.map((item) => formatOrderMoney(item.amount, item.currencyCode)).join('\n')
+  return formatOrderMoney(productsAmount, currencyCode)
 }
 
 /** 单据时间始终按来源标注，系统首次观测时间不会伪装成平台发生时间。 */
@@ -246,10 +270,8 @@ const friendlyErrors: Record<string, string> = {
 }
 function errorText(error: unknown) {
   const code = error instanceof Error ? error.message : ''
-  if (code.startsWith('desktop_upstream_error:')) return code.slice('desktop_upstream_error:'.length)
   if (friendlyErrors[code]) return friendlyErrors[code]!
-  const safeCode = /^(?:channel_ozon|ozon_orders|ozon_package_label)_[a-z0-9_]{1,80}$/.test(code) ? code : null
-  return `读取或同步订单失败，请稍后重试。${safeCode ? `（错误码：${safeCode}）` : ''}`
+  return userFacingError(new Error(code), '读取或同步订单失败，请稍后重试。')
 }
 function rawStatusLabel(status: string, substatus: string | null) {
   return `${names[status] ?? '未知状态'}${substatus && rawSubstatusNames[substatus] ? ` · ${rawSubstatusNames[substatus]}` : ''}`
@@ -258,7 +280,8 @@ function rawStatusLabel(status: string, substatus: string | null) {
 function orderStatusSubline(order: Pick<Order, 'rawStatus' | 'rawSubstatus'>) {
   if (order.rawStatus === 'awaiting_deliver' && order.rawSubstatus === 'posting_in_carriage') return '已发运 · 发往集运仓'
   if (order.rawStatus === 'acceptance_in_progress' && order.rawSubstatus === 'posting_acceptance_in_progress') return '交接验收中'
-  return rawStatusLabel(order.rawStatus, order.rawSubstatus)
+  const rawLabel = rawStatusLabel(order.rawStatus, order.rawSubstatus)
+  return rawLabel === names[order.rawStatus] ? '' : rawLabel
 }
 function fulfillmentLabel(order: Pick<Order, 'fulfillmentScheme' | 'fulfillmentSubtype'>) {
   const subtype = fulfillmentSubtypeNames[order.fulfillmentSubtype]
@@ -337,7 +360,6 @@ export function OzonOrdersFeature({ organizationId, onOpenDesktopSettings }: { o
   const [selectedLabelNumbers, setSelectedLabelNumbers] = useState<string[]>([])
   const [labelCandidatesLoading, setLabelCandidatesLoading] = useState(false)
   const [labelCandidatesError, setLabelCandidatesError] = useState('')
-  const [labelSelectionNotice, setLabelSelectionNotice] = useState('')
   const [labelBusy, setLabelBusy] = useState(false)
   const [labelPreviewUrl, setLabelPreviewUrl] = useState<string | null>(null)
   const [labelPreviewName, setLabelPreviewName] = useState('ozon-labels.pdf')
@@ -361,7 +383,6 @@ export function OzonOrdersFeature({ organizationId, onOpenDesktopSettings }: { o
   const wasSelectedOpenRef = useRef(false)
   const orderDetailPopupRef = useRef<HTMLDivElement | null>(null)
   const ordersTableFrameRef = useRef<HTMLDivElement>(null)
-  const ordersTableBodyScrollRef = useRef<HTMLDivElement>(null)
   const orgQuery = `organizationId=${encodeURIComponent(organizationId)}`
   const ordersRequestKey = JSON.stringify([organizationId, storeId, status, query, cursor, limit])
   ordersRequestGuard.current.setCurrentKey(ordersRequestKey)
@@ -479,7 +500,6 @@ export function OzonOrdersFeature({ organizationId, onOpenDesktopSettings }: { o
     setLabelDialogOpen(true)
     setLabelCandidatesLoading(true)
     setLabelCandidatesError('')
-    setLabelSelectionNotice('')
     setLabelCandidates([])
     setSelectedLabelNumbers([])
     try {
@@ -491,7 +511,7 @@ export function OzonOrdersFeature({ organizationId, onOpenDesktopSettings }: { o
       setLabelTotalCount(response.totalCount)
       const initialSelection = response.candidates.slice(0, 20).map((candidate) => candidate.postingNumber)
       setSelectedLabelNumbers(initialSelection)
-      if (response.totalCount > 20) setLabelSelectionNotice('单次最多打印 20 张，已为您选中前 20 张；可取消勾选后选择其他货件。')
+      if (response.totalCount > 20) toastManager.add({ title: '批量打印数量已限制', description: '单次最多打印 20 张，已为您选中前 20 张；可取消勾选后选择其他货件。', type: 'warning' })
     } catch (loadError) {
       setLabelCandidatesError(errorText(loadError))
     } finally {
@@ -500,9 +520,8 @@ export function OzonOrdersFeature({ organizationId, onOpenDesktopSettings }: { o
   }
 
   function changeLabelSelection(postingNumber: string, checked: boolean) {
-    setLabelSelectionNotice('')
     if (checked && !selectedLabelNumbers.includes(postingNumber) && selectedLabelNumbers.length >= 20) {
-      setLabelSelectionNotice('单次最多打印 20 张，请先取消勾选一张货件。')
+      toastManager.add({ title: '已达到单次打印上限', description: '单次最多打印 20 张，请先取消勾选一张货件。', type: 'warning' })
       return
     }
     setSelectedLabelNumbers((current) => {
@@ -780,32 +799,8 @@ export function OzonOrdersFeature({ organizationId, onOpenDesktopSettings }: { o
     </div>
 
     {error && <div role="alert" className="ozon-orders-error"><p>{error}</p><Button variant="outline" onClick={() => void loadOrders()} size="compact">重试</Button></div>}
-    <div className="ozon-orders-table-frame ozon-pages-table-frame" aria-busy={loading} ref={ordersTableFrameRef}>
-        <div className="ozon-orders-table-sticky-header" data-testid="ozon-orders-sticky-header"><Table aria-label="Ozon 订单清单表头" className="ozon-orders-table ozon-pages-table" data-horizontal-sync-table>
-          {orderTableColumns}
-          <TableHeader><TableRow><TableHead className="ozon-order-sticky-id">货件号 / 订单号</TableHead><TableHead className="ozon-order-sticky-product">商品与 SKU</TableHead><TableHead>状态与时效</TableHead><TableHead className="num">订单金额</TableHead><TableHead>配送与仓库</TableHead><TableHead>关键时间</TableHead><TableHead className="num ozon-orders-column-actions">操作</TableHead></TableRow></TableHeader>
-        </Table></div>
-        <div className="ozon-orders-table-body-scroll" data-testid="ozon-orders-table-scroll" ref={ordersTableBodyScrollRef}>
-          <Table aria-label="Ozon 订单清单" className="ozon-orders-table ozon-pages-table" data-horizontal-sync-table>
-            {orderTableColumns}
-            <TableBody>
-          {loading ? <TableRow><TableCell colSpan={7}><LoadingStatus>正在读取订单…</LoadingStatus></TableCell></TableRow> : orders.length ? orders.map((order) => <TableRow className={`ozon-order-row${selected?.id === order.id ? ' is-selected' : ''}`} key={order.id}>
-            <TableCell className="ozon-order-sticky-id"><div className={`ozon-order-id${order.wasRegressed && (status === 'awaiting_deliver' || status === 'shipped') ? ' has-regression' : ''}`}><button ref={getOrderTriggerRef(order.postingNumber, 'posting')} type="button" className="ozon-order-id-trigger" aria-label={`查看订单 ${order.postingNumber} 详情`} title={`查看订单 ${order.postingNumber} 详情`} onClick={(event) => openOrderDetail(order, 'posting', event.currentTarget)}>{order.postingNumber}</button>{order.wasRegressed && (status === 'awaiting_deliver' || status === 'shipped') && <Badge variant="warning" size="sm" className="ozon-order-regression-badge" title="该订单曾发生状态回退，详情时间线可查看回退前后的状态与时间">已回退</Badge>}</div><small className="ozon-order-number">订单：{nonEmptyText(order.postingNumber) ?? '—'}</small><small className="ozon-order-fulfillment">{fulfillmentLabel(order)}</small></TableCell>
-            <TableCell className="ozon-order-sticky-product"><div className="ozon-order-product-cell">{order.items[0] && <ProductThumbnail item={order.items[0]} additionalCount={order.items.length - 1} />}{order.items[0] ? <OrderProductCopy item={order.items[0]} /> : <span>—</span>}</div></TableCell>
-            <TableCell><Badge variant={variants[order.normalizedStatus] ?? 'outline'}>{names[order.normalizedStatus] ?? '未知状态'}</Badge><small>{orderStatusSubline(order)}{order.normalizedStatus === 'cancelled' ? ` · ${cancellationStageLabel(order.cancellationStage)} · 发起方 ${partyName[order.cancellationInitiator] ?? '未知'} · 原因代码 ${order.cancelReasonId ?? '未返回'} · 评分影响 ${order.affectCancellationRating === null ? '未知' : order.affectCancellationRating ? '是' : '否'}` : ''}</small></TableCell>
-            <TableCell className="ozon-order-money"><span className="ozon-order-money-lines">{moneyRows(order.productsAmounts, order.productsAmount, order.currencyCode)}</span></TableCell>
-            <TableCell>{nonEmptyText(order.deliveryMethod) ?? '—'}<small className="ozon-order-warehouse">仓库：{nonEmptyText(order.warehouseName) ?? '—'}</small>{nonEmptyText(destinationCityLabel(order.destinationCity)) && <small className="ozon-order-destination">{destinationCityLabel(order.destinationCity)}</small>}<small className="ozon-order-tracking"><span className="ozon-order-meta-label">物流单号</span> <span className="ozon-order-id-value">{nonEmptyText(order.trackingNumber) ?? '—'}</span></small></TableCell>
-            <TableCell className="ozon-order-key-time-cell"><div className="ozon-order-key-time-lines"><div>进入处理 {formatDate(order.inProcessAt)}</div><small>备货/发运截止 {formatDate(order.shipmentDate)}</small>{expectedDeliveryLabel(order) && <small><ExpectedDeliveryLabel order={order} /></small>}{actualHandoffLabel(order) && <small>{actualHandoffLabel(order)}</small>}</div></TableCell>
-            <TableCell><div className="ozon-order-actions-cell">
-              <Button variant="outline" size="compact" className="ozon-order-action-button" aria-label="暂不可用：Ozon 接口会创建标签生成任务；只读下载接口尚未提供" title="暂不可用：Ozon 接口会创建标签生成任务；只读下载接口尚未提供" disabled>打印便签</Button>
-              <Button ref={getOrderTriggerRef(order.postingNumber, 'detail')} className="ozon-order-action-button" variant="outline" size="compact" onClick={(event) => openOrderDetail(order, 'detail', event.currentTarget)}>查看详情</Button>
-            </div></TableCell>
-          </TableRow>) : <TableRow data-testid="ozon-orders-empty-row"><TableCell colSpan={7}><div className="ozon-orders-empty">{query ? '未找到匹配的订单，请调整搜索词或清除筛选。' : totalOrders === 0 ? '该门店尚未同步订单，请选择同步时间窗口并点击「同步订单」。' : '当前状态下暂无订单。'}</div></TableCell></TableRow>}
-            </TableBody>
-          </Table>
-        </div>
-      </div>
-    <div className="sticky-list-footer" data-short-list={orders.length <= 6 ? 'true' : undefined}><StickyTableHorizontalProxy rootRef={ordersTableFrameRef} label="订单表格横向滚动"/><PaginationBar aria-label="订单列表分页" className="ozon-orders-pagination ozon-pagination-bar">
+    <TableFrame data-testid="ozon-orders-table-frame" className="ozon-orders-table-frame ozon-pages-table-frame" aria-busy={loading} ref={ordersTableFrameRef} columns={orderTableAlignment} footer={
+    <div className="sticky-list-footer" data-short-list={orders.length <= 6 ? 'true' : undefined}><StickyTableHorizontalProxy rootRef={ordersTableFrameRef} label="订单表格横向滚动" empty={!orders.length}/><PaginationBar aria-label="订单列表分页" className="ozon-orders-pagination ozon-pagination-bar">
       <div className="ozon-orders-pagination-start"><span className="ozon-orders-page-size"><span>每页</span><Select items={[10, 50, 100].map((value) => ({ value: String(value), label: `${value} 行` }))} value={String(limit)} onValueChange={(value) => { setLimit(Number(value)); setCursor('0') }}><SelectTrigger size="compact" aria-label="每页行数"><SelectValue /></SelectTrigger><SelectContent>{[10, 50, 100].map((value) => <SelectItem key={value} value={String(value)}>{value} 行</SelectItem>)}</SelectContent></Select></span><span className="ozon-orders-total-count">共 {total} 笔订单</span></div>
       <Pagination aria-label="订单列表页码" className="ozon-orders-pagination-controls"><PaginationContent><PaginationItem><PaginationPrevious href="#ozon-orders" size="compact" aria-label="上一页" aria-disabled={currentPage <= 1 || loading || total === 0} tabIndex={currentPage <= 1 || loading || total === 0 ? -1 : undefined} className={`[&>span]:sr-only [&>svg]:m-0 ${currentPage <= 1 || loading || total === 0 ? 'pointer-events-none opacity-50' : ''}`} onClick={(event) => { event.preventDefault(); if (currentPage > 1 && !loading) setCursor(String(Math.max(0, Number(cursor) - limit))) }} /></PaginationItem>{paginationItems.map((item, index) => typeof item === 'number' ? <PaginationItem key={item}><PaginationLink href="#ozon-orders" size="compact" isActive={item === currentPage} aria-label={`第 ${item} 页`} aria-current={item === currentPage ? 'page' : undefined} aria-disabled={loading || total === 0} tabIndex={loading || total === 0 ? -1 : undefined} className={loading || total === 0 ? 'pointer-events-none opacity-50' : undefined} onClick={(event) => { event.preventDefault(); if (!loading && total > 0) setCursor(String((item - 1) * limit)) }}>{item}</PaginationLink></PaginationItem> : <PaginationItem key={`${item}-${index}`}><PaginationEllipsis /></PaginationItem>)}<PaginationItem><PaginationNext href="#ozon-orders" size="compact" aria-label="下一页" aria-disabled={!nextCursor || loading || total === 0} tabIndex={!nextCursor || loading || total === 0 ? -1 : undefined} className={`[&>span]:sr-only [&>svg]:m-0 ${!nextCursor || loading || total === 0 ? 'pointer-events-none opacity-50' : ''}`} onClick={(event) => { event.preventDefault(); if (nextCursor && !loading) setCursor(nextCursor) }} /></PaginationItem></PaginationContent></Pagination>
       <div className="ozon-orders-pagination-end">
@@ -816,6 +811,26 @@ export function OzonOrdersFeature({ organizationId, onOpenDesktopSettings }: { o
         <span className="ozon-orders-pagination-range">第 {total ? Number(cursor) + 1 : 0}–{Math.min(Number(cursor) + orders.length, total)} 笔，共 {total} 笔</span>
       </div>
     </PaginationBar></div>
+    }>
+      <Table aria-label="Ozon 订单清单" className="ozon-orders-table ozon-pages-table" data-testid="ozon-orders-table" containerless>
+        {orderTableColumns}
+          <TableHeader><TableRow><TableHead className="ozon-order-sticky-id">货件号 / 订单号</TableHead><TableHead className="ozon-order-sticky-product">商品与 SKU</TableHead><TableHead>状态与时效</TableHead><TableHead className="num">订单金额</TableHead><TableHead>配送与仓库</TableHead><TableHead>关键时间</TableHead><TableHead className="num ozon-orders-column-actions">操作</TableHead></TableRow></TableHeader>
+            <TableBody>
+          {loading ? <TableRow><TableCell colSpan={7}><LoadingStatus>正在读取订单…</LoadingStatus></TableCell></TableRow> : orders.length ? orders.map((order) => <TableRow className={`ozon-order-row${selected?.id === order.id ? ' is-selected' : ''}`} key={order.id}>
+            <TableCell className="ozon-order-sticky-id"><div className={`ozon-order-id${order.wasRegressed && (status === 'awaiting_deliver' || status === 'shipped') ? ' has-regression' : ''}`}><button ref={getOrderTriggerRef(order.postingNumber, 'posting')} type="button" className="ozon-order-id-trigger" aria-label={`查看订单 ${order.postingNumber} 详情`} title={`查看订单 ${order.postingNumber} 详情`} onClick={(event) => openOrderDetail(order, 'posting', event.currentTarget)}>{order.postingNumber}</button>{order.wasRegressed && (status === 'awaiting_deliver' || status === 'shipped') && <Badge variant="warning" size="sm" className="ozon-order-regression-badge" title="该订单曾发生状态回退，详情时间线可查看回退前后的状态与时间">已回退</Badge>}</div><small className="ozon-order-number">订单：{nonEmptyText(order.postingNumber) ?? '—'}</small><small className="ozon-order-fulfillment">{fulfillmentLabel(order)}</small></TableCell>
+            <TableCell className="ozon-order-sticky-product"><div className="ozon-order-product-cell">{order.items[0] && <ProductThumbnail item={order.items[0]} additionalCount={order.items.length - 1} />}{order.items[0] ? <OrderProductCopy item={order.items[0]} /> : <span>—</span>}</div></TableCell>
+            <TableCell><div className="ozon-order-status-cell"><Badge variant={variants[order.normalizedStatus] ?? 'outline'}>{names[order.normalizedStatus] ?? '未知状态'}</Badge>{(orderStatusSubline(order) || order.normalizedStatus === 'cancelled') && <small>{orderStatusSubline(order)}{order.normalizedStatus === 'cancelled' ? ` · ${cancellationStageLabel(order.cancellationStage)} · 发起方 ${partyName[order.cancellationInitiator] ?? '未知'} · 原因代码 ${order.cancelReasonId ?? '未返回'} · 评分影响 ${order.affectCancellationRating === null ? '未知' : order.affectCancellationRating ? '是' : '否'}` : ''}</small>}</div></TableCell>
+            <TableCell className="ozon-order-money"><span className="ozon-order-money-lines">{orderMoneyRows(order.productsAmounts, order.productsAmount, order.currencyCode)}</span></TableCell>
+            <TableCell>{nonEmptyText(order.deliveryMethod) ?? '—'}<small className="ozon-order-warehouse">仓库：{nonEmptyText(order.warehouseName) ?? '—'}</small>{nonEmptyText(destinationCityLabel(order.destinationCity)) && <small className="ozon-order-destination">{destinationCityLabel(order.destinationCity)}</small>}<small className="ozon-order-tracking"><span className="ozon-order-meta-label">物流单号</span> <span className="ozon-order-id-value">{nonEmptyText(order.trackingNumber) ?? '—'}</span></small></TableCell>
+            <TableCell className="ozon-order-key-time-cell"><div className="ozon-order-key-time-lines"><div>进入处理 {formatDate(order.inProcessAt)}</div><small>备货/发运截止 {formatDate(order.shipmentDate)}</small>{expectedDeliveryLabel(order) && <small><ExpectedDeliveryLabel order={order} /></small>}{actualHandoffLabel(order) && <small>{actualHandoffLabel(order)}</small>}</div></TableCell>
+            <TableCell><div className="ozon-order-actions-cell">
+              <Button variant="outline" size="compact" className="ozon-order-action-button" aria-label="暂不可用：Ozon 接口会创建标签生成任务；只读下载接口尚未提供" title="暂不可用：Ozon 接口会创建标签生成任务；只读下载接口尚未提供" disabled>打印便签</Button>
+              <Button ref={getOrderTriggerRef(order.postingNumber, 'detail')} className="ozon-order-action-button" variant="outline" size="compact" onClick={(event) => openOrderDetail(order, 'detail', event.currentTarget)}>查看详情</Button>
+            </div></TableCell>
+          </TableRow>) : <TableRow data-testid="ozon-orders-empty-row"><TableCell colSpan={7}><div className="ozon-orders-empty">{query ? '未找到匹配的订单，请调整搜索词或清除筛选。' : totalOrders === 0 ? '该门店尚未同步订单，请选择同步时间窗口并点击「同步订单」。' : '当前状态下暂无订单。'}</div></TableCell></TableRow>}
+            </TableBody>
+      </Table>
+    </TableFrame>
 
     <Drawer open={Boolean(selected)} onOpenChange={(open) => { if (!open) closeOrderDetail() }} onOpenChangeComplete={(open) => { if (!open) restoreOrderDetailFocus() }} position="right">
       <DrawerPopup ref={orderDetailPopupRef} className="ozon-order-drawer">
@@ -829,7 +844,7 @@ export function OzonOrdersFeature({ organizationId, onOpenDesktopSettings }: { o
           <section><h3>商品明细与内部 SKU</h3>{selected.items.map((item) => <article className="ozon-order-item" key={item.id}><ProductThumbnail item={item} /><div className="ozon-order-item-copy"><strong><span className="ozon-order-item-quantity">{item.quantity ?? 0} *</span> <span className="ozon-order-item-name">{item.name ?? '—'}</span></strong><span>货号 {item.offerId ?? '—'} · Ozon SKU {item.ozonSku ?? '—'}</span><span>单价 {formatMoney(item.price, item.currencyCode)}</span><span>{item.internalSku ? `内部 SKU ${item.internalSku.code} · ${item.internalSku.productName}` : item.internalSkuCode ? `内部 SKU ${item.internalSkuCode}` : '未关联 SKU（可前往「在线商品」关联）'}</span></div></article>)}</section>
           {selected.normalizedStatus === 'awaiting_packaging' && (requirements.length > 0 || Object.keys(selected.barcodes ?? {}).length > 0) && <section><h3>履约前置要求摘要（只读）</h3>{requirements.length ? <dl>{requirements.map((item) => <div className="ozon-requirement-row" key={item.label}><dt>{item.label}</dt><dd>相关 Ozon SKU：{item.skus}</dd></div>)}</dl> : <p>Ozon 未返回需要额外填报的合规字段。</p>}{selected.barcodes && <dl><dt>包裹条码</dt><dd>{String(selected.barcodes.upper_barcode ?? '—')} / {String(selected.barcodes.lower_barcode ?? '—')}</dd></dl>}<p>该区块仅展示 Ozon 返回信息，不执行备货或发运操作。</p></section>}
           <section><h3>配送与履约</h3><dl><dt>履约模式</dt><dd>{fulfillmentLabel(selected)}</dd><dt>配送方式</dt><dd>{selected.deliveryMethod ?? '—'}</dd><dt>承运服务</dt><dd>{selected.tplProviderName ?? '—'} · {selected.tplProviderId ?? '—'}</dd><dt>物流单号</dt><dd>{selected.trackingNumber ?? '—'}</dd><dt>目的城市</dt><dd>{selected.destinationCity ?? '—'}</dd><dt>发货仓</dt><dd>{selected.warehouseName ?? '—'}</dd><dt>条码</dt><dd>{String(selected.barcodes?.upper_barcode ?? '—')} / {String(selected.barcodes?.lower_barcode ?? '—')}</dd><dt>可用动作快照</dt><dd>{selected.availableActions.join('、') || '—'}（仅信息展示）</dd></dl></section>
-          <section><h3>金额与平台费用摘要</h3><p>以下为 Ozon API 返回的订单级原始金额与费用参考，不代表最终结算利润。</p><dl><dt>商品金额</dt><dd><span className="ozon-order-money-lines">{moneyRows(selected.productsAmounts, selected.productsAmount, selected.currencyCode)}</span></dd><dt>商品佣金参考</dt><dd>{selected.financialData?.products?.map((product) => formatMoney(product.commissionAmount, product.currencyCode ?? selected.currencyCode)).join('、') || '—'}</dd></dl></section>
+          <section><h3>金额与平台费用摘要</h3><p>以下为 Ozon API 返回的订单级原始金额与费用参考，不代表最终结算利润。</p><dl><dt>商品金额</dt><dd><span className="ozon-order-money-lines">{orderMoneyRows(selected.productsAmounts, selected.productsAmount, selected.currencyCode)}</span></dd><dt>商品佣金参考</dt><dd>{selected.financialData?.products?.map((product) => formatMoney(product.commissionAmount, product.currencyCode ?? selected.currencyCode)).join('、') || '—'}</dd></dl></section>
         </DrawerPanel>}
       </DrawerPopup>
     </Drawer>
@@ -871,13 +886,12 @@ export function OzonOrdersFeature({ organizationId, onOpenDesktopSettings }: { o
             <Button type="button" variant="outline" size="compact" disabled={labelCandidatesLoading || labelBusy || labelCandidates.length === 0} onClick={() => {
               const selected = labelCandidates.slice(0, 20).map((candidate) => candidate.postingNumber)
               setSelectedLabelNumbers(selected)
-              setLabelSelectionNotice(labelTotalCount > 20 ? '单次最多打印 20 张，已为您选中前 20 张；可取消勾选后选择其他货件。' : '')
+              if (labelTotalCount > 20) toastManager.add({ title: '批量打印数量已限制', description: '单次最多打印 20 张，已为您选中前 20 张；可取消勾选后选择其他货件。', type: 'warning' })
             }}>全选</Button>
-            <Button type="button" variant="outline" size="compact" disabled={labelBusy || selectedLabelNumbers.length === 0} onClick={() => { setSelectedLabelNumbers([]); setLabelSelectionNotice('') }}>清空</Button>
+            <Button type="button" variant="outline" size="compact" disabled={labelBusy || selectedLabelNumbers.length === 0} onClick={() => setSelectedLabelNumbers([])}>清空</Button>
           </div>
           <p>单次最多打印 20 张</p>
         </div>
-        {labelSelectionNotice && <p className="ozon-label-limit-notice" role="status">{labelSelectionNotice}</p>}
         {labelCandidatesError && <Alert variant="error" className="ozon-label-alert"><CircleAlertIcon aria-hidden="true" /><AlertDescription><p>{labelCandidatesError}</p></AlertDescription><AlertAction><Button type="button" variant="outline" size="compact" disabled={labelBusy} onClick={() => selectedLabelNumbers.length ? void printLabels(selectedLabelNumbers, true) : void openLabelBatchDialog()}>{selectedLabelNumbers.length ? '重试打印' : '重试加载'}</Button></AlertAction></Alert>}
         <DialogPanel className="min-h-0 flex-1 overflow-y-auto" data-testid="ozon-label-candidates-panel">
           {labelCandidatesLoading ? <LoadingStatus>正在读取待发运货件…</LoadingStatus> : labelCandidates.length ? <>

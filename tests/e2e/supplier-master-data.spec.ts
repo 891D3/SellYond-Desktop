@@ -110,7 +110,25 @@ test('供应商列表支持搜索、分页、编辑停用恢复和服务端持�
   await dialog.getByRole('button', { name: '关闭' }).click()
 
   await page.getByLabel('搜索供应商').fill(supplierName)
-  await expect(page.getByRole('row').filter({ hasText: supplierName })).toContainText('13.5%')
+  const createdSupplierRow = page.getByRole('row').filter({ hasText: supplierName })
+  await expect(createdSupplierRow).toContainText('13.5%')
+  await expect(createdSupplierRow).not.toContainText('时间未知')
+  await expect(createdSupplierRow).not.toContainText('未知操作人')
+  const supplierFrame = page.locator('.prototype-supplier-table-frame')
+  await expect(supplierFrame.locator('table')).toHaveCount(1)
+  await expect(supplierFrame.locator('[data-slot="pagination-bar"]')).toHaveCount(1)
+  await supplierFrame.locator('[data-slot="table-container"]').evaluate((scroller) => { scroller.scrollLeft = scroller.scrollWidth })
+  const supplierGeometry = await supplierFrame.evaluate((frame) => {
+    const table = frame.querySelector('table')
+    const footer = frame.querySelector<HTMLElement>('[data-slot="pagination-bar"]')
+    const headers = [...(table?.querySelectorAll('thead th') ?? [])]
+    const firstRow = table?.querySelector('tbody tr:not([data-testid="supplier-empty-row"])')
+    const cells = [...(firstRow?.querySelectorAll('td') ?? [])]
+    const contentRight = frame.getBoundingClientRect().right - 1
+    const lastCell = cells.at(-1)
+    return { containsFooter: Boolean(footer && frame.contains(footer)), columnsAligned: headers.length === cells.length && headers.every((head, index) => Math.abs(head.getBoundingClientRect().left - cells[index]!.getBoundingClientRect().left) <= 1), lastCellInside: Boolean(lastCell && lastCell.getBoundingClientRect().right <= contentRight) }
+  })
+  expect(supplierGeometry).toEqual({ containsFooter: true, columnsAligned: true, lastCellInside: true })
   await page.screenshot({ path: resolve(process.cwd(), 'test-results/supplier-master-list-1440.png'), fullPage: true })
 
   const row = page.getByRole('row').filter({ hasText: supplierName })

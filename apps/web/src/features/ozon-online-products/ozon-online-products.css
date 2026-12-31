@@ -8,6 +8,8 @@
   min-width: 0;
 }
 
+.ozon-products-page { row-gap: 16px; }
+
 /* 在线商品门店控件固定为 160px，长名称由控件自身截断。 */
 .ozon-products-topbar .ozon-toolbar-fields > .ozon-toolbar-field:first-child [data-slot='select-trigger'] {
   width: 10rem;
@@ -180,72 +182,28 @@
 }
 
 .ozon-products-table {
-  width: 100%;
-  min-width: 1706px;
-  table-layout: fixed;
   font-size: 13px;
 }
 .ozon-products-table tbody tr:last-child td { border-bottom: 1px solid var(--border); }
 
-.ozon-table-frame {
-  overflow: visible;
-  border-radius: 10px;
-  container-type: inline-size;
-  container-name: ozon-products-frame;
-  isolation: isolate;
-}
-.ozon-table-frame.ozon-pages-table-frame { overflow: visible; }
-
-/* 单一表格容器同时承载纵向滚动、横向滚动和原生吸顶表头。 */
 .dark .ozon-products-page {
   --ozon-surface: #111111;
 }
 
-.ozon-products-table-region {
-  min-width: 0;
-}
-.ozon-products-table-sticky-header { position: sticky; z-index: 30; top: -24px; overflow: clip; border-bottom: 1px solid var(--ozon-border); background: var(--ozon-surface); }
-.ozon-products-table-sticky-header [data-slot='table-container'] { overflow: clip; scrollbar-width: none; }
-
-.ozon-products-table-body-scroll {
-  min-width: 0;
-}
-
-.ozon-products-table-body-scroll [data-slot='table-container'] {
-  max-height: none;
-  overflow: clip;
-  scrollbar-width: none;
-  overscroll-behavior-inline: contain;
-}
-
-.ozon-products-table-body-scroll [data-slot='table-container']:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
-}
-
-.ozon-products-table-body-scroll :is(button, a, input, select, [tabindex]) {
-  scroll-margin-top: 104px;
-}
-
-@media (max-width: 850px) {
-  .ozon-products-table-body-scroll :is(button, a, input, select, [tabindex]) {
-    scroll-margin-top: 100px;
-  }
-}
-
-.ozon-products-table .ozon-column-name { width: 280px; }
-.ozon-products-table .ozon-column-code { width: 185px; }
-.ozon-products-table .ozon-column-status { width: 84px; }
-.ozon-products-table .ozon-column-linked-sku { width: 180px; }
-.ozon-products-table .ozon-column-price { width: 240px; }
+.ozon-products-table .ozon-column-name { width: max(260px, calc(100% - 1400px)); }
+.ozon-products-table .ozon-column-code { width: 160px; }
+.ozon-products-table .ozon-column-linked-sku { width: 236px; }
+.ozon-products-table .ozon-column-status { width: 96px; }
+.ozon-products-table .ozon-column-price { width: 172px; }
 .ozon-products-table .ozon-column-rfbs-stock { width: 120px; }
 .ozon-products-table .ozon-column-reviews,
 .ozon-products-table .ozon-column-rating { width: 80px; }
 .ozon-products-table .ozon-column-content-rating { width: 100px; }
 .ozon-products-table .ozon-column-volume-weight { width: 110px; }
 .ozon-products-table .ozon-column-created-at { width: 127px; }
-.ozon-products-table .ozon-column-actions { width: max(120px, calc(100% - 1586px)); }
-.ozon-products-table :is(th, td):last-child { padding-right: 24px; }
+.ozon-products-table .ozon-column-actions { width: 119px; }
+.ozon-products-table :is(th, td):last-child { padding-right: 16px; }
+.ozon-products-table :is(th, td).ozon-price-col { font-variant-numeric: tabular-nums; }
 
 .ozon-products-table [data-slot='table-cell'] {
   height: 88px;
@@ -261,13 +219,10 @@
   z-index: 0;
 }
 
-.ozon-products-table [data-slot='table-body'] [data-slot='table-row'].ozon-product-row:last-child,
-.ozon-products-table [data-slot='table-body'] [data-slot='table-row'].ozon-product-row:last-child [data-slot='table-cell'] {
-  border-bottom: 1px solid var(--ozon-border);
-}
+.ozon-products-table [data-slot='table-body'] [data-slot='table-row'].ozon-product-row:last-child [data-slot='table-cell'] { border-bottom: 0; }
 
 .ozon-products-table [data-slot='table-body'] [data-slot='table-row']:has(.ozon-products-empty) [data-slot='table-cell'] {
-  height: 248px;
+  height: 180px;
   border-bottom: 0;
   padding: 0;
 }
@@ -278,67 +233,15 @@
   box-sizing: border-box;
   display: grid;
   width: 100cqw;
-  min-height: 248px;
+  min-height: 180px;
   place-items: center;
   padding: 1rem;
   color: var(--ozon-muted);
   text-align: center;
 }
 
-/* 冻结前三列：偏移与冻结宽度不变，表头 z-index 4、正文 z-index 1。 */
-.ozon-sticky-name,
-.ozon-sticky-code,
-.ozon-sticky-status {
-  position: sticky;
-  z-index: 1;
-  background: var(--background);
-}
-
-.ozon-products-table thead th {
-  position: sticky;
-  z-index: 3;
-  top: 0;
-  border-bottom: 1px solid var(--ozon-border);
-  background: var(--ozon-surface);
-}
-
-table.ozon-products-table[data-slot='table'] thead {
-  position: sticky;
-  z-index: 8;
-  top: 0;
-}
-
-/* 让冻结表头作为整体越过普通表头和正文冻结格，避免斜向滚动时标题互相覆盖。 */
-table.ozon-products-table[data-slot='table'] thead th { z-index: 9; }
-
-table.ozon-products-table[data-slot='table'] thead th.ozon-sticky-name,
-table.ozon-products-table[data-slot='table'] thead th.ozon-sticky-code,
-table.ozon-products-table[data-slot='table'] thead th.ozon-sticky-status {
-  z-index: 10;
-  background: var(--ozon-surface);
-}
-
-/* 代理横轨整体平移表格时，用相同 offset 抵消前三列位移，保持冻结列贴住视口。 */
-table.ozon-products-table[data-slot='table'] :is(.ozon-sticky-name, .ozon-sticky-code, .ozon-sticky-status) {
-  transform: translateX(var(--table-horizontal-offset, 0px));
-}
-
 .ozon-sticky-name { left: 0; }
-.ozon-sticky-code { left: 280px; }
-.ozon-sticky-status {
-  left: 465px;
-  box-shadow: inset -1px 0 0 var(--ozon-border);
-}
-.dark .ozon-products-table .ozon-sticky-status {
-  box-shadow: inset -1px 0 0 var(--ozon-border);
-}
-
-@container ozon-products-frame (max-width: 720px) {
-  .ozon-products-table .ozon-sticky-status,
-  .dark .ozon-products-table .ozon-sticky-status {
-    box-shadow: none;
-  }
-}
+.ozon-products-table :is(th.ozon-sticky-code, td.ozon-sticky-code) { left: max(260px, calc(100% - 1400px)); }
 
 .ozon-products-table tbody .ozon-product-row:hover > [data-slot='table-cell'] {
   background-color: var(--ozon-row-hover);
@@ -494,7 +397,8 @@ table.ozon-products-table[data-slot='table'] :is(.ozon-sticky-name, .ozon-sticky
 
 .ozon-metric-cell[data-metric-source='rfbsStock'],
 .ozon-centered-metric-cell {
-  justify-content: center;
+  width: 100%;
+  justify-content: flex-end;
 }
 
 .ozon-metric-stock-value {
@@ -502,22 +406,14 @@ table.ozon-products-table[data-slot='table'] :is(.ozon-sticky-name, .ozon-sticky
   font-variant-numeric: tabular-nums;
 }
 
-.ozon-products-table thead th:nth-child(5),
-.ozon-products-table thead th:nth-child(6),
-.ozon-products-table thead th:nth-child(7),
-.ozon-products-table thead th:nth-child(8),
-.ozon-products-table thead th:nth-child(9) {
-  text-align: center;
-}
-
 .ozon-price-metrics {
   display: grid;
   width: max-content;
   max-width: 100%;
   min-width: 0;
-  margin-inline: auto;
-  grid-template-columns: max-content minmax(0, 1fr);
-  column-gap: 6px;
+  justify-self: end;
+  grid-template-columns: max-content max-content;
+  column-gap: 2px;
   row-gap: 2px;
 }
 
@@ -541,17 +437,18 @@ table.ozon-products-table[data-slot='table'] :is(.ozon-sticky-name, .ozon-sticky
 }
 
 .ozon-price-metric .ozon-metric-cell {
+  width: auto;
   min-width: 0;
-  justify-content: flex-start;
+  justify-content: flex-end;
   font-size: 12px;
   line-height: 1.35;
   font-variant-numeric: tabular-nums;
 }
 
 .ozon-price-metric .ozon-metric-value {
-  text-align: left;
-  white-space: normal;
-  overflow-wrap: anywhere;
+  width: auto;
+  text-align: right;
+  white-space: nowrap;
 }
 
 .ozon-metric-warning-trigger {

@@ -6,6 +6,7 @@ import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogPanel, Dia
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { toastManager } from '@/components/ui/toast'
 import { formatProcurementAmount, formatProcurementQuantity } from '../procurement-format.js'
 import { countMissingExternalLineDetail, missingExternalLineDetailNotice } from './procurement-import-errors.js'
 import { isDesktopRuntime } from '@/lib/ipc-client'
@@ -246,15 +247,8 @@ export function ProcurementImportFeature({ organizationId, canCreateSupplier, sh
       }
       if (result.result) {
         const summary = result.result.supplierSummary ?? { matchedSupplierCount: 0, createdSuppliers: [], linkedOrderCount: 0, unlinkedSupplierNames: [], supplierLinkAvailable: false }
-        const supplierNotes: string[] = []
-        if (summary?.supplierLinkAvailable) {
-          if (summary.matchedSupplierCount > 0) supplierNotes.push(`已关联 ${summary.matchedSupplierCount} 家供应商`)
-          if (summary.createdSuppliers.length > 0) supplierNotes.push(`新建 ${summary.createdSuppliers.length} 家供应商（${summary.createdSuppliers.map((supplier) => supplier.name).join('、')}）`)
-          if (summary.linkedOrderCount > 0) supplierNotes.push(`关联 ${summary.linkedOrderCount} 笔采购订单`)
-          if (summary.unlinkedSupplierNames.length > 0) supplierNotes.push(`${summary.unlinkedSupplierNames.length} 家未匹配供应商仅保留名称快照`)
-        }
         setCommitted(true)
-        setNotice(`入库完成：新增 ${result.result.createdCount} 行、更新 ${result.result.updatedCount} 行、重复跳过 ${result.result.skippedCount} 行、失败 ${result.result.failedCount} 行。${result.result.skippedClosedOrders?.length ? `跳过交易关闭订单 ${result.result.skippedClosedOrders.join('、')}。` : ''}${result.result.warnings?.length ? `疑似部分退款订单 ${result.result.warnings.map((warning) => warning.externalOrderId).join('、')}，请人工核查。` : ''}${supplierNotes.length > 0 ? `${supplierNotes.join('；')}。` : ''}`)
+        setNotice('')
         setStep(3)
         window.dispatchEvent(new CustomEvent('sellyond:suppliers-updated', { detail: { organizationId } }))
         // 入库接口沿用同一稳定错误码列表，前端换算无商品明细行数供结果反馈单独提示。
@@ -269,8 +263,15 @@ export function ProcurementImportFeature({ organizationId, canCreateSupplier, sh
         })
       }
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : '采购导入请求失败。')
-      setNoticeError(true)
+      const message = error instanceof Error ? error.message : '采购导入请求失败。'
+      if (path === 'import') {
+        toastManager.add({ title: '采购导入未完成', description: message, type: 'error', priority: 'high' })
+        setNotice('')
+        setNoticeError(false)
+      } else {
+        setNotice(message)
+        setNoticeError(true)
+      }
       setCommitted(false)
       if (path === 'import') setStep(3)
     } finally {
@@ -290,7 +291,7 @@ export function ProcurementImportFeature({ organizationId, canCreateSupplier, sh
       <div className="grid gap-4">
         <ol aria-label="导入步骤" className="grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-4" data-testid="procurement-import-steps">
           {steps.map((label, index) => {
-            const complete = index < step || (index === 3 && step === 3 && Boolean(notice) && !busy)
+            const complete = index < step || (index === 3 && step === 3 && committed && !busy)
             const active = index === step && !complete
             return <li key={label} aria-current={active ? 'step' : undefined} data-state={complete ? 'complete' : active ? 'active' : 'upcoming'} className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs sm:text-sm ${complete ? 'border-success/36 bg-success/5' : active ? 'border-foreground/40 bg-muted font-semibold' : 'bg-muted/16 text-muted-foreground'}`}>
               <span className="whitespace-nowrap">{index + 1}. {label}</span>{complete ? <Badge variant="success">已完成</Badge> : <span className="whitespace-nowrap text-muted-foreground">{active ? '进行中' : '待开始'}</span>}
@@ -349,8 +350,8 @@ export function ProcurementImportFeature({ organizationId, canCreateSupplier, sh
         </section>}
 
         {step === 3 && preview && <section className="grid gap-4" data-testid="procurement-import-commit">
-          <div><h2 className="font-semibold">入库</h2><p>即将保存 {preview.validCount} 行有效快照。重复行按幂等规则跳过。</p></div>
-          {notice && <div ref={noticeError ? noticeSummary : undefined} role={noticeError ? 'alert' : 'status'} tabIndex={noticeError ? -1 : undefined}><Alert variant={noticeError ? 'error' : 'success'}><AlertTitle>{noticeError ? '采购快照提交失败' : '采购快照已提交'}</AlertTitle><AlertDescription>{notice}</AlertDescription></Alert></div>}
+          <div><h2 className="font-semibold">{committed ? '入库完成' : '入库'}</h2><p>{committed ? '导入结果已通过顶部提示反馈。' : `即将保存 ${preview.validCount} 行有效快照。重复行按幂等规则跳过。`}</p></div>
+          {noticeError && <div ref={noticeSummary} role="alert" tabIndex={-1}><Alert variant="error"><AlertTitle>采购快照提交失败</AlertTitle><AlertDescription>{notice}</AlertDescription></Alert></div>}
         </section>}
         {notice && step !== 3 && <div ref={noticeError ? noticeSummary : undefined} role={noticeError ? 'alert' : 'status'} tabIndex={noticeError ? -1 : undefined}>{notice}</div>}
       </div>

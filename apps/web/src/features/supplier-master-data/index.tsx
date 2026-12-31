@@ -1,3 +1,4 @@
+import { userFacingError } from '@/lib/user-facing-error'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type React from 'react'
 import { Badge } from '@/components/ui/badge'
@@ -11,11 +12,22 @@ import { LoadingStatus } from '@/components/ui/loading-status'
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { PaginationBar } from '@/components/ui/pagination-bar'
 import { Pagination, PaginationContent, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from '@/components/ui/pagination'
+import { TableFrame, type TableFrameColumn } from '@/components/table-frame/table-frame'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { StickyTableHorizontalProxy } from '../ozon-shared/sticky-table-horizontal-proxy'
 import { toastManager } from '@/components/ui/toast'
 import '../ozon-shared/ozon-pages.css'
 import './supplier-master-data.css'
+
+const supplierTableColumns: readonly TableFrameColumn[] = [
+  { key: 'supplier-code', align: 'left', role: 'text', frozen: true },
+  { key: 'supplier-name', align: 'left', role: 'text', frozen: true, frozenLast: true },
+  { key: 'linked-products', align: 'left', role: 'text' },
+  { key: 'invoice-tax-rate', align: 'right', role: 'numeric' },
+  { key: 'lead-time', align: 'right', role: 'numeric' },
+  { key: 'status', align: 'center', role: 'text' },
+  { key: 'operation-info', align: 'left', role: 'text' },
+]
 
 type SupplierStatus = 'active' | 'paused'
 
@@ -83,7 +95,7 @@ async function supplierApi<T>(url: string, init?: RequestInit): Promise<T> {
 
 function notify(message: string, type: 'success' | 'error' | 'info' = 'info') {
   const title = type === 'error' ? '请检查供应商资料' : type === 'success' ? '供应商已保存' : '提示'
-  toastManager.add({ title, description: message, type, timeout: 3200, priority: type === 'error' ? 'high' : 'low' })
+  toastManager.add({ title, description: message, type, timeout: 3600, priority: type === 'error' ? 'high' : 'low' })
 }
 
 function messageFor(error: unknown) {
@@ -104,7 +116,7 @@ function messageFor(error: unknown) {
     catalog_code_failed: '供应商编码生成失败，请稍后重试。',
     request_failed: '请求未完成，请稍后重试。',
   }
-  return messages[code] ?? '操作暂时未完成，请稍后重试。'
+  return messages[code] ?? userFacingError(error, '操作暂时未完成，请稍后重试。')
 }
 
 function toSupplierRow(supplier: ApiSupplier): SupplierRow {
@@ -136,7 +148,7 @@ function formatSupplierOperationTime(supplier: SupplierRow) {
   const updated = new Date(supplier.updatedAt).getTime()
   const label = Number.isFinite(created) && Number.isFinite(updated) && updated > created ? '更新时间' : '创建时间'
   const formatted = new Date(supplier.updatedAt)
-  const value = Number.isNaN(formatted.getTime()) ? '时间未知' : new Intl.DateTimeFormat('zh-CN', {
+  const value = Number.isNaN(formatted.getTime()) ? supplier.updatedAt : new Intl.DateTimeFormat('zh-CN', {
     year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
   }).format(formatted)
   return `${label}：${value}`
@@ -146,7 +158,7 @@ function formatSupplierOperationTime(supplier: SupplierRow) {
 function formatSupplierLastActor(supplier: SupplierRow) {
   if (supplier.lastActorType === 'system') return '系统'
   if (supplier.lastActorType === 'integration') return '集成'
-  return supplier.lastActorName || '未知操作人'
+  return supplier.lastActorName || '成员'
 }
 
 function formatLeadTime(minDays: string, maxDays: string) {
@@ -201,7 +213,6 @@ export function SupplierMasterDataFeature({ organizationId, canRead, canEdit }: 
     } catch (error) {
       if (sequence !== loadSequence.current) return
       setLoadError(messageFor(error))
-      notify(messageFor(error), 'error')
     } finally {
       if (sequence === loadSequence.current) setLoading(false)
     }
@@ -313,30 +324,49 @@ export function SupplierMasterDataFeature({ organizationId, canRead, canEdit }: 
       <div className="prototype-toolbar-actions">{canEdit ? <Button type="button" onClick={openNewSupplier} size="compact">新建供应商</Button> : null}</div>
     </div>
 
-    {loadError ? <Empty><EmptyHeader><EmptyTitle>供应商资料加载失败</EmptyTitle><EmptyDescription>{loadError}</EmptyDescription></EmptyHeader><Button variant="outline" onClick={() => void load()} size="compact">重新读取</Button></Empty> : loading ? <LoadingStatus>正在加载供应商资料…</LoadingStatus> : <>
-    <div className="prototype-table-frame prototype-supplier-table-frame" ref={tableFrameRef}>
-      <div className="prototype-supplier-sticky-header" data-testid="supplier-sticky-header"><Table className="prototype-supplier-table ozon-pages-table" data-horizontal-sync-table>
-        <TableHeader><TableRow><TableHead>供应商编码</TableHead><TableHead>供应商名称</TableHead><TableHead>关联商品 / SKU</TableHead><TableHead className="num">开票税率</TableHead><TableHead className="num">交货周期</TableHead><TableHead>状态</TableHead><TableHead>操作信息</TableHead></TableRow></TableHeader>
-      </Table></div>
-      <Table className="prototype-supplier-table ozon-pages-table" data-horizontal-sync-table>
+    {loadError ? <div role="alert" className="supplier-load-error"><strong>供应商资料加载失败</strong><p>{loadError}</p><Button variant="outline" onClick={() => void load()} size="compact">重新读取</Button></div> : loading ? <LoadingStatus>正在加载供应商资料…</LoadingStatus> : <>
+    <TableFrame
+      data-testid="supplier-master-data-table-frame"
+      className="supplier-table-frame"
+      ref={tableFrameRef}
+      columns={supplierTableColumns}
+      footer={
+        <div className="sticky-list-footer" data-short-list={visibleRows.length <= 6 ? 'true' : undefined}>
+          <StickyTableHorizontalProxy rootRef={tableFrameRef} label="供应商主数据表格横向滚动" empty={!visibleRows.length}/>
+          <PaginationBar
+            aria-label="供应商列表分页"
+            className="supplier-pagination"
+            summary={<span className="prototype-pagination-count">共 <strong>{total} 家供应商</strong> · <strong>{skuTotal} 个关联 SKU</strong></span>}
+            range={<span className="prototype-pagination-range">第 {start}–{end} 条，共 {total} 条</span>}
+            controls={
+              <Pagination aria-label="供应商列表页码" className="prototype-pagination-controls">
+                <PaginationContent>
+                  <PaginationItem><PaginationPrevious href="#suppliers" size="compact" aria-label="上一页" aria-disabled={page <= 1} tabIndex={page <= 1 ? -1 : undefined} className={`[&>span]:sr-only [&>svg]:m-0 ${page <= 1 ? 'pointer-events-none opacity-50' : ''}`} onClick={(event) => { event.preventDefault(); if (page > 1) setPage((current) => Math.max(1, current - 1)) }} /></PaginationItem>
+                  {Array.from({ length: pageCount }, (_, index) => index + 1).map((pageNumber) => <PaginationItem key={pageNumber}><PaginationLink href="#suppliers" size="compact" isActive={pageNumber === page} aria-current={pageNumber === page ? 'page' : undefined} aria-label={`第 ${pageNumber} 页`} onClick={(event) => { event.preventDefault(); setPage(pageNumber) }}>{pageNumber}</PaginationLink></PaginationItem>)}
+                  <PaginationItem><PaginationNext href="#suppliers" size="compact" aria-label="下一页" aria-disabled={page >= pageCount} tabIndex={page >= pageCount ? -1 : undefined} className={`[&>span]:sr-only [&>svg]:m-0 ${page >= pageCount ? 'pointer-events-none opacity-50' : ''}`} onClick={(event) => { event.preventDefault(); if (page < pageCount) setPage((current) => Math.min(pageCount, current + 1)) }} /></PaginationItem>
+                </PaginationContent>
+              </Pagination>
+            }
+          />
+        </div>
+      }
+    >
+      <Table className="supplier-master-data-table" data-testid="supplier-master-data-table" containerless>
+        <TableHeader><TableRow><TableHead>供应商编码</TableHead><TableHead>供应商名称</TableHead><TableHead>关联商品 / SKU</TableHead><TableHead>开票税率</TableHead><TableHead>交货周期</TableHead><TableHead>状态</TableHead><TableHead>操作信息</TableHead></TableRow></TableHeader>
         <TableBody>
-          {visibleRows.map((supplier) => <TableRow key={supplier.id} className="prototype-supplier-row" tabIndex={canEdit ? 0 : undefined} aria-label={`编辑供应商 ${supplier.name}`} onClick={() => { if (canEdit) openSupplier(supplier) }} onKeyDown={(event) => { if (canEdit && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); openSupplier(supplier) } }}>
-            <TableCell><span className="font-mono text-xs text-muted-foreground">{supplier.supplierCode}</span></TableCell>
-            <TableCell><strong>{supplier.name}</strong><small className="mt-1 block text-xs leading-relaxed text-muted-foreground">{supplier.sourcePlatform || '来源平台待补充'}</small></TableCell>
-            <TableCell><span>{supplier.linkedProductCount} 个商品 · {supplier.linkedSkuCount} 个 SKU</span></TableCell>
-            <TableCell className="num">{supplier.invoiceTaxRate ? `${supplier.invoiceTaxRate}%` : <span className="text-muted-foreground">待补充</span>}</TableCell>
-            <TableCell className="num">{formatLeadTime(supplier.leadTimeMinDays, supplier.leadTimeMaxDays)}</TableCell>
+          {visibleRows.map((supplier) => <TableRow key={supplier.id} className="supplier-row" tabIndex={canEdit ? 0 : undefined} aria-label={`编辑供应商 ${supplier.name}`} onClick={() => { if (canEdit) openSupplier(supplier) }} onKeyDown={(event) => { if (canEdit && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); openSupplier(supplier) } }}>
+            <TableCell><span className="supplier-code">{supplier.supplierCode}</span></TableCell>
+            <TableCell><strong className="supplier-name">{supplier.name}</strong><small className="supplier-source">{supplier.sourcePlatform || '来源平台待补充'}</small></TableCell>
+            <TableCell><div className="supplier-linked-metrics"><span className="supplier-linked-metric"><span>商品</span><strong>{supplier.linkedProductCount}</strong></span><span className="supplier-linked-metric"><span>SKU</span><strong>{supplier.linkedSkuCount}</strong></span></div></TableCell>
+            <TableCell className="supplier-tax-rate">{supplier.invoiceTaxRate ? `${supplier.invoiceTaxRate}%` : <span className="text-muted-foreground">待补充</span>}</TableCell>
+            <TableCell><span className="supplier-lead-time">{formatLeadTime(supplier.leadTimeMinDays, supplier.leadTimeMaxDays)}</span></TableCell>
             <TableCell><Badge variant={supplier.status === 'active' ? 'success' : 'warning'}>{supplier.status === 'active' ? '合作中' : '已停用'}</Badge></TableCell>
-            <TableCell><div className="grid gap-1"><span>{formatSupplierOperationTime(supplier)}</span><span className="text-muted-foreground">最后操作人：{formatSupplierLastActor(supplier)}</span></div></TableCell>
+            <TableCell><div className="supplier-operation-info"><span>{formatSupplierOperationTime(supplier)}</span><span className="text-muted-foreground">最后操作人：{formatSupplierLastActor(supplier)}</span></div></TableCell>
           </TableRow>)}
-          {!visibleRows.length && <TableRow data-testid="supplier-empty-row"><TableCell colSpan={7} className="prototype-supplier-empty text-center text-muted-foreground"><div className="prototype-supplier-empty-copy">没有找到匹配的供应商。</div></TableCell></TableRow>}
+          {!visibleRows.length && <TableRow data-testid="supplier-empty-row"><TableCell colSpan={7} className="supplier-empty-cell"><div className="supplier-empty-copy">没有找到匹配的供应商。</div></TableCell></TableRow>}
         </TableBody>
       </Table>
-    </div><div className="sticky-list-footer" data-short-list={visibleRows.length <= 6 ? 'true' : undefined}><StickyTableHorizontalProxy rootRef={tableFrameRef} label="供应商主数据表格横向滚动"/><PaginationBar aria-label="供应商列表分页" className="prototype-supplier-pagination" summary={<span className="prototype-pagination-count">共 <strong>{total} 家供应商</strong> · <strong>{skuTotal} 个关联 SKU</strong></span>} range={<span className="prototype-pagination-range">第 {start}–{end} 条，共 {total} 条</span>} controls={<Pagination aria-label="供应商列表页码" className="prototype-pagination-controls"><PaginationContent>
-        <PaginationItem><PaginationPrevious href="#suppliers" size="compact" aria-label="上一页" aria-disabled={page <= 1} tabIndex={page <= 1 ? -1 : undefined} className={`[&>span]:sr-only [&>svg]:m-0 ${page <= 1 ? 'pointer-events-none opacity-50' : ''}`} onClick={(event) => { event.preventDefault(); if (page > 1) setPage((current) => Math.max(1, current - 1)) }} /></PaginationItem>
-        {Array.from({ length: pageCount }, (_, index) => index + 1).map((pageNumber) => <PaginationItem key={pageNumber}><PaginationLink href="#suppliers" size="compact" isActive={pageNumber === page} aria-current={pageNumber === page ? 'page' : undefined} aria-label={`第 ${pageNumber} 页`} onClick={(event) => { event.preventDefault(); setPage(pageNumber) }}>{pageNumber}</PaginationLink></PaginationItem>)}
-        <PaginationItem><PaginationNext href="#suppliers" size="compact" aria-label="下一页" aria-disabled={page >= pageCount} tabIndex={page >= pageCount ? -1 : undefined} className={`[&>span]:sr-only [&>svg]:m-0 ${page >= pageCount ? 'pointer-events-none opacity-50' : ''}`} onClick={(event) => { event.preventDefault(); if (page < pageCount) setPage((current) => Math.min(pageCount, current + 1)) }} /></PaginationItem>
-      </PaginationContent></Pagination>} /></div>
+    </TableFrame>
     </>}
 
     <Dialog open={dialogOpen} disablePointerDismissal onOpenChange={handleDialogOpenChange}>

@@ -36,6 +36,29 @@ fn is_javascript_whitespace(character: char) -> bool {
     matches!(character as u32, 0x0009..=0x000D | 0x0020 | 0x00A0 | 0x1680 | 0x2000..=0x200A | 0x2028..=0x2029 | 0x202F | 0x205F | 0x3000 | 0xFEFF)
 }
 
+/// 在当前 SQLite 写事务中按 YYMM 生成供应商业务编码；月序号超四位后自然扩展。
+fn next_supplier_code(tx: &rusqlite::Transaction<'_>, created_at: Option<&str>) -> rusqlite::Result<String> {
+    let date = created_at.and_then(|value| chrono::NaiveDate::parse_from_str(value, "%Y-%m-%d").ok())
+        .unwrap_or_else(|| Utc::now().date_naive());
+    let month = date.format("%y%m").to_string();
+    let prefix = format!("SP{month}");
+    let sequence = tx.query_row(
+        "INSERT INTO supplier_code_counters(organization_id,yymm,next_value) VALUES('local',?1,2) ON CONFLICT(organization_id,yymm) DO UPDATE SET next_value=supplier_code_counters.next_value+1 RETURNING next_value-1",
+        [&month], |row| row.get::<_, i64>(0),
+    )?;
+    let code = format!("{prefix}{sequence:04}");
+    if supplier_code_is_valid(&code) { Ok(code) } else { Err(rusqlite::Error::InvalidQuery) }
+}
+
+/// 校验 SPYYMM 编码与四位起的十进制月内序号。
+fn supplier_code_is_valid(code: &str) -> bool {
+    let bytes = code.as_bytes();
+    bytes.len() >= 10 && bytes.starts_with(b"SP")
+        && bytes[2..6].iter().all(u8::is_ascii_digit)
+        && (1..=12).contains(&((bytes[4] - b'0') as u16 * 10 + (bytes[5] - b'0') as u16))
+        && bytes[6..].len() >= 4 && bytes[6..].iter().all(u8::is_ascii_digit)
+}
+
 /// 在导入事务内按本地组织和规范化名称解析/创建供应商，返回真实 ID 与是否新建。
 fn resolve_import_supplier(tx: &rusqlite::Transaction<'_>, supplier_name: &str, selected: &BTreeSet<String>) -> rusqlite::Result<(Option<String>, Option<String>)> {
     let name = supplier_name.trim_matches(is_javascript_whitespace);
@@ -48,7 +71,8 @@ fn resolve_import_supplier(tx: &rusqlite::Transaction<'_>, supplier_name: &str, 
     if let Some((id, _)) = existing { return Ok((Some(id), None)); }
     if !selected.contains(&normalized) { return Ok((None, None)); }
     let id = format!("supplier-{}", short_hash(&normalized));
-    tx.execute("INSERT INTO suppliers(organization_id,id,name,status) VALUES('local',?1,?2,'active') ON CONFLICT(organization_id,name) DO NOTHING", params![id, name])?;
+    let code = next_supplier_code(tx, None)?;
+    tx.execute("INSERT INTO suppliers(organization_id,id,name,status,supplier_code,creation_source,last_actor_type,last_actor_name) VALUES('local',?1,?2,'active',?3,'1688_import','integration','1688 导入') ON CONFLICT(organization_id,name) DO NOTHING", params![id, name, code])?;
     let id = tx.query_row("SELECT id FROM suppliers WHERE organization_id='local' AND name=?1", [name], |row| row.get::<_, String>(0))?;
     Ok((Some(id), Some(name.to_owned())))
 }
@@ -725,14 +749,14 @@ fn import_1688_with_suppliers(database: &Database, documents: &[Value], create_s
         if refund > 0 { warnings.push(json!({"sourceKey": source, "warning": "疑似部分退款，需人工复核"})); }
     }
     let supplier_items = sql_error(database.with_connection(|c| {
-        let mut query = c.prepare("SELECT id,name FROM suppliers WHERE organization_id='local' AND status='active' ORDER BY name")?;
-        let rows = query.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
+        let mut query = c.prepare("SELECT id,supplier_code,name FROM suppliers WHERE organization_id='local' AND status='active' ORDER BY name")?;
+        let rows = query.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(rows)
     })).map_err(|_| "供应商查询失败".to_owned())?;
     let created_suppliers = created_suppliers.into_iter().filter_map(|created| {
         let name = created["name"].as_str()?;
-        supplier_items.iter().find(|(_, item_name)| normalize_supplier_name(item_name) == normalize_supplier_name(name))
-            .map(|(id, item_name)| json!({"id": id, "supplierCode": id, "name": item_name}))
+        supplier_items.iter().find(|(_, _, item_name)| normalize_supplier_name(item_name) == normalize_supplier_name(name))
+            .map(|(id, supplier_code, item_name)| json!({"id": id, "supplierCode": supplier_code, "name": item_name}))
     }).collect::<Vec<_>>();
     Ok(json!({"imported": imported_lines, "importedOrders": imported_orders, "updated": updated_lines, "updatedOrders": updated_orders, "skippedClosed": skipped_closed_orders.len(), "skippedClosedOrders": skipped_closed_orders, "duplicateSuspected": duplicates, "warnings": warnings, "unlinkedSupplierNames": unlinked_supplier_names, "createdSuppliers": created_suppliers, "createdSupplierCount": created_suppliers.len(), "linkedSupplierOrderCount": linked_supplier_orders}))
 }
@@ -847,12 +871,26 @@ pub fn sku_mapping_delete(state: State<'_, BusinessState>, store_id: String, ext
 #[tauri::command]
 pub fn suppliers_list(state: State<'_, BusinessState>) -> Result<Value,String>{sql_error(db(&state).with_connection(suppliers_list_query)).map_err(|_|"供应商查询失败".into())}
 fn suppliers_list_query(connection: &rusqlite::Connection) -> rusqlite::Result<Value> {
-    let mut query = connection.prepare("SELECT id,name,contact,notes,status FROM suppliers WHERE organization_id='local' ORDER BY name")?;
-    let rows = query.query_map([], |row| Ok(json!({"id":row.get::<_,String>(0)?,"name":row.get::<_,String>(1)?,"contact":row.get::<_,Option<String>>(2)?,"notes":row.get::<_,Option<String>>(3)?,"status":row.get::<_,String>(4)?})))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut query = connection.prepare("SELECT id,supplier_code,name,contact,notes,status,created_at,updated_at,creation_source,last_actor_type,last_actor_name FROM suppliers WHERE organization_id='local' ORDER BY name")?;
+    let rows = query.query_map([], |row| Ok(json!({"id":row.get::<_,String>(0)?,"supplier_code":row.get::<_,String>(1)?,"name":row.get::<_,String>(2)?,"contact":row.get::<_,Option<String>>(3)?,"notes":row.get::<_,Option<String>>(4)?,"status":row.get::<_,String>(5)?,"created_at":row.get::<_,String>(6)?,"updated_at":row.get::<_,String>(7)?,"creation_source":row.get::<_,String>(8)?,"last_actor_type":row.get::<_,String>(9)?,"last_actor_name":row.get::<_,String>(10)?})))?.collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(json!({"items": rows}))
 }
 #[tauri::command]
-pub fn supplier_save(state: State<'_, BusinessState>, supplier: Value) -> Result<Value,String>{let id=required_str(&supplier,"id")?;let name=required_str(&supplier,"name")?;sql_error(db(&state).with_connection(|c|{c.execute("INSERT INTO suppliers(organization_id,id,name,contact,notes,status) VALUES('local',?1,?2,?3,?4,?5) ON CONFLICT(organization_id,id) DO UPDATE SET name=excluded.name,contact=excluded.contact,notes=excluded.notes,status=excluded.status,updated_at=CURRENT_TIMESTAMP",params![id,name,supplier["contact"].as_str(),supplier["notes"].as_str(),supplier["status"].as_str().unwrap_or("active")])?;Ok(())})).map_err(|_|"供应商保存失败".to_owned())?;Ok(json!({"id":id,"saved":true}))}
+pub fn supplier_save(state: State<'_, BusinessState>, supplier: Value) -> Result<Value,String>{
+    let id=required_str(&supplier,"id")?; let name=required_str(&supplier,"name")?;
+    let code=sql_error(db(&state).with_connection(|c|{
+        let tx=c.unchecked_transaction()?;
+        let existing:Option<String>=tx.query_row("SELECT supplier_code FROM suppliers WHERE organization_id='local' AND id=?1",[id],|row|row.get(0)).optional()?;
+        let code=if let Some(code)=existing {
+            tx.execute("UPDATE suppliers SET name=?2,contact=?3,notes=?4,status=?5,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),last_actor_type='user',last_actor_name='本地用户' WHERE organization_id='local' AND id=?1",params![id,name,supplier["contact"].as_str(),supplier["notes"].as_str(),supplier["status"].as_str().unwrap_or("active")])?; code
+        } else {
+            let code=next_supplier_code(&tx,None)?;
+            tx.execute("INSERT INTO suppliers(organization_id,id,name,contact,notes,status,supplier_code,creation_source,last_actor_type,last_actor_name) VALUES('local',?1,?2,?3,?4,?5,?6,'manual','user','本地用户')",params![id,name,supplier["contact"].as_str(),supplier["notes"].as_str(),supplier["status"].as_str().unwrap_or("active"),code])?; code
+        };
+        tx.commit()?; Ok(code)
+    })).map_err(|_|"供应商保存失败".to_owned())?;
+    Ok(json!({"id":id,"supplierCode":code,"saved":true}))
+}
 
 #[tauri::command]
 pub fn sku_mappings_list(state: State<'_, BusinessState>, sku_id: Option<String>) -> Result<Value, String> {
@@ -876,7 +914,7 @@ pub fn sku_save(state: State<'_, BusinessState>, sku: Value) -> Result<Value, St
 
 #[tauri::command]
 pub fn supplier_deactivate(state: State<'_, BusinessState>, supplier_id: String) -> Result<bool, String> {
-    let changed = sql_error(db(&state).with_connection(|c| c.execute("UPDATE suppliers SET status='inactive',updated_at=CURRENT_TIMESTAMP WHERE organization_id='local' AND id=?1", [supplier_id])))
+    let changed = sql_error(db(&state).with_connection(|c| c.execute("UPDATE suppliers SET status='inactive',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),last_actor_type='user',last_actor_name='本地用户' WHERE organization_id='local' AND id=?1", [supplier_id])))
         .map_err(|_| "供应商停用失败".to_owned())?;
     Ok(changed > 0)
 }
@@ -978,6 +1016,31 @@ mod tests {
         db.execute("INSERT INTO organizations(id,name) VALUES('local','Synthetic')", &[]).unwrap();
         db.execute("INSERT INTO channel_accounts(id,organization_id,name) VALUES('store','local','Synthetic')", &[]).unwrap();
         db
+    }
+
+    #[test]
+    fn supplier_codes_are_month_scoped_unique_and_expand_past_four_digits() {
+        let db = database();
+        db.with_connection(|connection| {
+            let tx = connection.unchecked_transaction()?;
+            let first = next_supplier_code(&tx, Some("2026-12-03"))?;
+            assert_eq!(first, "SP26120001");
+            assert!(supplier_code_is_valid(&first));
+            tx.execute("INSERT INTO suppliers(organization_id,id,name,supplier_code) VALUES('local','supplier-a','Synthetic A',?1)", [&first])?;
+            let second = next_supplier_code(&tx, Some("2026-12-29"))?;
+            assert_eq!(second, "SP26120002");
+            tx.execute("INSERT INTO suppliers(organization_id,id,name,supplier_code) VALUES('local','supplier-b','Synthetic B',?1)", [&second])?;
+            let next_month = next_supplier_code(&tx, Some("2027-01-01"))?;
+            assert_eq!(next_month, "SP27010001");
+            tx.execute("INSERT INTO suppliers(organization_id,id,name,supplier_code) VALUES('local','supplier-c','Synthetic C',?1)", [&next_month])?;
+            tx.execute("INSERT INTO suppliers(organization_id,id,name,supplier_code) VALUES('local','supplier-d','Synthetic D','SP26129999')", [])?;
+            tx.execute("UPDATE supplier_code_counters SET next_value=10000 WHERE organization_id='local' AND yymm='2612'", [])?;
+            let expanded = next_supplier_code(&tx, Some("2026-12-30"))?;
+            assert_eq!(expanded, "SP261210000");
+            assert!(supplier_code_is_valid(&expanded));
+            assert!(!supplier_code_is_valid("SP26130001"));
+            tx.commit()
+        }).unwrap();
     }
 
     /// 导入重放前后比较订单、行、账本和幂等标记的关键持久化字段。
@@ -1100,7 +1163,9 @@ mod tests {
         assert_eq!(first["importedOrders"], 2);
         assert_eq!(first["createdSupplierCount"], 2);
         assert_eq!(first["linkedSupplierOrderCount"], 2);
-        assert_eq!(db.with_connection(suppliers_list_query).unwrap()["items"].as_array().unwrap().len(), 2);
+        let created_rows = db.with_connection(suppliers_list_query).unwrap()["items"].as_array().unwrap().clone();
+        assert_eq!(created_rows.len(), 2);
+        assert!(created_rows.iter().all(|supplier| supplier["creation_source"] == "1688_import" && !supplier["created_at"].as_str().unwrap_or_default().is_empty() && supplier_code_is_valid(supplier["supplier_code"].as_str().unwrap_or_default())));
         db.execute("INSERT INTO skus(organization_id,id,code,name) VALUES('local','synthetic-sku','SYN-SKU','Synthetic SKU')", &[]).unwrap();
         db.execute("UPDATE procurement_orders SET supplier_id=NULL WHERE order_number IN ('SYN-ORDER-A','SYN-ORDER-B')", &[]).unwrap();
         db.execute("UPDATE procurement_order_lines SET sku_id='synthetic-sku',purpose='gift' WHERE external_line_id='SYN-LINE-A'", &[]).unwrap();

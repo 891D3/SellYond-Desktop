@@ -13,8 +13,16 @@
     "ci:github:post-merge-qa": "bash ops/ci/run-github-post-merge-qa-poll.sh",
     "ci:local:guest": "node scripts/local-ci.mjs --guest",
     "build": "pnpm -r build",
-    "lint": "pnpm -r lint",
+    "lint": "node scripts/check-v2-table-style.mjs --self-test && pnpm -r lint",
     "typecheck": "pnpm -r typecheck",
+    "preview:item414:build": "pnpm --filter @sellyond/web exec vite build --config vite.item414-preview.config.ts && node scripts/finalize-item414-preview.mjs",
+    "preview:item414:serve": "pnpm --filter @sellyond/web exec vite preview --config vite.item414-preview.config.ts --host 127.0.0.1 --port 4178",
+    "preview:item410:build": "pnpm --filter @sellyond/web exec vite build --config vite.item410-preview.config.ts && node scripts/finalize-item410-preview.mjs",
+    "preview:item410:serve": "pnpm --filter @sellyond/web exec vite preview --config vite.item410-preview.config.ts --host 127.0.0.1 --port 4179",
+    "preview:item410-product-master:build": "pnpm --filter @sellyond/web exec vite build --config vite.item410-product-master-preview.config.ts && node scripts/finalize-item410-product-master-preview.mjs",
+    "preview:item410-product-master:test": "pnpm preview:item410-product-master:build && playwright test --config playwright.item410-product-master-tableframe.config.ts",
+    "preview:item411:build": "pnpm --filter @sellyond/web exec vite build --config vite.item411-preview.config.ts && node scripts/finalize-item411-preview.mjs",
+    "preview:item411:test": "pnpm preview:item411:build && playwright test --config playwright.item411-suppliers-tableframe.config.ts",
     "check:ephemeral-api": "pnpm --filter @sellyond/server exec node --env-file-if-exists=../../.env.local --import tsx ../../scripts/check-ephemeral-api.mjs",
     "test:ozon-orders-request-guard": "node --import ./apps/server/node_modules/tsx/dist/loader.mjs --test apps/web/tests/unit/latest-orders-request-guard.test.ts",
     "test:automation": "node --import ./apps/server/node_modules/tsx/dist/loader.mjs --test scripts/*.test.mjs ops/ci/local-test-database.test.mjs ops/ci/run-github-pr-ci-poll.test.mjs ops/ci/run-github-pr-qa-poll.test.mjs ops/ci/run-github-post-merge-qa-poll.test.mjs",
@@ -23,7 +31,9 @@
     "test:e2e:locked": "node scripts/run-e2e-locked.mjs pnpm test:e2e",
     "agent:next": "node scripts/local-agent-next.mjs",
     "agent:run": "node scripts/local-agent-runner.mjs",
-    "agent:merge": "node scripts/local-agent-merge.mjs"
+    "agent:merge": "node scripts/local-agent-merge.mjs",
+    "preview:item410-procurement:build": "pnpm --filter @sellyond/web exec vite build --config vite.item410-procurement-preview.config.ts && node scripts/finalize-item410-procurement-preview.mjs",
+    "preview:item410-procurement:test": "pnpm preview:item410-procurement:build && playwright test --config playwright.item410-procurement-tableframe.config.ts"
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "^2.4.0",

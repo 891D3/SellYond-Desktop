@@ -1,5 +1,11 @@
 node_modules/
 dist/
+apps/web/dist-item414-preview/
+apps/web/dist-item410-preview/
+apps/web/dist-item410-product-master-preview/
+apps/web/dist-item410-product-master-preview.tar.gz
+apps/web/dist-item410-preview-package.tar.gz
+apps/web/dist-item411-preview/
 dist-worker/
 .wrangler/
 coverage/
@@ -25,3 +31,6 @@ apps/server/wrangler.deploy.jsonc
 .sellyond-release/
 .sellyond-release-check/
 .local-ci/
+
+apps/web/dist-item410-procurement-preview/
+apps/web/dist-item410-procurement-preview.tar.gz

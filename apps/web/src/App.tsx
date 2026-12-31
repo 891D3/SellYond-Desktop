@@ -117,7 +117,16 @@ function isPage(value: string): value is Page {
 
 /** 从当前 URL hash 读取页面；未知或空 hash 返回 null，由调用方决定回退页面。 */
 function pageFromLocation(): Page | null {
-  const candidate = window.location.hash.slice(1).split('?', 1)[0] ?? ''
+  const hashCandidate = window.location.hash.slice(1).split('?', 1)[0] ?? ''
+  const pathCandidate = window.location.pathname.split('/').filter(Boolean).at(-1) ?? ''
+  const pathRoutes: Record<string, Page> = {
+    'ozon-orders': 'ozon-orders',
+    'item410-ozon-orders': 'ozon-orders',
+    'procurement-orders': 'procurement-orders',
+    'item410-procurement': 'procurement-orders',
+  }
+  const hashRoutes: Record<string, Page> = { keywords: 'ozon-keywords', procurement: 'procurement-orders' }
+  const candidate = hashRoutes[hashCandidate] || hashCandidate || pathRoutes[pathCandidate] || ''
   const localPages = new Set<Page>(['workbench', 'catalog', 'suppliers', 'channels', 'procurement-orders', 'ozon-online-products', 'ozon-orders', 'ozon-keywords', 'desktop-settings'])
   return isPage(candidate) && localPages.has(candidate) ? candidate : null
 }
@@ -880,7 +889,7 @@ export default function App() {
     onDismissNotice={() => setNotice('')}
   >
             {openPages.map((panelPage) => (
-            <TabsPanel key={panelPage} value={panelPage} keepMounted className="page-tab-panel">{!currentOrganization && panelPage !== 'desktop-settings' ? (panelPage === page ? <NoOrganization busy={busy} onSubmit={createOrganization}/> : null) : <>
+            <TabsPanel key={panelPage} value={panelPage} keepMounted role="tabpanel" aria-label={labels[panelPage]} className="page-tab-panel">{!currentOrganization && panelPage !== 'desktop-settings' ? (panelPage === page ? <NoOrganization busy={busy} onSubmit={createOrganization}/> : null) : <>
             {panelPage === 'workbench' && <Suspense fallback={<LoadingStatus>正在加载工作台…</LoadingStatus>}><WorkbenchFeature role={currentOrganization.role} events={canViewActivity ? events : []} setup={workbenchSetup} setupLoading={workbenchSetupLoading || desktopRuntimeOnly && desktopWorkbenchStatus === null} desktopStatus={desktopRuntimeOnly ? desktopWorkbenchStatus : null} canViewCatalog={canViewCatalog} onOpenPage={(target) => navigate(desktopRuntimeOnly && target === 'channels' ? 'desktop-settings' : target)} onVisitStep={(stepId, target) => void visitSetupStep(stepId, target)}/></Suspense>}
             {panelPage === 'organization' && <OrganizationPage key={currentOrganization.id} organization={currentOrganization} canEdit={canEditOrganization} setupIncomplete={!workbenchSetup.completed && !workbenchSetup.completedSteps.includes('organization') && currentOrganization.role === 'admin'} busy={busy} onSave={async (patch) => {
               setBusy(true); setNotice('')
@@ -1007,7 +1016,7 @@ function OAuthConsentScreen({ authorizationId, user }: { authorizationId: string
 
   return <main className="consent-screen">
     <CossCard render={<section aria-labelledby="consent-title"/>} className="consent-card">
-      <a className="brand consent-brand" href="/"><img className="brand-mark" src="/sellyond-globe-arrow.png" alt="" aria-hidden="true" width="44" height="44"/><span className="brand-lockup"><span className="brand-name">SellYond</span><span className="brand-caption">CROSS-BORDER DESK</span></span></a>
+      <a className="brand consent-brand" href="/"><img className="brand-mark" src={`${import.meta.env.BASE_URL}sellyond-globe-arrow.png`} alt="" aria-hidden="true" width="44" height="44"/><span className="brand-lockup"><span className="brand-name">SellYond</span><span className="brand-caption">CROSS-BORDER DESK</span></span></a>
       <p className="eyebrow">Agent 连接授权</p>
       <h1 id="consent-title">允许本地 Agent 连接</h1>
       {/* 授权确认页是用户判断是否信任 Agent 的安全界面，品牌名必须与全站一致写作 SellYond（Issue #42）。 */}
@@ -1046,8 +1055,8 @@ function AuthScreen({ mode, setMode, loginCaptchaRequired, busy, notice, onSubmi
   return <main className="auth-screen"><div className="auth-card">
     <section className="auth-brand-panel" aria-label="SellYond 品牌">
       <a className="auth-brand-lockup" href="#workbench" aria-label="SellYond">
-        <img className="auth-brand-mark" src="/sellyond-globe-arrow.png" alt="" aria-hidden="true" width="80" height="80"/>
-        <img className="auth-brand-wordmark" src="/sellyond-wordmark-transparent.png" alt="SellYond"/>
+        <img className="auth-brand-mark" src={`${import.meta.env.BASE_URL}sellyond-globe-arrow.png`} alt="" aria-hidden="true" width="80" height="80"/>
+        <img className="auth-brand-wordmark" src={`${import.meta.env.BASE_URL}sellyond-wordmark-transparent.png`} alt="SellYond"/>
       </a>
       <p className="auth-tagline">让跨境业务可以更高效、更AI</p>
     </section>
