@@ -50,8 +50,13 @@ test('nine keyword tables use one shared frame with the expected pagination and 
 
   await page.getByRole('button', { name: '查看归因' }).first().click()
   await expect(page.locator('#keyword-attribution-table-frame table thead th')).toHaveCount(7)
-  await expect(page.locator('#keyword-attribution-table-frame')).toHaveAttribute('data-show-pagination', 'true')
-  await expect(page.locator('#keyword-attribution-table-frame [data-slot="pagination-bar"]')).toBeVisible()
+  const attribution = page.locator('#keyword-attribution-table-frame')
+  await expect(attribution).toHaveAttribute('data-show-pagination', 'false')
+  await expect(attribution.locator('[data-slot="table-footer"]')).toBeHidden()
+  await expect(attribution.locator('[data-slot="table-footer"]')).toHaveCSS('border-top-width', '0px')
+  await expect(attribution.locator('[data-slot="pagination-bar"]')).toHaveCount(0)
+  await expect(attribution.locator('[data-slot="hscroll-proxy"]')).toHaveCount(1)
+  expect(await attribution.evaluate((frame) => !frame.querySelector('[data-slot="table-footer"]')!.contains(frame.querySelector('[data-slot="hscroll-proxy"]')!))).toBe(true)
 
   await openView(page, 'keyword')
   await page.getByRole('textbox', { name: '关键词轨迹查询' }).fill('кухонная полка')

@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "builtFromHead": "5add3d23070f91a24a8072a9c0350949b67cd0cf",
+  "artifacts": [
+    {
+      "page": "online-products",
+      "base": "/previews/item414-online-products/",
+      "path": "/home/developer/orca/workspaces/SellYond/item410-sticky-webkit/apps/web/dist-item410-preview-online-products.tar.gz",
+      "bytes": 1166385,
+      "sha256": "267c430bdd61d54492c64c610c662b2364fa014bdca014619442cfcbf7a3dc16",
+      "entryJs": "/previews/item414-online-products/assets/index-Ckjds88C.js"
+    },
+    {
+      "page": "orders",
+      "base": "/previews/item410-ozon-orders/",
+      "path": "/home/developer/orca/workspaces/SellYond/item410-sticky-webkit/apps/web/dist-item410-preview-orders.tar.gz",
+      "bytes": 1166435,
+      "sha256": "7ee7d54d45f68c0cb57f6987f5a2a2215f2f647c0ffcc49004126168b1387b5b",
+      "entryJs": "/previews/item410-ozon-orders/assets/index-B_yaq8LB.js"
+    },
+    {
+      "page": "keywords",
+      "base": "/previews/item410-keywords/",
+      "path": "/home/developer/orca/workspaces/SellYond/item410-sticky-webkit/apps/web/dist-item410-preview-keywords.tar.gz",
+      "bytes": 1088580,
+      "sha256": "3cbb8ab46b4d774dd6857caf41fba8327403fbfd74dadbb68860e6c6114d49ad",
+      "entryJs": "/previews/item410-keywords/assets/index-wUxPfGnX.js"
+    },
+    {
+      "page": "product-master",
+      "base": "/previews/item410-product-master/",
+      "path": "/home/developer/orca/workspaces/SellYond/item410-sticky-webkit/apps/web/dist-item410-product-master-preview.tar.gz",
+      "bytes": 1165291,
+      "sha256": "d30c44bff2b03adbb15c3c1ae26470c3e530a5db64a39a107574cb12e295f17d",
+      "entryJs": "/previews/item410-product-master/assets/index-DQh1Du_a.js"
+    },
+    {
+      "page": "procurement",
+      "base": "/previews/item410-procurement/",
+      "path": "/home/developer/orca/workspaces/SellYond/item410-sticky-webkit/apps/web/dist-item410-procurement-preview.tar.gz",
+      "bytes": 1167530,
+      "sha256": "2360fa960f5a716f2ce9e2adb458c18714c6c1b72adf1e74136a3fb09ae2b0a9",
+      "entryJs": "/previews/item410-procurement/assets/index-BxUcPQDu.js"
+    },
+    {
+      "page": "suppliers",
+      "base": "/previews/item411-suppliers/",
+      "path": "/home/developer/orca/workspaces/SellYond/item410-sticky-webkit/apps/web/dist-item411-preview.tar.gz",
+      "bytes": 1165347,
+      "sha256": "88c96d5caa2f15118c01a4e11190a801414997ab2f22a8fe523d3381b644bb9a",
+      "entryJs": "/previews/item411-suppliers/assets/index-DGGX_0wB.js"
+    }
+  ]
+}

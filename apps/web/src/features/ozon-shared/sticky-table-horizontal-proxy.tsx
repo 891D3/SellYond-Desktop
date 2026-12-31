@@ -84,11 +84,12 @@ export function StickyTableHorizontalProxy({ rootRef, rootSelector, label, empty
     const onNativeScroll = () => setOffset(scrollport.scrollLeft)
     if (!nativeScrollport) track.addEventListener('scroll', onScroll, { passive: true })
     scrollport.addEventListener('scroll', onNativeScroll, { passive: true })
+    track.addEventListener('wheel', wheel, { passive: false })
     if (nativeScrollport) scrollport.addEventListener('wheel', wheel, { passive: false })
     else root.addEventListener('wheel', wheel, { passive: false })
     root.addEventListener('focusin', focus)
     update()
-    return () => { observer.disconnect(); contentObserver?.disconnect(); track.removeEventListener('scroll', onScroll); scrollport.removeEventListener('scroll', onNativeScroll); root.removeEventListener('wheel', wheel); scrollport.removeEventListener('wheel', wheel); root.removeEventListener('focusin', focus) }
+    return () => { observer.disconnect(); contentObserver?.disconnect(); track.removeEventListener('scroll', onScroll); track.removeEventListener('wheel', wheel); scrollport.removeEventListener('scroll', onNativeScroll); root.removeEventListener('wheel', wheel); scrollport.removeEventListener('wheel', wheel); root.removeEventListener('focusin', focus) }
   }, [rootRef, rootSelector, empty])
 
   const movePointer = (clientX: number, dragOffset: number) => {
