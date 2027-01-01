@@ -12,7 +12,6 @@ pub mod tray;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{path::{Path, PathBuf}, sync::{Arc, Mutex}};
-use rusqlite::OptionalExtension;
 use tauri::{Emitter, Manager, State};
 
 struct DesktopState { paths: storage::StoragePaths, database: Arc<db::Database>, config_lock: Mutex<()>, http: Mutex<Option<mcp::HttpHandle>> }
@@ -39,6 +38,13 @@ fn system_desktop_ping(app: tauri::AppHandle) -> Result<DesktopPing, String> {
         // M0 尚无本地组织选择状态；连接组织后再填入本地活动组织标识。
         organization_id: None,
     })
+}
+
+/// 显式打开本地 WebView 检查器；仅响应 UI 的开发者快捷键，不读取或记录页面数据。
+#[tauri::command]
+fn diagnostics_open_devtools(window: tauri::WebviewWindow) -> Result<(), String> {
+    window.open_devtools();
+    Ok(())
 }
 
 #[derive(Deserialize)]
@@ -124,6 +130,7 @@ struct StoreSyncSourceState {
     finished_at: Option<String>,
     last_success_at: Option<String>,
     error_code: Option<String>,
+    error: Option<String>,
 }
 
 struct SyncStateSnapshot {
@@ -139,7 +146,7 @@ struct SyncStateSnapshot {
 /// 读取全部本地 Ozon 同步源状态，并优先选择进行中的任务或最近更新记录，避免跨源状态与时间戳混淆。
 fn latest_sync_state_snapshot(database: &db::Database) -> rusqlite::Result<SyncStateSnapshot> {
     database.with_connection(|c| {
-        let mut query = c.prepare("SELECT source,status,started_at,finished_at,last_success_at,error_code FROM sync_state WHERE organization_id='local' ORDER BY CASE WHEN status='running' THEN 0 ELSE 1 END, max(coalesce(finished_at,''),coalesce(started_at,'')) DESC, updated_at DESC")?;
+        let mut query = c.prepare("SELECT source,status,started_at,finished_at,last_success_at,error_code,error FROM sync_state WHERE organization_id='local' ORDER BY CASE WHEN status='running' THEN 0 ELSE 1 END, max(coalesce(finished_at,''),coalesce(started_at,'')) DESC, updated_at DESC")?;
         let states = query.query_map([], |r| {
             Ok(StoreSyncSourceState {
                 source: r.get(0)?,
@@ -148,6 +155,7 @@ fn latest_sync_state_snapshot(database: &db::Database) -> rusqlite::Result<SyncS
                 finished_at: r.get(3)?,
                 last_success_at: r.get(4)?,
                 error_code: r.get(5)?,
+                error: r.get(6)?,
             })
         })?.collect::<rusqlite::Result<Vec<_>>>()?;
         let latest = states.first();
@@ -188,6 +196,7 @@ struct DesktopStore {
     last_sync_started_at: Option<String>,
     last_sync_finished_at: Option<String>,
     last_sync_error_code: Option<String>,
+    last_sync_error: Option<String>,
     sync_states: Vec<StoreSyncSourceState>,
 }
 #[tauri::command]
@@ -208,6 +217,7 @@ fn config_get_desktop_settings(state: State<'_, DesktopState>) -> Result<Desktop
             last_sync_started_at: sync.last_sync_started_at,
             last_sync_finished_at: sync.last_sync_finished_at,
             last_sync_error_code: sync.last_sync_error_code,
+            last_sync_error: sync.sync_states.first().and_then(|state| state.error.clone()),
             sync_states: sync.sync_states,
         }],
         _ => Vec::new(),
@@ -246,6 +256,7 @@ fn config_save_desktop_store(state: State<'_, DesktopState>, input: DesktopStore
         last_sync_started_at: sync.last_sync_started_at,
         last_sync_finished_at: sync.last_sync_finished_at,
         last_sync_error_code: sync.last_sync_error_code,
+        last_sync_error: sync.sync_states.first().and_then(|state| state.error.clone()),
         sync_states: sync.sync_states,
     })
 }
@@ -412,13 +423,35 @@ async fn sync_now(app: tauri::AppHandle, state: State<'_, DesktopState>) -> Resu
     // 网络 + SQLite 写入移出 macOS 主线程，避免同步期间窗口彩虹菊花卡死。
     let database = state.database.clone();
     let paths = state.paths.clone();
-    let value = tauri::async_runtime::spawn_blocking(move || {
-        let mut value = config::AppConfig::load(&paths.config).map_err(|_| "无法读取本地配置".to_owned())?;
-        let result = ozon::sync(&database, &value, &paths.media_ozon, None);
-        if result.is_ok() { value.sync.last_successful_sync = Some(chrono::Utc::now().timestamp()); value.save(&paths.config).map_err(|_| "同步已完成，但无法保存本地时间戳".to_owned())?; }
-        Ok::<_, String>((value, result))
-    }).await.map_err(|error| format!("同步任务执行失败: {error}"))??;
-    match value.1 {
+    let config_value = match config::AppConfig::load(&paths.config) {
+        Ok(value) => value,
+        Err(_) => {
+            let error = ozon::persist_sync_command_failure(&database, "ozon", None, "stage=config_load failed_to_read_local_config");
+            let _ = app.emit("sync-failed", serde_json::json!({"source":"ozon"}));
+            return Err(error);
+        }
+    };
+    let error_config = config_value.clone();
+    let worker_database = database.clone();
+    let joined = tauri::async_runtime::spawn_blocking(move || {
+        let mut value = config_value;
+        let result = ozon::sync(&worker_database, &value, &paths.media_ozon, None);
+        if result.is_ok() { value.sync.last_successful_sync = Some(chrono::Utc::now().timestamp()); value.save(&paths.config).map_err(|_| "phase=config_save 同步已完成但本地同步时间戳保存失败".to_owned())?; }
+        Ok::<_, String>(result)
+    }).await;
+    let outcome = match joined {
+        Ok(Ok(result)) => result,
+        Ok(Err(error)) => Err(ozon::persist_sync_command_failure(&database, "ozon", Some(&error_config), &error)),
+        Err(join_error) => {
+            let message = format!("stage=blocking_join {join_error}");
+            let error = ozon::persist_sync_command_failure(&database, "ozon", Some(&error_config), &message);
+            for source in ["ozon_orders", "ozon_products"] {
+                let _ = ozon::fail_running_sync_state(&database, source, &error_config, &message);
+            }
+            Err(error)
+        }
+    };
+    match outcome {
         Ok(_) => { let _ = app.emit("sync-completed", serde_json::json!({"source":"ozon"})); Ok(()) },
         Err(error) => { let _ = app.emit("sync-failed", serde_json::json!({"source":"ozon"})); Err(error) }
     }
@@ -446,8 +479,8 @@ pub fn run() {
             let app_data_dir = app.path().app_data_dir()?;
             let paths = storage::StoragePaths::initialize(app_data_dir)?;
             let database = Arc::new(db::Database::open(&paths.database)?);
-            // 启动时清理异常退出遗留的 running 状态，避免 UI 永久显示进行中。
-            let _ = ozon::recover_stale_sync_state(&database);
+            // 在调度器与 WebView 命令开放之前恢复上次进程遗留的 run；持久化失败则阻止同步入口启动。
+            ozon::recover_stale_sync_state(&database)?;
             let value = config::AppConfig::load(&paths.config)?;
             let http = if value.mcp.http_enabled { Some(mcp::start_http(database.clone(), &value.mcp.bind_host, value.mcp.port, value.mcp.bearer_token.clone().ok_or("MCP HTTP bearer token missing")?, env!("CARGO_PKG_VERSION").into())?) } else { None };
             app.manage(business::BusinessState { database: database.clone(), paths: paths.clone() });
@@ -478,7 +511,7 @@ pub fn run() {
                 if action == config::CloseAction::Tray { api.prevent_close(); let _ = window.hide(); }
             }
         })
-        .invoke_handler(tauri::generate_handler![system_desktop_ping, config_get_masked, config_save_ozon_store, mcp_rotate_token, db_health, import_bundle, mcp_get_status, mcp_set_http_enabled, backup_export, backup_restore, updater_check, updater_install, config_get_desktop_settings, config_save_desktop_store, config_remove_desktop_store, mcp_rotate_http_token, mcp_set_http_port, desktop_set_close_action, backup_export_zip, backup_restore_zip, updater_check_for_updates, updater_install_available, sync_now, business::ozon_orders_list, business::ozon_order_detail, business::ozon_order_status_counts, business::ozon_sync_state, business::ozon_sync_now, business::ozon_orders_sync_now, business::ozon_products_sync_now, business::online_products_list, business::online_product_image, business::procurement_documents_list, business::procurement_document_detail, business::procurement_document_save, business::procurement_mark_purpose, business::procurement_import_1688, business::procurement_parse_1688_file, business::procurement_import_1688_file, business::products_list, business::product_save, business::master_data_skus, business::sku_save, business::sku_mapping_save, business::sku_mapping_delete, business::sku_mappings_list, business::suppliers_list, business::supplier_save, business::supplier_deactivate, business::keyword_sku_view, business::keyword_query_view, business::keyword_order_view, business::keyword_serp_view, business::keyword_translation_view, business::keyword_batch_view, business::keyword_run_view, business::keyword_job_view, business::keyword_review_write])
+        .invoke_handler(tauri::generate_handler![system_desktop_ping, diagnostics_open_devtools, config_get_masked, config_save_ozon_store, mcp_rotate_token, db_health, import_bundle, mcp_get_status, mcp_set_http_enabled, backup_export, backup_restore, updater_check, updater_install, config_get_desktop_settings, config_save_desktop_store, config_remove_desktop_store, mcp_rotate_http_token, mcp_set_http_port, desktop_set_close_action, backup_export_zip, backup_restore_zip, updater_check_for_updates, updater_install_available, sync_now, business::ozon_orders_list, business::ozon_order_detail, business::ozon_order_status_counts, business::ozon_sync_state, business::ozon_sync_now, business::ozon_orders_sync_now, business::ozon_products_sync_now, business::online_products_list, business::online_product_image, business::procurement_documents_list, business::procurement_document_detail, business::procurement_document_save, business::procurement_mark_purpose, business::procurement_import_1688, business::procurement_parse_1688_file, business::procurement_import_1688_file, business::products_list, business::product_save, business::master_data_skus, business::sku_save, business::sku_mapping_save, business::sku_mapping_delete, business::sku_mappings_list, business::suppliers_list, business::supplier_save, business::supplier_deactivate, business::keyword_sku_view, business::keyword_query_view, business::keyword_order_view, business::keyword_serp_view, business::keyword_translation_view, business::keyword_batch_view, business::keyword_run_view, business::keyword_job_view, business::keyword_review_write])
         .run(tauri::generate_context!())
         .expect("启动 SellYond 桌面应用失败");
 }

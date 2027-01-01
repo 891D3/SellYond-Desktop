@@ -62,6 +62,43 @@ test('采购订单七列尺寸、金额右缘和冻结列在桌面明暗主题�
   expect(consoleErrors).toEqual([])
 })
 
+test('采购主行将 1688 供应商文本与操作控件紧邻并整体贴右', async ({ page }) => {
+  test.setTimeout(120_000)
+  for (const width of [800, 1440]) for (const theme of ['light', 'dark'] as const) {
+    await openPreview(page, width, 63, theme)
+    if (width < 1000) {
+      const scroll = page.getByTestId('procurement-orders-table-frame').locator('[data-slot="table-scroll"]')
+      await scroll.evaluate((node) => { const element = node as HTMLElement; element.scrollLeft = element.scrollWidth - element.clientWidth; element.dispatchEvent(new Event('scroll')) })
+    }
+    const geometry = await page.getByTestId('procurement-orders-table').evaluate((table) => {
+      const groups = [...table.querySelectorAll<HTMLElement>('tbody tr[data-testid="procurement-order-group"]')]
+      return groups.map((row) => {
+        const supplier = row.querySelector<HTMLElement>('[data-testid="procurement-order-source-supplier"]')
+        const cluster = row.querySelector<HTMLElement>('[data-testid="procurement-order-source-actions"]')
+        const actions = row.querySelector<HTMLElement>('[data-testid="procurement-order-group-actions"]')
+        const controls = actions?.querySelectorAll('button,[role="combobox"]').length ?? 0
+        if (!supplier || !cluster || !actions || controls === 0) return null
+        const supplierBox = supplier.getBoundingClientRect()
+        const actionBox = actions.getBoundingClientRect()
+        const clusterBox = cluster.getBoundingClientRect()
+        const cell = row.querySelector<HTMLTableCellElement>(':scope > td[data-order-header]')!
+        const cellBox = cell.getBoundingClientRect()
+        const contentBox = row.querySelector<HTMLElement>('[data-testid="procurement-order-group-content"]')!.getBoundingClientRect()
+        const frozenRight = row.querySelector<HTMLElement>(':scope > td[data-frozen-column]')?.getBoundingClientRect().right ?? -Infinity
+        return { code: row.dataset.orderCode, gap: actionBox.left - supplierBox.right, rightInset: cellBox.right - clusterBox.right, controls, supplierWidth: supplierBox.width, sourceInsideColspan: cell.colSpan === 6 && cell.contains(cluster), beyondFrozenBoundary: supplierBox.left >= frozenRight, cell: [cellBox.left, cellBox.right, cellBox.width], content: [contentBox.left, contentBox.right, contentBox.width], cluster: [clusterBox.left, clusterBox.right, clusterBox.width] }
+      }).filter((item): item is NonNullable<typeof item> => item !== null)
+    })
+    expect(geometry.length).toBeGreaterThan(0)
+    console.log(JSON.stringify({ width, theme, geometry }))
+    expect(geometry.every((item) => item.sourceInsideColspan && item.beyondFrozenBoundary && item.supplierWidth >= 120 && item.gap >= 0 && item.gap <= 16 && item.rightInset >= 0 && item.rightInset <= 18)).toBe(true)
+    const actions = page.getByTestId('procurement-order-group-actions').first()
+    await actions.getByRole('combobox').first().click()
+    await expect(page.getByRole('option').first()).toBeVisible()
+    await page.keyboard.press('Escape')
+    await page.screenshot({ path: `docs/project-memory/evidence/item-420-v17/summary-${width}-${theme}.png`, fullPage: true })
+  }
+})
+
 test('复合滚动时表头命中 TH，订单编号在分组展开收起后保持原位', async ({ page }) => {
   await openPreview(page, 1024, 63, 'light')
   const frame = page.getByTestId('procurement-orders-table-frame')

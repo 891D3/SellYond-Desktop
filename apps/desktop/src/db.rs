@@ -11,7 +11,8 @@ const MIGRATION_006: &str = include_str!("../migrations/006_ozon_order_delivery_
 const MIGRATION_007: &str = include_str!("../migrations/007_online_product_source_created_at.sql");
 const MIGRATION_008: &str = include_str!("../migrations/008_procurement_order_code.sql");
 const MIGRATION_009: &str = include_str!("../migrations/009_supplier_business_code.sql");
-const MIGRATIONS: [(i64, &str); 9] = [(1, MIGRATION_001), (2, MIGRATION_002), (3, MIGRATION_003), (4, MIGRATION_004), (5, MIGRATION_005), (6, MIGRATION_006), (7, MIGRATION_007), (8, MIGRATION_008), (9, MIGRATION_009)];
+const MIGRATION_010: &str = include_str!("../migrations/010_sync_error_details.sql");
+const MIGRATIONS: [(i64, &str); 10] = [(1, MIGRATION_001), (2, MIGRATION_002), (3, MIGRATION_003), (4, MIGRATION_004), (5, MIGRATION_005), (6, MIGRATION_006), (7, MIGRATION_007), (8, MIGRATION_008), (9, MIGRATION_009), (10, MIGRATION_010)];
 
 /// 在隔离的恢复暂存库上完整性检查并从旧版本顺序升级到当前版本。
 pub(crate) fn prepare_restore_database(path: &Path) -> rusqlite::Result<()> {
@@ -20,7 +21,7 @@ pub(crate) fn prepare_restore_database(path: &Path) -> rusqlite::Result<()> {
     let integrity: String = connection.query_row("PRAGMA integrity_check", [], |row| row.get(0))?;
     if integrity != "ok" { return Err(rusqlite::Error::InvalidQuery); }
     let version: i64 = connection.query_row("SELECT coalesce(max(version),0) FROM schema_migrations", [], |row| row.get(0))?;
-    if version > 9 { return Err(rusqlite::Error::InvalidQuery); }
+    if version > 10 { return Err(rusqlite::Error::InvalidQuery); }
     for (next, migration) in MIGRATIONS {
         let applied: Option<i64> = connection.query_row("SELECT version FROM schema_migrations WHERE version=?1", [next], |row| row.get(0)).optional()?;
         if applied.is_none() {
@@ -31,7 +32,7 @@ pub(crate) fn prepare_restore_database(path: &Path) -> rusqlite::Result<()> {
         }
     }
     let final_version: i64 = connection.query_row("SELECT coalesce(max(version),0) FROM schema_migrations", [], |row| row.get(0))?;
-    if final_version != 9 { return Err(rusqlite::Error::InvalidQuery); }
+    if final_version != 10 { return Err(rusqlite::Error::InvalidQuery); }
     Ok(())
 }
 
@@ -150,7 +151,7 @@ fn open_existing(path: &Path) -> rusqlite::Result<Connection> {
     connection.pragma_update(None, "foreign_keys", "ON")?;
     connection.pragma_update(None, "synchronous", "NORMAL")?;
     let version: i64 = connection.query_row("SELECT coalesce(max(version),0) FROM schema_migrations", [], |row| row.get(0))?;
-    if version != 9 { return Err(rusqlite::Error::InvalidQuery); }
+    if version != 10 { return Err(rusqlite::Error::InvalidQuery); }
     Ok(connection)
 }
 
@@ -173,11 +174,11 @@ mod tests {
         assert!(health.foreign_keys);
         assert_eq!(health.journal_mode.to_lowercase(), "wal");
         assert_eq!(health.synchronous, 1);
-        assert_eq!(health.migration_version, 9);
+        assert_eq!(health.migration_version, 10);
         let table_count: i64 = db.with_connection(|connection| connection.query_row("SELECT count(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name<>'schema_migrations'", [], |row| row.get(0))).unwrap();
         assert!(table_count >= 22);
         let count: i64 = db.with_connection(|connection| connection.query_row("SELECT count(*) FROM schema_migrations", [], |row| row.get(0))).unwrap();
-        assert_eq!(count, 9);
+        assert_eq!(count, 10);
     }
 
     #[test]
@@ -196,9 +197,37 @@ mod tests {
         drop(connection);
 
         let database = Database::open(&path).unwrap();
-        assert_eq!(database.health().unwrap().migration_version, 9);
+        assert_eq!(database.health().unwrap().migration_version, 10);
         let created_at: Option<String> = database.with_connection(|connection| connection.query_row("SELECT source_created_at FROM online_products WHERE product_id='synthetic'", [], |row| row.get(0))).unwrap();
         assert_eq!(created_at.as_deref(), Some("2025-02-03T01:05:06.000Z"));
+    }
+
+    #[test]
+    fn migration_ten_adds_sync_error_fields_to_v9_without_losing_sync_rows() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("v9-sync.sqlite3");
+        let connection = Connection::open(&path).unwrap();
+        connection.execute_batch("CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY,applied_at TEXT NOT NULL);").unwrap();
+        for (version, migration) in MIGRATIONS.into_iter().take(9) {
+            let transaction = connection.unchecked_transaction().unwrap();
+            transaction.execute_batch(migration).unwrap();
+            transaction.execute("INSERT INTO schema_migrations(version,applied_at) VALUES(?1,'synthetic')", [version]).unwrap();
+            transaction.commit().unwrap();
+        }
+        connection.execute("INSERT INTO sync_state(organization_id,source,status,started_at,last_success_at,error_code) VALUES('local','ozon_products','failed','2026-12-29T12:00:00Z','2026-12-28T12:00:00Z','sync_failed')", []).unwrap();
+        connection.execute("INSERT INTO sync_events(id,organization_id,source,event_type,occurred_at,details_json) VALUES('v9-event','local','ozon_products','failed','2026-12-29T12:00:00Z','{}')", []).unwrap();
+        drop(connection);
+
+        let database = Database::open(&path).unwrap();
+        assert_eq!(database.health().unwrap().migration_version, 10);
+        let preserved: (String, Option<String>, Option<String>, i64) = database.with_connection(|connection| connection.query_row(
+            "SELECT s.status,s.last_success_at,s.error_code,(SELECT count(*) FROM sync_events e WHERE e.id='v9-event') FROM sync_state s WHERE s.organization_id='local' AND s.source='ozon_products'",
+            [], |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?)),
+        )).unwrap();
+        assert_eq!(preserved.0, "failed");
+        assert_eq!(preserved.1.as_deref(), Some("2026-12-28T12:00:00Z"));
+        assert_eq!(preserved.2.as_deref(), Some("sync_failed"));
+        assert_eq!(preserved.3, 1);
     }
 
     #[test]
@@ -227,7 +256,7 @@ mod tests {
 
         prepare_restore_database(&path).unwrap();
         let database = Database::open(&path).unwrap();
-        assert_eq!(database.health().unwrap().migration_version, 9);
+        assert_eq!(database.health().unwrap().migration_version, 10);
         let orders = database.with_connection(|connection| {
             let mut query = connection.prepare("SELECT id,order_number,order_code FROM procurement_orders ORDER BY order_code")?;
             let rows = query.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
@@ -319,7 +348,7 @@ mod tests {
         drop(connection);
 
         let database = Database::open(&path).unwrap();
-        assert_eq!(database.health().unwrap().migration_version, 9);
+        assert_eq!(database.health().unwrap().migration_version, 10);
         database.with_connection(|connection| {
             let legacy_notes: i64 = connection.query_row("SELECT count(*) FROM keyword_review_notes WHERE organization_id='local' AND store_id='ozon-local'", [], |row| row.get(0))?;
             let legacy_translations: i64 = connection.query_row("SELECT count(*) FROM dim_term_translations WHERE organization_id='local' AND store_id='ozon-local'", [], |row| row.get(0))?;

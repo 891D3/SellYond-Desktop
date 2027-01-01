@@ -596,12 +596,14 @@ export function ProcurementOrdersFeature({ organizationId, canEdit, canCreateCat
                     <span className="order-group-summary text-xs text-muted-foreground" data-testid="procurement-order-group-summary">{orderSummary}</span>
                     <Badge variant="secondary" className="order-group-paid font-semibold" data-testid="procurement-order-group-paid" title={`精确实付：${order.paidTotalAmount}`}>实付 {formatProcurementAmount(order.paidTotalAmount)}</Badge>
                     {order.partialRefundSuspected && <Badge variant="warning" title={`原货品总价 ${formatProcurementAmount(order.goodsTotalAmount)}；保留行合计 ${formatProcurementAmount((Number(order.goodsTotalAmount) - Number(order.suspectedRefundDiffAmount ?? '0')).toFixed(6))}；疑似差额 ${formatProcurementAmount(order.suspectedRefundDiffAmount ?? '0')}；原实付 ${formatProcurementAmount(order.paidTotalAmount)}`}>疑似部分退款</Badge>}
-                    <span className="order-group-supplier text-muted-foreground" title={sourceSupplierLabel} data-testid="procurement-order-source-supplier">{sourceSupplierLabel}</span>
-                    </div>
                   </div>
-                  <div className="order-group-actions text-xs" data-testid="procurement-order-group-actions">
-                    {canEdit && order.orderStatus !== 'closed' && eligible.length > 0 && <BulkOrderPurposeSelect orderCode={order.orderCode} lineIds={eligible.map((line) => line.id)} busy={busy} onChange={(lineIds, purpose) => void mark(lineIds, purpose)}/>}
-                    {canEdit && order.orderStatus !== 'closed' && recommendationCandidateLines.length > 0 && <Button type="button" size="compact" variant="outline" disabled={busy} onClick={() => void confirmOrderRecommendations(orderCode, lines)}>{confirmingOrderCode === orderCode ? '正在确认推荐…' : '确认本单推荐 SKU'}</Button>}
+                  </div>
+                  <div className="order-group-source-actions" data-testid="procurement-order-source-actions">
+                      <span className="order-group-supplier text-muted-foreground" title={sourceSupplierLabel} data-testid="procurement-order-source-supplier">{sourceSupplierLabel}</span>
+                      <div className="order-group-actions text-xs" data-testid="procurement-order-group-actions">
+                        {canEdit && order.orderStatus !== 'closed' && eligible.length > 0 && <BulkOrderPurposeSelect orderCode={order.orderCode} lineIds={eligible.map((line) => line.id)} busy={busy} onChange={(lineIds, purpose) => void mark(lineIds, purpose)}/>}
+                        {canEdit && order.orderStatus !== 'closed' && recommendationCandidateLines.length > 0 && <Button type="button" size="compact" variant="outline" disabled={busy} onClick={() => void confirmOrderRecommendations(orderCode, lines)}>{confirmingOrderCode === orderCode ? '正在确认推荐…' : '确认本单推荐 SKU'}</Button>}
+                      </div>
                   </div>
                 </div>
               </TableCell>

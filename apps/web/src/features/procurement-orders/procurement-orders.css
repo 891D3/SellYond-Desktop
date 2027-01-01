@@ -350,11 +350,12 @@
 }
 
 .procurement-orders-page .order-group-content {
-  display: flex;
+  display: grid;
+  width: 100%;
+  box-sizing: border-box;
   min-width: 0;
-  flex-wrap: nowrap;
+  grid-template-columns: minmax(0, 1fr) max-content;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
   white-space: nowrap;
 }
@@ -373,7 +374,8 @@
 /* 订单组头保持单行；供应商来源标题吸收剩余宽度并省略，避免挤压订单状态和金额。 */
 .procurement-orders-page .order-group-info {
   min-width: 0;
-  flex: 1 1 auto;
+  flex: initial;
+  flex-wrap: wrap;
   align-items: center;
   flex-direction: row;
   gap: 6px;
@@ -404,8 +406,19 @@
 
 .procurement-orders-page .order-group-actions {
   flex: 0 0 auto;
-  margin-inline-start: auto;
+  margin-inline-start: 0;
   gap: 4px;
+}
+
+/* 来源文本与批量操作作为同一右侧组合布局，避免两者被汇总信息区和操作区分别拉开。 */
+.procurement-orders-page .order-group-source-actions {
+  display: flex;
+  min-width: 0;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-inline-start: 0;
 }
 
 .procurement-orders-page .order-group-status,
@@ -431,9 +444,9 @@
 }
 
 .procurement-orders-page .order-group-supplier {
-  flex: 0 1 auto;
-  margin-inline-start: auto;
-  min-width: 0;
+  flex: 0 1 360px;
+  margin-inline-start: 0;
+  min-width: 120px;
   max-width: min(28vw, 360px);
   overflow: hidden;
   font-size: 12px;

@@ -1,0 +1,69 @@
+$ pnpm preview:item410-procurement:build && playwright test --config playwright.item410-procurement-tableframe.config.ts --grep '主行将 1688'
+$ pnpm --filter @sellyond/web exec vite build --config vite.item410-procurement-preview.config.ts && node scripts/finalize-item410-procurement-preview.mjs
+vite v8.3.8 building client environment for production...
+transforming...
+✓ 2885 modules transformed.
+rendering chunks...
+computing gzip size...
+dist-item410-procurement-preview/item410-procurement-preview/index.html          0.70 kB │ gzip:   0.38 kB
+dist-item410-procurement-preview/assets/onest-latin-400-normal-9AYXx_QC.woff2   14.74 kB
+dist-item410-procurement-preview/assets/onest-latin-500-normal-2-RsuwM3.woff2   15.34 kB
+dist-item410-procurement-preview/assets/onest-latin-600-normal-DM19Lk_j.woff2   15.41 kB
+dist-item410-procurement-preview/assets/onest-latin-700-normal-DMkYZIUB.woff2   15.48 kB
+dist-item410-procurement-preview/assets/onest-latin-400-normal-RaMPE1jb.woff    18.41 kB
+dist-item410-procurement-preview/assets/onest-latin-500-normal-CVP923du.woff    19.12 kB
+dist-item410-procurement-preview/assets/onest-latin-600-normal-D88KJsY0.woff    19.14 kB
+dist-item410-procurement-preview/assets/onest-latin-700-normal-HOulLaZS.woff    19.20 kB
+dist-item410-procurement-preview/assets/channel-master-data-BQxLSul2.css         2.82 kB │ gzip:   0.93 kB
+dist-item410-procurement-preview/assets/desktop-settings-BiWz4fQ-.css            4.81 kB │ gzip:   1.15 kB
+dist-item410-procurement-preview/assets/supplier-master-data-2_1vFKTZ.css        5.27 kB │ gzip:   1.53 kB
+dist-item410-procurement-preview/assets/ozon-pages-DzXYHNpO.css                 16.87 kB │ gzip:   3.84 kB
+dist-item410-procurement-preview/assets/ozon-keywords-CtgqO8yM.css              18.63 kB │ gzip:   3.53 kB
+dist-item410-procurement-preview/assets/ozon-orders-lfuPUYce.css                18.99 kB │ gzip:   4.35 kB
+dist-item410-procurement-preview/assets/workbench-CCWzSjYL.css                  19.82 kB │ gzip:   4.40 kB
+dist-item410-procurement-preview/assets/ozon-online-products-9jP_tUT8.css       24.20 kB │ gzip:   4.92 kB
+dist-item410-procurement-preview/assets/product-master-data-ClCdVN6q.css        28.18 kB │ gzip:   6.27 kB
+dist-item410-procurement-preview/assets/procurement-orders-BPmWe7SP.css         75.07 kB │ gzip:  12.06 kB
+dist-item410-procurement-preview/assets/index-CSaN5FYk.css                     350.72 kB │ gzip:  48.20 kB
+dist-item410-procurement-preview/assets/client-id-D1KipeiK.js                    0.45 kB │ gzip:   0.30 kB
+dist-item410-procurement-preview/assets/refresh-cw-DGGSlE3g.js                   0.57 kB │ gzip:   0.34 kB
+dist-item410-procurement-preview/assets/dialog-C0-d253S.js                       3.50 kB │ gzip:   1.34 kB
+dist-item410-procurement-preview/assets/input-group-D0jDSRhR.js                  5.07 kB │ gzip:   1.46 kB
+dist-item410-procurement-preview/assets/checkbox-DNVOW0X8.js                     6.45 kB │ gzip:   2.91 kB
+dist-item410-procurement-preview/assets/channel-master-data-BP0oZCNH.js         10.05 kB │ gzip:   3.80 kB
+dist-item410-procurement-preview/assets/ozon-pages-Hi3BTJHb.js                  12.85 kB │ gzip:   4.27 kB
+dist-item410-procurement-preview/assets/registration-admin-Cb5vcASB.js          14.75 kB │ gzip:   4.96 kB
+dist-item410-procurement-preview/assets/desktop-settings-2uoBluRU.js            15.13 kB │ gzip:   4.90 kB
+dist-item410-procurement-preview/assets/supplier-master-data-xYz0pCwH.js        16.64 kB │ gzip:   5.72 kB
+dist-item410-procurement-preview/assets/workbench-Bzc1BdAg.js                   23.94 kB │ gzip:   6.96 kB
+dist-item410-procurement-preview/assets/procurement-import-D47zRt-d.js          25.12 kB │ gzip:   8.39 kB
+dist-item410-procurement-preview/assets/drawer-DUVE-eFT.js                      35.40 kB │ gzip:  12.35 kB
+dist-item410-procurement-preview/assets/ozon-online-products-BMj78uli.js        49.66 kB │ gzip:  15.86 kB
+dist-item410-procurement-preview/assets/ozon-orders-Cpwnh-az.js                 50.20 kB │ gzip:  15.38 kB
+dist-item410-procurement-preview/assets/badge-ooJc5N3C.js                       52.41 kB │ gzip:  17.03 kB
+dist-item410-procurement-preview/assets/ozon-keywords-DjF6zaY_.js               59.01 kB │ gzip:  14.98 kB
+dist-item410-procurement-preview/assets/CSPContext-Bl9vVFjZ.js                  65.29 kB │ gzip:  22.83 kB
+dist-item410-procurement-preview/assets/procurement-orders-DqEZshaM.js          76.23 kB │ gzip:  21.81 kB
+dist-item410-procurement-preview/assets/product-master-data-CfOqEp6o.js        102.13 kB │ gzip:  31.14 kB
+dist-item410-procurement-preview/assets/index-BcrXZeb8.js                      629.58 kB │ gzip: 196.55 kB
+
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 586ms
+[WebServer] (node:174255) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 1 test using 1 worker
+
+(node:174300) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+{"width":800,"theme":"light","geometry":[{"code":"CG20261200001","gap":12,"rightInset":12,"controls":1,"supplierWidth":220,"sourceInsideColspan":true,"beyondFrozenBoundary":true,"cell":[-130,759,889],"content":[-118,747,865],"cluster":[387,747,360]},{"code":"CG20261200003","gap":12,"rightInset":12,"controls":1,"supplierWidth":220,"sourceInsideColspan":true,"beyondFrozenBoundary":true,"cell":[-130,759,889],"content":[-118,747,865],"cluster":[387,747,360]},{"code":"CG20261200004","gap":12,"rightInset":12,"controls":1,"supplierWidth":220,"sourceInsideColspan":true,"beyondFrozenBoundary":true,"cell":[-130,759,889],"content":[-118,747,865],"cluster":[406,747,341]},{"code":"CG20261200006","gap":12,"rightInset":12,"controls":1,"supplierWidth":220,"sourceInsideColspan":true,"beyondFrozenBoundary":true,"cell":[-130,759,889],"content":[-118,747,865],"cluster":[387,747,360]},{"code":"CG20261200008","gap":12,"rightInset":12,"controls":1,"supplierWidth":220,"sourceInsideColspan":true,"beyondFrozenBoundary":true,"cell":[-130,759,889],"content":[-118,747,865],"cluster":[387,747,360]}]}
+{"width":800,"theme":"dark","geometry":[{"code":"CG20261200001","gap":12,"rightInset":12,"controls":1,"supplierWidth":220,"sourceInsideColspan":true,"beyondFrozenBoundary":true,"cell":[-130,759,889],"content":[-118,747,865],"cluster":[387,747,360]},{"code":"CG20261200003","gap":12,"rightInset":12,"controls":1,"supplierWidth":220,"sourceInsideColspan":true,"beyondFrozenBoundary":true,"cell":[-130,759,889],"content":[-118,747,865],"cluster":[387,747,360]},{"code":"CG20261200004","gap":12,"rightInset":12,"controls":1,"supplierWidth":220,"sourceInsideColspan":true,"beyondFrozenBoundary":true,"cell":[-130,759,889],"content":[-118,747,865],"cluster":[406,747,341]},{"code":"CG20261200006","gap":12,"rightInset":12,"controls":1,"supplierWidth":220,"sourceInsideColspan":true,"beyondFrozenBoundary":true,"cell":[-130,759,889],"content":[-118,747,865],"cluster":[387,747,360]},{"code":"CG20261200008","gap":12,"rightInset":12,"controls":1,"supplierWidth":220,"sourceInsideColspan":true,"beyondFrozenBoundary":true,"cell":[-130,759,889],"content":[-118,747,865],"cluster":[387,747,360]}]}
+{"width":1440,"theme":"light","geometry":[{"code":"CG20261200001","gap":12,"rightInset":12,"controls":1,"supplierWidth":220,"sourceInsideColspan":true,"beyondFrozenBoundary":true,"cell":[283,1419,1136],"content":[295,1407,1112],"cluster":[1047,1407,360]},{"code":"CG20261200003","gap":12,"rightInset":12,"controls":1,"supplierWidth":220,"sourceInsideColspan":true,"beyondFrozenBoundary":true,"cell":[283,1419,1136],"content":[295,1407,1112],"cluster":[1047,1407,360]},{"code":"CG20261200004","gap":12,"rightInset":12,"controls":1,"supplierWidth":220,"sourceInsideColspan":true,"beyondFrozenBoundary":true,"cell":[283,1419,1136],"content":[295,1407,1112],"cluster":[1066,1407,341]},{"code":"CG20261200006","gap":12,"rightInset":12,"controls":1,"supplierWidth":220,"sourceInsideColspan":true,"beyondFrozenBoundary":true,"cell":[283,1419,1136],"content":[295,1407,1112],"cluster":[1047,1407,360]},{"code":"CG20261200008","gap":12,"rightInset":12,"controls":1,"supplierWidth":220,"sourceInsideColspan":true,"beyondFrozenBoundary":true,"cell":[283,1419,1136],"content":[295,1407,1112],"cluster":[1047,1407,360]}]}
+{"width":1440,"theme":"dark","geometry":[{"code":"CG20261200001","gap":12,"rightInset":12,"controls":1,"supplierWidth":220,"sourceInsideColspan":true,"beyondFrozenBoundary":true,"cell":[283,1419,1136],"content":[295,1407,1112],"cluster":[1047,1407,360]},{"code":"CG20261200003","gap":12,"rightInset":12,"controls":1,"supplierWidth":220,"sourceInsideColspan":true,"beyondFrozenBoundary":true,"cell":[283,1419,1136],"content":[295,1407,1112],"cluster":[1047,1407,360]},{"code":"CG20261200004","gap":12,"rightInset":12,"controls":1,"supplierWidth":220,"sourceInsideColspan":true,"beyondFrozenBoundary":true,"cell":[283,1419,1136],"content":[295,1407,1112],"cluster":[1066,1407,341]},{"code":"CG20261200006","gap":12,"rightInset":12,"controls":1,"supplierWidth":220,"sourceInsideColspan":true,"beyondFrozenBoundary":true,"cell":[283,1419,1136],"content":[295,1407,1112],"cluster":[1047,1407,360]},{"code":"CG20261200008","gap":12,"rightInset":12,"controls":1,"supplierWidth":220,"sourceInsideColspan":true,"beyondFrozenBoundary":true,"cell":[283,1419,1136],"content":[295,1407,1112],"cluster":[1047,1407,360]}]}
+  ✓  1 tests/e2e/item410-procurement-tableframe.spec.ts:65:1 › 采购主行将 1688 供应商文本与操作控件紧邻并整体贴右 (3.3s)
+
+  1 passed (4.4s)

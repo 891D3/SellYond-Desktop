@@ -9,6 +9,7 @@ type SyncSourceState = {
   finishedAt?: string | null
   lastSuccessAt?: string | null
   errorCode?: string | null
+  error?: string | null
 }
 type LocalStore = {
   id: string
@@ -22,6 +23,7 @@ type LocalStore = {
   lastSyncStartedAt?: string | null
   lastSyncFinishedAt?: string | null
   lastSyncErrorCode?: string | null
+  lastSyncError?: string | null
   syncStates?: SyncSourceState[]
 }
 
@@ -36,6 +38,7 @@ function resolveStoreSync(store: LocalStore, preferredSources: readonly string[]
       lastSyncStartedAt: store.lastSyncStartedAt ?? null,
       lastSyncFinishedAt: store.lastSyncFinishedAt ?? null,
       lastSyncErrorCode: store.lastSyncErrorCode ?? null,
+      lastSyncError: null,
     }
   }
   const sorted = [...states].sort((left, right) => {
@@ -53,6 +56,7 @@ function resolveStoreSync(store: LocalStore, preferredSources: readonly string[]
     lastSyncStartedAt: selected.startedAt ?? null,
     lastSyncFinishedAt: selected.finishedAt ?? null,
     lastSyncErrorCode: selected.errorCode ?? null,
+    lastSyncError: selected.error ?? null,
   }
 }
 
@@ -131,6 +135,7 @@ async function localApi(url: URL, init?: RequestInit): Promise<Response> {
       lastSyncStartedAt: sync.lastSyncStartedAt,
       lastSyncFinishedAt: sync.lastSyncFinishedAt,
       lastSyncErrorCode: sync.lastSyncErrorCode,
+      lastSyncError: sync.lastSyncError,
       lastSyncItemCount: 0,
       latestRun: null,
       autoSyncEnabled: false,
@@ -381,13 +386,13 @@ function orderForWeb(item: JsonObject): JsonObject {
 }
 
 function productForWeb(item: JsonObject, mapping?: JsonObject): JsonObject {
-  const live = item.readyToSell === true || item.status === 'on_sale'
+  const status = item.status === 'on_sale' ? 'on_sale' : item.status === 'off_sale' ? 'archived' : 'unknown'
   const amount = item.priceMinor === null ? null : (Number(item.priceMinor) / 100).toFixed(2)
   const images = Array.isArray(item.imageUrls) ? item.imageUrls.filter((value): value is string => typeof value === 'string') : []
   const marketingAmount = typeof item.marketingSellerPrice === 'string' ? item.marketingSellerPrice : null
   const minimumAmount = typeof item.minPrice === 'string' ? item.minPrice : null
   const localImage = desktopAssetUrl(typeof item.imagePath === 'string' ? item.imagePath : null)
-  return { id: item.productId, productId: item.productId, offerId: item.offerId ?? '', ozonSku: item.ozonSku ?? null, title: item.name ?? null, observedVisibility: live ? 'VISIBLE' : 'ARCHIVED', status: live ? 'on_sale' : 'archived', observedAt: item.observedAt ?? null, primaryImageUrl: item.mainImageUrl ?? localImage ?? null, localImageProductId: typeof item.mainImageUrl === 'string' || typeof item.imagePath === 'string' ? item.productId : null, imageUrls: images, websitePrice: amount, currencyCode: item.currency ?? null, warehouseStock: String(item.stock), rfbsStock: item.rfbsStock ?? null, priceMetrics: { price: { amount, currencyCode: item.currency ?? null }, marketingSellerPrice: { amount: marketingAmount, currencyCode: item.currency ?? null }, minPrice: { amount: minimumAmount, currencyCode: item.currency ?? null } }, reviewCount: typeof item.reviewCount === 'number' ? item.reviewCount : null, rating: typeof item.rating === 'string' ? item.rating : null, contentRating: typeof item.contentRating === 'string' ? item.contentRating : null, volumeWeightValue: typeof item.volumeWeightValue === 'string' ? item.volumeWeightValue : null, volumeWeightUnit: typeof item.volumeWeightValue === 'string' ? 'kg' : null, warehouseStockDetails: {}, metricSourceState: {}, sourceCreatedAt: typeof item.sourceCreatedAt === 'string' ? item.sourceCreatedAt : null, linkedSku: mapping ? { id: mapping.skuId, code: mapping.externalSku, productName: '' } : null }
+  return { id: item.productId, productId: item.productId, offerId: item.offerId ?? '', ozonSku: item.ozonSku ?? null, title: item.name ?? null, observedVisibility: status === 'on_sale' ? 'VISIBLE' : status === 'archived' ? 'ARCHIVED' : 'UNKNOWN', status, observedAt: item.observedAt ?? null, primaryImageUrl: item.mainImageUrl ?? localImage ?? null, localImageProductId: typeof item.mainImageUrl === 'string' || typeof item.imagePath === 'string' ? item.productId : null, imageUrls: images, websitePrice: amount, currencyCode: item.currency ?? null, warehouseStock: String(item.stock), rfbsStock: item.rfbsStock ?? null, priceMetrics: { price: { amount, currencyCode: item.currency ?? null }, marketingSellerPrice: { amount: marketingAmount, currencyCode: item.currency ?? null }, minPrice: { amount: minimumAmount, currencyCode: item.currency ?? null } }, reviewCount: typeof item.reviewCount === 'number' ? item.reviewCount : null, rating: typeof item.rating === 'string' ? item.rating : null, contentRating: typeof item.contentRating === 'string' ? item.contentRating : null, volumeWeightValue: typeof item.volumeWeightValue === 'string' ? item.volumeWeightValue : null, volumeWeightUnit: typeof item.volumeWeightValue === 'string' ? 'kg' : null, warehouseStockDetails: {}, metricSourceState: {}, sourceCreatedAt: typeof item.sourceCreatedAt === 'string' ? item.sourceCreatedAt : null, linkedSku: mapping ? { id: mapping.skuId, code: mapping.externalSku, productName: '' } : null }
 }
 
 /** 将 SQLite 的单据头和真实采购行展平为现有表格行契约；不补造缺失明细或费用项。 */

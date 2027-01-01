@@ -106,6 +106,7 @@ type Store = {
   lastSyncStartedAt?: string | null
   lastSyncFinishedAt?: string | null
   lastSyncErrorCode?: string | null
+  lastSyncError?: string | null
   lastSyncPageCount: number | null
   lastSyncItemCount: number | null
   autoSyncEnabled?: boolean
@@ -849,7 +850,7 @@ export function OzonOrdersFeature({ organizationId, onOpenDesktopSettings }: { o
       <div className="ozon-orders-pagination-end">
         <p className="ozon-orders-meta">{(run?.status === 'running' || store?.lastSyncStatus === 'running') && store?.lastSyncStartedAt
           ? `同步开始：${formatDate(store.lastSyncStartedAt)} · 进行中`
-          : `上次同步：${formatDate(store?.lastSyncedAt)} · ${run?.status === 'running' || store?.lastSyncStatus === 'running' ? '进行中' : store?.lastSyncStatus === 'partial' || run?.status === 'partial' ? '部分失败' : store?.lastSyncStatus === 'failed' || run?.status === 'failed' ? '同步失败' : '已同步'}`}</p>
+          : `上次同步：${formatDate(store?.lastSyncedAt)} · ${run?.status === 'running' || store?.lastSyncStatus === 'running' ? '进行中' : store?.lastSyncStatus === 'partial' || run?.status === 'partial' ? '部分失败' : store?.lastSyncStatus === 'failed' || run?.status === 'failed' ? '同步失败' : '已同步'}${store?.lastSyncStatus === 'failed' && store.lastSyncError ? ` · ${store.lastSyncError}` : ''}`}</p>
         <p className="ozon-orders-meta">最近一次同步来源：{isLastRunAutomatic ? '自动' : '手动'}{store?.lastAutoSyncAt ? ` · 最近完整自动同步 ${formatDate(store.lastAutoSyncAt)}` : ''}</p>
         {store?.autoSyncNextDueAt && <p className="ozon-orders-meta">下次预计自动同步：{formatDate(store.autoSyncNextDueAt)}</p>}
         {run?.status === 'running' && <p role="status" className="ozon-orders-sync-progress">同步进度：第 {run.pageCount} 页 · 已处理 {run.itemCount} 笔</p>}

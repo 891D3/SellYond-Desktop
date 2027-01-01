@@ -32,6 +32,7 @@ type Store = {
   lastSyncStartedAt?: string | null
   lastSyncFinishedAt?: string | null
   lastSyncErrorCode?: string | null
+  lastSyncError?: string | null
   lastSyncItemCount: number | null
 }
 
@@ -900,7 +901,7 @@ export function OzonOnlineProductsFeature({ organizationId, onOpenDesktopSetting
           <div className="ozon-pagination-end">
             <span className="ozon-sync-status">{store.lastSyncStatus === 'running' && store.lastSyncStartedAt
               ? `同步开始：${dateLabel(store.lastSyncStartedAt)} · 进行中`
-              : `最近同步：${dateLabel(store.lastSyncedAt)}${store.lastSyncStatus ? ` · ${store.lastSyncStatus === 'succeeded' ? '完成' : store.lastSyncStatus === 'partial' ? '部分完成' : store.lastSyncStatus === 'failed' ? '失败' : '进行中'}` : ''}`}</span>
+              : `最近同步：${dateLabel(store.lastSyncedAt)}${store.lastSyncStatus ? ` · ${store.lastSyncStatus === 'succeeded' ? '完成' : store.lastSyncStatus === 'partial' ? '部分完成' : store.lastSyncStatus === 'failed' ? '失败' : '进行中'}` : ''}${store.lastSyncStatus === 'failed' && store.lastSyncError ? ` · ${store.lastSyncError}` : ''}`}</span>
             {run?.status === 'running' && <p role="status" className="ozon-sync-note ozon-sync-progress">商品同步进行中：已处理 {run.pageCount} 页、{run.itemCount} 条商品。</p>}
             <span className="ozon-pagination-range">第 {rangeStart}–{rangeEnd} 条，共 {totalCount} 条</span>
           </div>
