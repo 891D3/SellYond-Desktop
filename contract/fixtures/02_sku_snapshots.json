@@ -1,0 +1,58 @@
+{
+  "idempotency_key": "chunk_01JGB9X2M4K8P_sku_0",
+  "schema_version": "1.0.0",
+  "chunk_index": 0,
+  "total_chunks": 1,
+  "period_days": 7,
+  "window_start": "2026-12-19",
+  "window_end": "2026-12-25",
+  "window_label_raw": "19 - 25 十二月 2026",
+  "captured_at": "2026-12-27T03:00:40Z",
+  "rows": [
+    {
+      "sku": "6753400672",
+      "offer_id": "mz-20261221-fgcd-001",
+      "product_name": "摆盘垫巾 PVC涂层聚酯纤维 30x43 厘米, 4 个",
+      "listing_status": "在售",
+      "buyers_searched": 27522,
+      "buyers_seen": null,
+      "avg_position": null,
+      "search_to_card_cvr": null,
+      "search_to_order_cvr": null,
+      "ordered_items": 0,
+      "ordered_items_wow_pct": null,
+      "ordered_amount_cny": 0.0,
+      "ordered_amount_wow_pct": null
+    },
+    {
+      "sku": "6252120907",
+      "offer_id": "mz-20261105-tmzm-007",
+      "product_name": "帽子",
+      "listing_status": "在售",
+      "buyers_searched": 12063,
+      "buyers_seen": null,
+      "avg_position": null,
+      "search_to_card_cvr": null,
+      "search_to_order_cvr": null,
+      "ordered_items": 0,
+      "ordered_items_wow_pct": -1.0,
+      "ordered_amount_cny": 0.0,
+      "ordered_amount_wow_pct": -1.0
+    },
+    {
+      "sku": "6252120265",
+      "offer_id": "mz-20261105-tmzm-002",
+      "product_name": "帽子",
+      "listing_status": "在售",
+      "buyers_searched": 7185,
+      "buyers_seen": null,
+      "avg_position": null,
+      "search_to_card_cvr": null,
+      "search_to_order_cvr": null,
+      "ordered_items": 1,
+      "ordered_items_wow_pct": -0.75,
+      "ordered_amount_cny": 86.5,
+      "ordered_amount_wow_pct": -0.75
+    }
+  ]
+}

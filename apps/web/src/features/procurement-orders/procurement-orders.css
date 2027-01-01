@@ -1,0 +1,2325 @@
+/* 采购工作台仅使用 COSS 语义令牌；这些规则不改变其他系统页面。 */
+.dark .procurement-orders-page,
+.dark .procurement-dialog-popup {
+  --procurement-surface: #111111;
+  --procurement-secondary: var(--sidebar-foreground);
+}
+
+.procurement-orders-page {
+  --procurement-secondary: var(--foreground-secondary);
+  --procurement-muted: var(--foreground-muted);
+  --procurement-border: var(--border);
+  --procurement-border-soft: var(--border-soft);
+  --procurement-surface: var(--surface-subtle);
+  --procurement-group: var(--table-group-bg);
+  --procurement-hover: var(--table-hover-bg);
+  --procurement-bulk: var(--bulk-bar-bg);
+  --procurement-radius-dialog: 14px;
+  --procurement-radius-frame: 10px;
+  --procurement-radius-control: 8px;
+  --procurement-radius-compact: 6px;
+  --procurement-radius-micro: 5px;
+  --procurement-radius-chip: 4px;
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  isolation: isolate;
+}
+
+/* 采购宽表格使用自己的桌面内容上限，不改变其他页面的表单宽度。 */
+.page-content:has(.procurement-orders-page) {
+  max-width: 1600px;
+  padding: 16px 20px 32px;
+}
+
+.procurement-orders-topbar {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+
+.procurement-orders-topbar > [data-slot="tabs"] {
+  min-width: 0;
+}
+
+.procurement-orders-topbar [data-testid="procurement-actions"] {
+  min-width: 0;
+}
+
+.procurement-orders-page [data-testid="procurement-page-heading"] [data-slot="button"] {
+  border-radius: var(--procurement-radius-control);
+  font-size: 13px;
+}
+
+/* 采购单据双段页签外层横滚容器：窄视口/计数膨胀时仅内部横滚，隐藏滚动条避免挤占 32px 高度。 */
+.procurement-orders-page [data-testid="procurement-order-tabs"] {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.procurement-orders-page [data-testid="procurement-order-tabs"]::-webkit-scrollbar {
+  display: none;
+}
+
+/* 单一透明 tablist 容器：以 10px 间距并排承载左右两段独立 32px 灰底槽。 */
+.procurement-orders-page [data-testid="procurement-order-tabs"] [data-slot="tabs-list"] {
+  display: flex;
+  width: max-content;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+/* 跨段切换由激活页签直接承载滑块表面，避免底层的跨槽滑动指示器受过渡或层级干扰。 */
+.procurement-orders-page [data-testid="procurement-order-tabs"] [data-slot="tab-indicator"] {
+  display: none;
+}
+
+/* 独立 32px 灰底分段容器：复用既有 8px 圆角与 --muted 语义底色。 */
+.procurement-orders-page [data-testid="procurement-order-tabs"] .procurement-order-tabs-segment {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 2px;
+  height: 32px;
+  min-height: 32px;
+  padding: 2px;
+  border-radius: var(--procurement-radius-control);
+  background: var(--muted);
+}
+
+.procurement-orders-page [data-testid="procurement-order-tabs"] [data-slot="tabs-tab"] {
+  display: inline-flex;
+  flex: 0 0 auto;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 10px;
+  border-radius: var(--procurement-radius-control);
+  color: var(--procurement-secondary);
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.procurement-orders-page [data-testid="procurement-order-tabs"] [data-slot="tabs-tab"]:hover {
+  color: var(--foreground);
+}
+
+.procurement-orders-page [data-testid="procurement-order-tabs"] [data-slot="tabs-tab"]:focus-visible {
+  box-shadow: 0 0 0 2px var(--ring);
+}
+
+/* 采购行在主内容纵向滚动区自然展开，表体只承担横向同步滚动。 */
+
+.procurement-orders-page [data-testid="procurement-order-tabs"] [data-slot="tabs-tab"]:is([data-active], [aria-selected="true"]) {
+  background: var(--background);
+  color: var(--foreground);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 6%);
+}
+
+.dark .procurement-orders-page [data-testid="procurement-order-tabs"] [data-slot="tabs-tab"]:is([data-active], [aria-selected="true"]) {
+  background: var(--input);
+  color: var(--foreground);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 6%);
+}
+
+.procurement-orders-page [data-testid="procurement-order-tabs"] [data-slot="tabs-tab"]:is([data-active], [aria-selected="true"]):focus-visible {
+  box-shadow: 0 1px 2px rgb(0 0 0 / 6%), 0 0 0 2px var(--ring);
+}
+
+.procurement-orders-page [data-testid="procurement-order-tabs"] [data-slot="badge"] {
+  min-width: 2ch;
+  height: 18px;
+  border-radius: var(--procurement-radius-chip);
+  padding-inline: 5px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 筛选行允许换行，固定宽度控件在窄视口逐行排列，避免溢出页面。 */
+.procurement-orders-page [data-testid="procurement-filter-row"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.procurement-orders-page [data-testid="procurement-filter-hint"] {
+  /* 页面父级 grid gap 为 14px；抵消后视觉留白分别为 8px 与 12px。 */
+  margin: -6px 0 -2px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.procurement-orders-page .procurement-status-notice[role="status"] {
+  /* 状态 notice 与 helper 分别承担结果反馈和筛选说明，不共享选择器。 */
+  margin: -4px 0 -2px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+/* 起止日期输入固定同宽 144px；在 10 位日期、日历图标与左右留白之外保留跨字体测量的安全余量。 */
+.procurement-orders-page [data-testid="procurement-date-range"] {
+  --procurement-date-input-width: 144px;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--procurement-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.procurement-orders-page [data-testid="procurement-date-range"] > label {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.procurement-orders-page [data-testid="procurement-date-range"] [data-slot="input-control"] {
+  width: var(--procurement-date-input-width);
+  min-width: var(--procurement-date-input-width);
+  max-width: var(--procurement-date-input-width);
+  flex: 0 0 var(--procurement-date-input-width);
+}
+
+.procurement-orders-page [data-testid="procurement-date-range"] input {
+  width: 100%;
+  min-width: 0;
+  padding-inline: 6px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.procurement-orders-page [data-testid="procurement-filter-row"] input,
+.procurement-orders-page [data-testid="procurement-filter-row"] [data-slot="select-trigger"] {
+  border-radius: var(--procurement-radius-control);
+  font-size: 13px;
+}
+
+.procurement-orders-page [data-testid="procurement-filter-row"] [data-slot="input-control"] {
+  border-radius: var(--procurement-radius-control);
+}
+
+/* 桌面关键词占位需完整显示；窄屏时控件退回满行宽度，不把 410px 桌面值带入移动视口。 */
+.procurement-orders-page .procurement-keyword-filter {
+  width: 410px;
+  min-width: 280px;
+  max-width: 100%;
+  flex: 0 1 410px;
+}
+
+.procurement-orders-page [data-testid="procurement-filter-row"] [data-slot="input"] {
+  font-size: 13px;
+}
+
+@media (max-width: 640px) {
+  .procurement-orders-page .procurement-keyword-filter {
+    width: 100%;
+    min-width: 0;
+    flex-basis: 100%;
+  }
+}
+
+/* 商品属性触发器固定 96px，收紧内边距与图标，保证四字选项值完整显示不截断。 */
+.procurement-orders-page [data-testid="procurement-filter-row"] [data-slot="select-trigger"] {
+  width: 96px;
+  min-width: 96px;
+  max-width: 96px;
+  flex: 0 0 96px;
+  gap: 4px;
+  padding-inline: 8px;
+}
+
+.procurement-orders-page [data-testid="procurement-filter-row"] .procurement-attribute-select [data-slot="select-icon"] svg {
+  width: 14px;
+  height: 14px;
+}
+
+.procurement-orders-page .procurement-orders-table.ozon-column-procurement {
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13px;
+  table-layout: fixed;
+  width: 100%;
+  min-width: 1200px;
+}
+.procurement-orders-page .procurement-orders-table tbody tr:last-child td { border-bottom: 1px solid var(--border); }
+
+/* 主列表表头独立于横向滚动容器并相对页面滚动容器冻结，始终位于顶栏下方且背景不透明。 */
+
+/* 固定选择列和业务列像素宽度，只让商品资料列吸收剩余表宽。 */
+.procurement-orders-page .procurement-orders-table.ozon-column-procurement .procurement-col-check { width: 44px; }
+.procurement-orders-page .procurement-orders-table.ozon-column-procurement .procurement-col-product { width: auto; }
+.procurement-orders-page .procurement-orders-table.ozon-column-procurement .procurement-col-quantity { width: 72px; }
+.procurement-orders-page .procurement-orders-table.ozon-column-procurement .procurement-col-amount { width: 165px; }
+.procurement-orders-page .procurement-orders-table.ozon-column-procurement .procurement-col-purpose { width: 96px; }
+.procurement-orders-page .procurement-orders-table.ozon-column-procurement .procurement-col-sku { width: 100px; }
+.procurement-orders-page .procurement-orders-table.ozon-column-procurement .procurement-col-fulfillment { width: 100px; }
+
+.procurement-orders-page .procurement-orders-table tbody td[data-column-key="attributes"] { padding-inline-end: 12px; }
+
+
+
+.procurement-orders-page .procurement-orders-table thead th[data-column-key="sku"],
+.procurement-orders-page .procurement-orders-table thead th[data-column-key="attributes"] {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.procurement-orders-page .procurement-orders-table thead th[data-column-key="product"],
+.procurement-orders-page [data-testid="procurement-order-line"] td:nth-child(2) {
+  padding-inline-start: 4px;
+}
+
+.procurement-orders-page .procurement-orders-table thead th[data-column-key="select"],
+.procurement-orders-page [data-testid="procurement-order-group"] td[data-column-key="select"] {
+  padding-inline: 12px;
+  text-align: left;
+}
+
+/* 单品行复选框在 44px 选择列内右移缩进，表头与订单分组复选框保持原列对齐，不改变商品列起点。 */
+.procurement-orders-page [data-testid="procurement-order-line"] td[data-column-key="select"] {
+  padding-inline: 8px 4px;
+  text-align: right;
+}
+
+/* 复选框单元格去掉行高基线影响，使复选框与行内容共享同一垂直中心。 */
+.procurement-orders-page .procurement-orders-table tbody td[data-column-key="select"] {
+  line-height: 0;
+}
+
+.procurement-orders-page .procurement-orders-table tbody td [data-slot="checkbox"] {
+  vertical-align: middle;
+}
+
+.procurement-orders-page .procurement-orders-table tbody td.order-group-cell {
+  padding-inline: 0 4px;
+}
+
+.procurement-orders-page .procurement-orders-table thead th.procurement-purpose-head {
+  padding-inline: 4px;
+}
+
+.procurement-orders-page .procurement-orders-table thead th.procurement-sku-head {
+  text-align: center;
+}
+
+.procurement-orders-page .procurement-orders-table tbody tr {
+  transition: background-color 120ms ease;
+}
+
+.procurement-orders-page .procurement-orders-table tbody td {
+  border-bottom: 1px solid var(--procurement-border-soft);
+  padding: 10px 12px;
+  vertical-align: middle;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.procurement-orders-page .procurement-orders-table tbody tr[data-testid="procurement-order-group"] td {
+  border-bottom: 0;
+  box-shadow: inset 0 -1px 0 var(--procurement-border);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding-block: 10px;
+}
+
+.procurement-orders-page .order-group-content {
+  display: grid;
+  width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: 12px;
+  white-space: nowrap;
+}
+
+.procurement-orders-page .order-group-info,
+.procurement-orders-page .order-group-actions {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+/* 订单组头保持单行；供应商来源标题吸收剩余宽度并省略，避免挤压订单状态和金额。 */
+.procurement-orders-page .order-group-info {
+  min-width: 0;
+  flex: initial;
+  flex-wrap: wrap;
+  align-items: center;
+  flex-direction: row;
+  gap: 6px;
+  background-color: transparent;
+}
+
+/* 冻结信息只固定位置，不铺自身底色；TableFrame 的组行 hover 背景要连续覆盖整个横向滚动区。 */
+.procurement-orders-page .order-group-frozen-info {
+  position: sticky;
+  z-index: 3;
+  left: var(--table-frozen-second-left, 40px);
+  display: flex;
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 260px;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  background-color: transparent;
+  border: 0;
+  box-shadow: none;
+  white-space: nowrap;
+}
+
+.procurement-orders-page .order-group-meta-row { display: contents; min-width: 0; }
+.procurement-orders-page .order-group-primary-row,
+.procurement-orders-page .order-group-secondary-row { min-width: 0; min-height: 24px; }
+
+.procurement-orders-page .order-group-actions {
+  flex: 0 0 auto;
+  margin-inline-start: 0;
+  gap: 4px;
+}
+
+/* 来源文本与批量操作作为同一右侧组合布局，避免两者被汇总信息区和操作区分别拉开。 */
+.procurement-orders-page .order-group-source-actions {
+  display: flex;
+  min-width: 0;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-inline-start: 0;
+}
+
+.procurement-orders-page .order-group-status,
+.procurement-orders-page .order-group-time,
+.procurement-orders-page .order-group-summary,
+.procurement-orders-page .order-group-paid {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.procurement-orders-page .order-group-code {
+  margin-inline-start: 8px;
+}
+
+/* 订单创建时间以 12px 次级等宽数字紧邻状态徽标与物流图标；宽度不足由表格横向滚动承载，不截断省略。 */
+.procurement-orders-page .order-group-time {
+  overflow: visible;
+  color: var(--procurement-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  text-overflow: clip;
+}
+
+.procurement-orders-page .order-group-supplier {
+  flex: 0 1 360px;
+  margin-inline-start: 0;
+  min-width: 120px;
+  max-width: min(28vw, 360px);
+  overflow: hidden;
+  font-size: 12px;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.procurement-orders-page .order-group-code {
+  flex: 0 0 auto;
+  overflow-wrap: normal;
+  word-break: normal;
+  white-space: nowrap;
+}
+
+.procurement-orders-page .procurement-logistics-trigger {
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+  flex: 0 0 32px;
+  border-radius: var(--procurement-radius-compact);
+  padding: 0;
+}
+
+.procurement-orders-page .procurement-order-purpose-trigger {
+  width: 128px;
+  min-width: 128px;
+  height: 28px;
+  min-height: 28px;
+  flex: 0 0 128px;
+  font-size: 12px;
+}
+
+.procurement-orders-page .procurement-logistics-trigger .fi {
+  font-size: 14px;
+}
+
+.procurement-logistics-tooltip {
+  z-index: 60;
+  white-space: nowrap;
+}
+
+.procurement-orders-page .order-group td[data-column-key="select"] {
+  background: inherit;
+}
+
+.procurement-orders-page .order-group-cell {
+  background: inherit;
+  padding-inline: 0 4px;
+}
+
+.procurement-orders-page [data-testid="procurement-order-group"] [data-slot="button"] {
+  min-height: 24px;
+  height: 24px;
+  border-radius: var(--procurement-radius-micro);
+  padding-inline: 8px;
+  font-size: 11px;
+}
+
+.procurement-orders-page .order-group-info .procurement-order-collapse-trigger[data-testid="procurement-order-collapse-trigger"] {
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+  min-height: 24px;
+  flex: 0 0 24px;
+  align-items: center;
+  justify-content: center;
+  margin-inline: -8px -3px;
+  border: 0;
+  padding: 0;
+  border-radius: var(--procurement-radius-micro);
+}
+
+.procurement-orders-page .procurement-order-collapse-icon {
+  display: inline-block;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1;
+  transition: transform 150ms ease;
+}
+
+.procurement-orders-page .procurement-order-collapse-icon.is-collapsed {
+  transform: rotate(-90deg);
+}
+
+.procurement-orders-page [data-testid="procurement-order-line"]:hover td,
+.procurement-orders-page [data-testid="procurement-order-line"]:hover td[data-column-key="select"] {
+  background-color: var(--table-hover-bg);
+}
+
+.procurement-orders-page [data-testid="procurement-order-line"] td:nth-child(2) {
+  text-align: left;
+}
+
+.procurement-orders-page [data-testid="procurement-order-line"] td:nth-child(3),
+.procurement-orders-page [data-testid="procurement-order-line"] td:nth-child(4),
+.procurement-orders-page [data-testid="procurement-order-line"] td:nth-child(5) {
+  text-align: right;
+}
+
+.procurement-orders-page .procurement-product-content {
+  min-width: 0;
+  padding-inline-start: 16px;
+  white-space: normal;
+}
+
+.procurement-orders-page .procurement-source-trace {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  line-height: 1.35;
+}
+
+.procurement-orders-page .procurement-amount-cell,
+.procurement-orders-page .procurement-purpose-cell {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.procurement-orders-page .procurement-amt-subline {
+  white-space: nowrap;
+  overflow: hidden;
+  overflow-wrap: normal;
+  text-overflow: ellipsis;
+  line-height: 1.35;
+  text-align: right;
+}
+
+.procurement-orders-page .procurement-purpose-content {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  text-align: right;
+}
+
+.procurement-orders-page .procurement-orders-table tbody td.procurement-purpose-cell {
+  padding-inline: 0;
+}
+
+.procurement-orders-page .procurement-purpose-head,
+.procurement-orders-page .procurement-fulfillment-head {
+  text-align: center;
+}
+
+/* 用途选择控件固定 88px 宽并保留 96px 列宽，靠右对齐且不溢出，保证四字用途在触发器和下拉选项内完整显示不截断。 */
+.procurement-orders-page .procurement-purpose-select {
+  width: 88px;
+  min-width: 88px;
+  max-width: 88px;
+  flex: 0 0 88px;
+  gap: 4px;
+  padding-inline: 6px;
+  font-size: 12px;
+}
+
+.procurement-orders-page .procurement-purpose-select [data-slot="select-icon"] svg,
+.procurement-purpose-queue-purpose-cell .procurement-purpose-select [data-slot="select-icon"] svg {
+  width: 14px;
+  height: 14px;
+}
+
+.procurement-orders-page .procurement-sku-cell,
+.procurement-orders-page .procurement-fulfillment-cell {
+  padding-inline: 4px;
+}
+
+.procurement-orders-page .procurement-orders-table tbody td.procurement-sku-cell,
+.procurement-orders-page .procurement-orders-table tbody td.procurement-fulfillment-cell {
+  padding-inline: 4px;
+}
+.procurement-orders-page .procurement-orders-table :is(th, td):last-child { padding-right: 16px; }
+.procurement-orders-page .procurement-orders-table tbody td.procurement-fulfillment-cell { padding-right: 16px; }
+
+.procurement-orders-page .procurement-orders-table tbody td.procurement-sku-cell {
+  text-align: center;
+}
+
+.procurement-orders-page .procurement-sku-cell .sku-link-cell {
+  min-width: 0;
+  max-width: 100%;
+  margin-inline: auto;
+  justify-items: center;
+  text-align: center;
+}
+
+/* 已匹配行的默认入口保持紧凑；详情只在悬停或键盘聚焦时呈现。 */
+.procurement-orders-page .sku-match-preview {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.procurement-orders-page .sku-match-preview [data-slot="badge"] button {
+  cursor: pointer;
+}
+.procurement-orders-page .sku-match-preview [data-slot="badge"] button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: inherit;
+}
+.sku-match-popover {
+  position: fixed;
+  z-index: 1000;
+  box-sizing: border-box;
+  width: min(320px, calc(100vw - 24px));
+  padding: 10px 12px;
+  display: grid;
+  gap: 4px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  color: var(--foreground);
+  background: var(--popover);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
+  overflow-y: auto;
+  transform: translateX(-50%);
+  pointer-events: auto;
+}
+.sku-match-popover strong {
+  display: -webkit-box;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  color: var(--foreground);
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.sku-match-popover span {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+  color: var(--muted-foreground);
+}
+
+/* 待选状态收敛为单个可点击徽标入口，紧凑控制在 120px 列宽内且不增加行高。 */
+.procurement-orders-page .procurement-sku-cell .sku-link-cell[data-tier="l2"] {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.procurement-orders-page .procurement-sku-cell .sku-link-cell[data-tier="l2"] .sku-link-tier,
+.procurement-orders-page .procurement-sku-cell .sku-link-cell[data-tier="l2"] .sku-link-actions {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+}
+
+.procurement-orders-page .procurement-sku-cell .sku-link-cell[data-tier="l2"] [data-slot="badge"] {
+  white-space: nowrap;
+}
+
+.procurement-orders-page .procurement-sku-cell .sku-link-tier {
+  min-width: 0;
+  max-width: 100%;
+  justify-content: center;
+}
+
+.procurement-orders-page .procurement-sku-cell [data-slot="badge"] {
+  max-width: 100%;
+  padding-inline: 4px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  line-height: 1.2;
+}
+
+.procurement-orders-page .procurement-sku-cell .sku-link-detail {
+  overflow-wrap: anywhere;
+}
+
+.procurement-orders-page .procurement-sku-cell .sku-link-actions {
+  min-width: 0;
+  justify-content: center;
+  gap: 3px;
+}
+
+.procurement-orders-page .procurement-sku-cell .sku-link-actions [data-slot="button"] {
+  min-width: 0;
+  padding-inline: 5px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.procurement-orders-page .procurement-fulfillment-content {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.procurement-orders-page .procurement-fulfillment-content [data-slot="badge"] {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: right;
+  line-height: 1.25;
+}
+
+.procurement-orders-page [data-testid="procurement-order-line"] td:nth-child(2) strong {
+  font-weight: 500;
+}
+
+.procurement-orders-page [data-testid="procurement-order-line"] td:nth-child(2) [data-slot="badge"] {
+  max-width: 100%;
+  height: 20px;
+  overflow: hidden;
+  border-radius: var(--procurement-radius-micro);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.procurement-orders-page [data-testid="procurement-order-line"] .procurement-spec-chip {
+  border-radius: var(--procurement-radius-chip);
+}
+
+.procurement-orders-page [data-slot="badge"] {
+  min-height: 20px;
+  border-radius: var(--procurement-radius-micro);
+  padding-inline: 7px;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.procurement-orders-page [data-slot="badge"][class~="bg-success/8"] {
+  background: var(--success-bg);
+}
+
+.procurement-orders-page [data-slot="badge"][class~="bg-warning/8"] {
+  background: var(--warning-bg);
+}
+
+.procurement-orders-page [data-slot="badge"][class~="bg-info/8"] {
+  background: var(--info-bg);
+}
+
+.procurement-dialog-popup [data-slot="badge"][class~="bg-success/8"],
+.procurement-sku-popup [data-slot="badge"][class~="bg-success/8"] { background: var(--success-bg); }
+.procurement-dialog-popup [data-slot="badge"][class~="bg-warning/8"],
+.procurement-sku-popup [data-slot="badge"][class~="bg-warning/8"] { background: var(--warning-bg); }
+.procurement-dialog-popup [data-slot="badge"][class~="bg-info/8"],
+.procurement-sku-popup [data-slot="badge"][class~="bg-info/8"] { background: var(--info-bg); }
+
+.procurement-orders-page .procurement-amt-main {
+  font-weight: 600;
+}
+
+.procurement-orders-page .procurement-quantity-content {
+  display: grid;
+  justify-items: end;
+  min-width: 0;
+}
+
+.procurement-orders-page .procurement-quantity-subline,
+.procurement-orders-page .procurement-source-status-subline {
+  max-width: 100%;
+  color: var(--foreground-muted);
+  font-size: 11px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.procurement-orders-page .suggest-btn,
+.procurement-dialog-popup .suggest-btn {
+  flex: 0 0 auto;
+  max-width: 100%;
+  border: 1px dashed var(--info-dashed);
+  border-radius: var(--procurement-radius-compact);
+  background: var(--info-soft-bg);
+  color: var(--info-foreground);
+  padding-inline: 6px;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.procurement-orders-page .sku-link-cell {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+  justify-items: start;
+}
+
+/* L1 推荐的 SKU、匹配状态和操作各占一行；长编码可在连字符处换行且不压住状态文字。 */
+.procurement-orders-page .sku-link-cell[data-tier="l1"] {
+  width: 100%;
+  height: auto;
+  gap: 6px;
+  justify-items: center;
+}
+
+.procurement-orders-page .sku-link-cell[data-tier="l1"] .sku-link-tier {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
+.procurement-orders-page .sku-link-cell[data-tier="l1"] .sku-link-tier [data-slot="badge"] {
+  height: auto;
+  line-height: 1.35;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.procurement-orders-page .sku-link-cell[data-tier="l1"] .sku-link-detail {
+  display: block;
+  line-height: 1.45;
+}
+
+.procurement-orders-page .sku-link-cell[data-tier="l1"] .sku-link-actions {
+  margin-top: 1px;
+}
+
+.procurement-orders-page .sku-link-tier {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+
+.procurement-orders-page .sku-link-detail {
+  min-width: 0;
+  color: var(--foreground-muted);
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.procurement-orders-page .sku-link-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.procurement-orders-page .sku-link-actions [data-slot="button"] {
+  min-height: 24px;
+  height: 24px;
+  border-radius: var(--procurement-radius-micro);
+  padding-inline: 7px;
+  font-size: 11px;
+}
+
+.procurement-orders-page [data-testid="procurement-order-line"] td:nth-child(2) a {
+  border-radius: var(--procurement-radius-chip);
+  font-size: 11px;
+}
+
+.procurement-orders-page .procurement-number,
+.procurement-orders-page [data-order-header],
+.procurement-orders-page time,
+.procurement-orders-page .procurement-pagination-bar {
+  font-variant-numeric: tabular-nums;
+}
+
+.procurement-orders-page .procurement-orders-table tfoot,
+.procurement-orders-page .procurement-pagination-bar {
+  color: var(--procurement-muted);
+  font-size: 12px;
+}
+
+/* 分页栏嵌入列表表格框底部，沿用 Ozon 三栏排布与采购基准 12px 次级文字。 */
+.procurement-orders-page .procurement-pagination-bar {
+  gap: 0.75rem;
+  padding-block-end: 12px;
+  border-top: 1px solid var(--procurement-border-soft);
+  border: 0;
+  border-top: 1px solid var(--procurement-border-soft);
+  border-radius: 0 0 var(--procurement-radius-frame) var(--procurement-radius-frame);
+  background: var(--procurement-surface);
+  line-height: 1.35;
+}
+
+.procurement-orders-page .procurement-pagination-start,
+.procurement-orders-page .procurement-page-size {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.procurement-orders-page .procurement-page-size {
+  flex: none;
+  white-space: nowrap;
+}
+
+.procurement-orders-page .procurement-page-size > span,
+.procurement-orders-page .procurement-total-count {
+  flex: none;
+  white-space: nowrap;
+}
+
+.procurement-orders-page .procurement-total-count,
+.procurement-orders-page .procurement-pagination-range {
+  color: var(--foreground);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.procurement-orders-page .procurement-page-size .procurement-page-size-select {
+  width: 6.25rem;
+  min-width: 6.25rem;
+  gap: 4px;
+  padding-inline: 8px;
+  border-radius: var(--procurement-radius-compact);
+  font-size: 12px;
+}
+
+.procurement-orders-page .procurement-page-size .procurement-page-size-select [data-slot="select-icon"] svg {
+  width: 14px;
+  height: 14px;
+}
+
+.procurement-orders-page .procurement-pagination-controls {
+  justify-self: center;
+}
+
+.procurement-orders-page .procurement-pagination-controls [data-slot="pagination-content"] {
+  gap: 2px;
+}
+
+.procurement-orders-page .procurement-pagination-controls [data-slot="pagination-link"] {
+  min-width: 32px;
+  padding-inline: 6px;
+  border-radius: var(--procurement-radius-compact);
+  font-size: 12px;
+}
+
+.procurement-orders-page .procurement-pagination-arrow {
+  width: 32px;
+  min-width: 32px;
+  padding-inline: 0;
+}
+
+.procurement-orders-page .procurement-pagination-page-link {
+  justify-content: center;
+}
+
+.procurement-orders-page .procurement-pagination-end {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.25rem 0.75rem;
+  text-align: right;
+}
+
+.procurement-orders-page .procurement-pagination-meta {
+  min-width: 0;
+  margin: 0;
+  color: var(--procurement-muted);
+  font-size: 12px;
+  font-weight: 400;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.procurement-orders-page .procurement-pagination-range {
+  flex: 0 0 auto;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.procurement-orders-page .procurement-pagination-end {
+  padding-block-end: 2px;
+}
+
+@media (max-width: 640px) {
+  .procurement-orders-page .procurement-pagination-meta {
+    text-align: left;
+  }
+
+  .procurement-orders-page .procurement-pagination-range {
+    white-space: normal;
+    text-align: left;
+  }
+}
+
+/* 关联内部 SKU 居中三段式弹窗：顶部固定来源快照与搜索栏，仅中部列表滚动，底部吸底操作栏。 */
+.procurement-sku-popup {
+  display: flex;
+  flex-direction: column;
+  width: min(780px, calc(100vw - 2rem));
+  max-width: none;
+  max-height: min(86dvh, 720px);
+  overflow: hidden;
+  border-radius: var(--procurement-radius-dialog);
+}
+
+.procurement-sku-popup::before {
+  border-radius: calc(var(--procurement-radius-dialog) - 1px);
+}
+
+.procurement-sku-popup .procurement-sku-close {
+  position: absolute;
+  top: 12px;
+  inset-inline-end: 12px;
+  z-index: 2;
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+}
+
+.procurement-sku-popup .sku-modal-header {
+  flex: 0 0 auto;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+  padding: 14px 44px 12px 20px;
+}
+
+.procurement-sku-popup .sku-modal-title {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.procurement-sku-popup .sku-modal-description {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.procurement-sku-popup .sku-modal-body {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  flex-direction: column;
+  overflow: hidden;
+  font-size: 13px;
+}
+
+.procurement-sku-popup .snapshot-box {
+  display: grid;
+  flex: 0 0 auto;
+  min-width: 0;
+  gap: 6px;
+  border-bottom: 1px solid var(--border);
+  background: var(--muted);
+  padding: 12px 20px;
+}
+
+.procurement-sku-popup .snapshot-top-row {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.procurement-sku-popup .snapshot-title-group {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.procurement-sku-popup .snapshot-product-title {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--foreground);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.procurement-sku-popup .snapshot-spec-badge {
+  flex: 0 0 auto;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.procurement-sku-popup .snapshot-meta-row {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 6px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+.procurement-sku-popup .snapshot-net-amount {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.procurement-sku-popup .procurement-platform-link {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  min-height: 22px;
+  border: 1px solid var(--border);
+  border-radius: var(--procurement-radius-chip);
+  background: var(--background);
+  padding: 0 8px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  text-decoration: none;
+}
+
+.procurement-sku-popup .procurement-platform-link:hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
+
+.procurement-sku-popup .sku-search-bar {
+  display: flex;
+  flex: 0 0 auto;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--popover);
+  padding: 10px 20px;
+}
+
+.procurement-sku-popup .sku-search-input-wrap {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: center;
+}
+
+.procurement-sku-popup .sku-search-icon {
+  pointer-events: none;
+  position: absolute;
+  inset-inline-start: 10px;
+  z-index: 1;
+  width: 14px;
+  height: 14px;
+  color: var(--muted-foreground);
+}
+
+.procurement-sku-popup .sku-search-input {
+  width: 100%;
+}
+
+.procurement-sku-popup .sku-search-input input {
+  padding-inline-start: 30px;
+  padding-inline-end: 30px;
+}
+
+.procurement-sku-popup .sku-search-clear-btn {
+  position: absolute;
+  inset-inline-end: 6px;
+  z-index: 1;
+  display: inline-flex;
+  width: 22px;
+  height: 22px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--procurement-radius-chip);
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+
+.procurement-sku-popup .sku-search-clear-btn:hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
+
+.procurement-sku-popup .sku-search-clear-btn:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.procurement-sku-popup .sku-list-scroll {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  padding: 12px 20px 14px;
+}
+
+.procurement-sku-popup .sku-list-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.procurement-sku-popup .sku-list-heading {
+  color: var(--foreground);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.procurement-sku-popup .sku-list-count {
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
+.procurement-sku-popup .sku-list-loading {
+  padding-block: 20px;
+}
+
+.procurement-sku-popup .sku-empty-state {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  border: 1px dashed var(--border);
+  border-radius: var(--procurement-radius-frame);
+  background: var(--muted);
+  padding: 20px 16px;
+  text-align: center;
+}
+
+.procurement-sku-popup .sku-empty-title {
+  margin: 0;
+  color: var(--foreground);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.procurement-sku-popup .sku-empty-desc {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.procurement-sku-popup .sku-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.procurement-sku-popup .sku-candidate-list {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+}
+
+.procurement-sku-popup .sku-product-group {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+}
+
+.procurement-sku-popup .sku-product-group.is-expanded {
+  border: 1px solid var(--border);
+  border-radius: var(--procurement-radius-frame);
+  background: color-mix(in srgb, var(--muted) 65%, var(--popover));
+  padding: 8px;
+}
+
+.procurement-sku-popup .sku-group-cards,
+.procurement-sku-popup .sku-spu-variants-list {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+}
+
+.procurement-sku-popup .sku-spu-expanded-header {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  padding: 2px 4px 4px;
+}
+
+.procurement-sku-popup .sku-spu-expanded-info {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+
+.procurement-sku-popup .sku-spu-expanded-info strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--foreground);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.procurement-sku-popup .sku-spu-expanded-info span {
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+
+.procurement-sku-popup .sku-spu-expand-row {
+  display: flex;
+  justify-content: flex-start;
+  padding-inline-start: 4px;
+}
+
+.procurement-sku-popup .sku-spu-expand-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--procurement-radius-compact);
+  background: var(--background);
+  padding: 4px 10px;
+  color: var(--foreground);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.procurement-sku-popup .sku-spu-expand-btn:hover:not(:disabled) {
+  background: var(--accent);
+}
+
+.procurement-sku-popup .sku-spu-expand-btn:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.procurement-sku-popup .sku-spu-expand-btn:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
+.procurement-sku-popup .sku-candidate-card {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  grid-template-columns: 16px 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--procurement-radius-control);
+  background: var(--background);
+  padding: 10px 12px;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
+}
+
+.procurement-sku-popup .sku-candidate-card:hover {
+  background: color-mix(in srgb, var(--primary) 3%, var(--background));
+}
+
+.procurement-sku-popup .sku-candidate-card[data-selected="true"] {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 6%, var(--background));
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+
+.procurement-sku-popup .sku-candidate-card:has(input[type="radio"]:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.procurement-sku-popup .sku-candidate-radio {
+  position: absolute;
+  inset-inline-start: 12px;
+  top: 50%;
+  z-index: 1;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  transform: translateY(-50%);
+  opacity: 0;
+  cursor: pointer;
+}
+
+.procurement-sku-popup .sku-radio-dot {
+  position: relative;
+  display: inline-flex;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--muted-foreground);
+  border-radius: 9999px;
+  background: var(--background);
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.procurement-sku-popup .sku-candidate-card[data-selected="true"] .sku-radio-dot {
+  border-color: var(--primary);
+}
+
+.procurement-sku-popup .sku-candidate-card[data-selected="true"] .sku-radio-dot::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: var(--primary);
+}
+
+.procurement-sku-popup .sku-candidate-thumbnail {
+  display: inline-flex;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  aspect-ratio: 1 / 1;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+
+.procurement-sku-popup .sku-candidate-thumb-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.procurement-sku-popup .sku-candidate-copy {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.procurement-sku-popup .sku-candidate-primary-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.procurement-sku-popup .sku-spec-chips {
+  display: inline-flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  max-width: 60%;
+}
+
+.procurement-sku-popup .sku-spec-chip {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.procurement-sku-popup .sku-spec-chip.is-default {
+  color: var(--muted-foreground);
+}
+
+.procurement-sku-popup .sku-candidate-name {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--foreground);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.procurement-sku-popup .sku-candidate-meta-row {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 5px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.procurement-sku-popup .sku-code-text {
+  flex: 0 0 auto;
+  color: var(--foreground);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.procurement-sku-popup .sku-reason-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.procurement-sku-popup .sku-candidate-signal {
+  display: grid;
+  flex: 0 0 auto;
+  justify-items: end;
+  gap: 4px;
+  text-align: right;
+}
+
+.procurement-sku-popup .sku-match-rate {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.procurement-sku-popup .sku-modal-footer {
+  display: grid;
+  flex: 0 0 auto;
+  gap: 8px;
+  border-top: 1px solid var(--border);
+  background: var(--muted);
+  padding: 10px 20px 12px;
+}
+
+.procurement-sku-popup .sku-conflict-warning {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent);
+  border-radius: var(--procurement-radius-compact);
+  background: var(--warning-bg);
+  padding: 6px 10px;
+  color: var(--warning-foreground);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.procurement-sku-popup .sku-conflict-warning span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.procurement-sku-popup .sku-modal-controls {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+
+.procurement-sku-popup .remember-box {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 240px;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.procurement-sku-popup .remember-box label {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+  cursor: pointer;
+}
+
+.procurement-sku-popup .remember-box label strong {
+  color: var(--foreground);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.procurement-sku-popup .remember-box label span {
+  color: var(--muted-foreground);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.procurement-sku-popup .sku-modal-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.dark .procurement-sku-popup .snapshot-box,
+.dark .procurement-sku-popup .sku-modal-footer {
+  background: color-mix(in srgb, var(--background) 85%, var(--foreground) 5%);
+}
+
+.dark .procurement-sku-popup .sku-candidate-card[data-selected="true"] {
+  background: color-mix(in srgb, var(--primary) 12%, var(--background));
+}
+
+.procurement-dialog-popup,
+.procurement-sku-popup {
+  --procurement-border: var(--border);
+  --procurement-border-soft: var(--border-soft);
+  --procurement-muted: var(--foreground-muted);
+  --procurement-surface: var(--surface-subtle);
+  --procurement-radius-dialog: 14px;
+  --procurement-radius-frame: 10px;
+  --procurement-radius-control: 8px;
+  --procurement-radius-compact: 6px;
+  --procurement-radius-micro: 5px;
+  --procurement-radius-chip: 4px;
+}
+
+.procurement-dialog-popup::before { border-radius: calc(var(--procurement-radius-dialog) - 1px); }
+.procurement-dialog-popup [data-slot="dialog-header"] { flex: 0 0 auto; gap: 5px; border-bottom: 1px solid var(--procurement-border-soft); padding: 16px 20px 12px; }
+.procurement-dialog-popup [data-testid="procurement-purpose-queue"] [data-slot="dialog-header"],
+.procurement-dialog-popup [data-testid="procurement-import-workbench"] [data-slot="dialog-header"] { padding-right: 64px; }
+.procurement-dialog-popup [data-slot="dialog-title"] { font-size: 16px; line-height: 1.35; }
+.procurement-dialog-popup .procurement-dialog-description { color: var(--foreground-muted); font-size: 12px; line-height: 1.4; }
+.procurement-dialog-popup .procurement-dialog-panel { min-height: 0; overflow-y: auto; padding: 16px 20px; }
+.procurement-dialog-popup .procurement-dialog-footer { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid var(--procurement-border-soft); background: var(--procurement-surface); padding: 12px 20px; }
+.procurement-dialog-popup .procurement-dialog-footer-hint { margin: 0; color: var(--foreground-muted); font-size: 11px; }
+.procurement-dialog-popup .memory-search-row { display: flex; min-width: 0; gap: 8px; margin-bottom: 12px; }
+.procurement-dialog-popup .memory-search-row [data-slot="input"] { min-width: 260px; }
+.procurement-dialog-popup .memory-table.ozon-column-memory { width: 100%; min-width: 0; table-layout: fixed; font-variant-numeric: tabular-nums; }
+.procurement-dialog-popup .memory-col-supplier { width: 20%; }
+.procurement-dialog-popup .memory-col-source { width: 24%; }
+.procurement-dialog-popup .memory-col-sku { width: 22%; }
+.procurement-dialog-popup .memory-col-hits { width: 10%; }
+.procurement-dialog-popup .memory-col-status { width: 12%; }
+.procurement-dialog-popup .memory-col-actions { width: 12%; }
+.procurement-dialog-popup .memory-table.ozon-column-memory th { height: auto; background: var(--procurement-surface); padding: 9px 10px; white-space: normal; }
+.procurement-dialog-popup .memory-table.ozon-column-memory td { overflow-wrap: anywhere; padding: 9px 10px; vertical-align: middle; }
+.procurement-dialog-popup .memory-identity-cell > span,
+.procurement-dialog-popup .memory-identity-cell > strong { display: block; overflow-wrap: anywhere; }
+.procurement-dialog-popup .memory-identity-cell > span + span { margin-top: 3px; color: var(--foreground-muted); font-size: 11px; }
+.procurement-dialog-popup .quick-create-name,
+.procurement-dialog-popup .quick-create-grid label { display: grid; min-width: 0; gap: 6px; font-size: 12px; }
+.procurement-dialog-popup .quick-create-name strong { color: var(--destructive); }
+.procurement-dialog-popup .quick-create-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.procurement-dialog-popup .quick-create-code-preview,
+.procurement-dialog-popup .quick-create-snapshot { display: grid; min-width: 0; gap: 7px; border: 1px solid var(--procurement-border-soft); border-radius: var(--procurement-radius-control); background: var(--surface-subtle); padding: 11px 12px; font-size: 12px; }
+.procurement-dialog-popup .quick-create-code-preview > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.procurement-dialog-popup .quick-create-code-preview > span,
+.procurement-dialog-popup .quick-create-snapshot > span { color: var(--foreground-muted); overflow-wrap: anywhere; }
+.procurement-dialog-popup .alert-error-summary { border: 1px solid var(--destructive); border-radius: var(--procurement-radius-control); background: color-mix(in srgb, var(--destructive), transparent 92%); padding: 10px 12px; color: var(--destructive-foreground); font-size: 12px; }
+.procurement-dialog-popup .alert-error-summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+.procurement-dialog-popup [data-testid="procurement-memory-manager"],
+.procurement-dialog-popup [data-testid="procurement-quick-create"] {
+  font-size: 13px;
+}
+
+.procurement-dialog-popup [data-testid="procurement-memory-manager"] h2,
+.procurement-dialog-popup [data-testid="procurement-quick-create"] h2 {
+  font-size: 16px;
+  line-height: 1.35;
+}
+
+.procurement-dialog-popup [data-testid="procurement-memory-manager"] table,
+.procurement-dialog-popup [data-testid="procurement-import-preview-table"] {
+  font-variant-numeric: tabular-nums;
+}
+
+.procurement-dialog-popup [data-testid="procurement-memory-manager"] th,
+.procurement-dialog-popup [data-testid="procurement-import-preview-table"] th {
+  background: var(--procurement-surface);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.procurement-dialog-popup [data-testid="procurement-memory-manager"] td,
+.procurement-dialog-popup [data-testid="procurement-import-preview-table"] td {
+  font-size: 13px;
+}
+
+.procurement-dialog-popup [data-testid="procurement-import-workbench"] {
+  min-height: 0;
+  font-size: 13px;
+}
+
+.procurement-dialog-popup [data-testid="procurement-import-workbench"] [data-slot="dialog-header"] {
+  border-bottom: 1px solid var(--procurement-border-soft);
+  padding: 16px 24px 12px;
+}
+
+.procurement-dialog-popup [data-testid="procurement-import-workbench"] [data-slot="dialog-title"] {
+  font-size: 16px;
+  line-height: 1.35;
+}
+
+.procurement-dialog-popup [data-testid="procurement-import-workbench"] [data-slot="dialog-description"] {
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.procurement-dialog-popup [data-testid="procurement-import-panel"] {
+  padding: 20px 24px;
+}
+
+.procurement-dialog-popup [data-testid="procurement-import-steps"] li {
+  min-height: 36px;
+  border-radius: var(--procurement-radius-control);
+  font-size: 12px;
+}
+
+.procurement-dialog-popup [data-testid="procurement-import-dropzone"] {
+  min-height: 240px;
+  border: 1.5px dashed var(--border);
+  border-radius: var(--procurement-radius-frame);
+  background: var(--surface-subtle);
+}
+
+/* 拖拽悬停高亮：显式覆盖上方静态背景，确保 data-dragging=true 时背景与边框明显变化。 */
+.procurement-dialog-popup [data-testid="procurement-import-dropzone"][data-dragging='true'] {
+  border-color: var(--primary);
+  background: var(--accent);
+}
+
+.procurement-dialog-popup [data-testid="procurement-import-dropzone"]:focus-within {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+
+.procurement-dialog-popup [data-testid="procurement-import-dropzone"] strong {
+  font-size: 16px;
+}
+
+.procurement-dialog-popup [data-testid="procurement-import-dialog-footer"] {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  border-top: 1px solid var(--procurement-border-soft);
+  background: var(--procurement-surface);
+  padding: 12px 24px;
+}
+
+.procurement-dialog-popup [data-testid="procurement-import-dialog-footer"] [data-slot="button"] {
+  font-size: 13px;
+}
+
+.procurement-dialog-popup {
+  border-radius: var(--procurement-radius-dialog);
+}
+
+/* 桌面横向滚动时收起辅助金额信息，给固定订单信息与供应商之间留出可见间隔。 */
+@media (min-width: 761px) {
+  /* 桌面与窄桌面保持右侧操作按钮不折行，空间紧张时优先由左侧页签容器内部横滚承接。 */
+  .procurement-orders-topbar [data-testid="procurement-actions"] {
+    flex-shrink: 0;
+    flex-wrap: nowrap;
+  }
+}
+
+/* 中等桌面筛选保持紧凑；数据表保留 1400px 基准并通过内部横向滚动查看全部列。 */
+@media (min-width: 761px) and (max-width: 1280px) {
+
+  .procurement-orders-page [data-testid="procurement-order-line"] td:nth-child(2),
+  .procurement-orders-page [data-testid="procurement-order-line"] td:nth-child(5),
+  .procurement-orders-page [data-testid="procurement-order-line"] td:nth-child(6),
+  .procurement-orders-page [data-testid="procurement-order-line"] td:nth-child(7) {
+    white-space: normal;
+  }
+}
+
+@media (min-width: 761px) and (max-width: 1100px) {
+  .procurement-orders-topbar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .procurement-orders-page [data-testid="procurement-order-tabs"] [data-slot="tabs-list"] {
+    width: 100%;
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .procurement-orders-topbar [data-testid="procurement-actions"] {
+    justify-self: start;
+  }
+}
+
+@media (max-width: 760px) {
+  .procurement-orders-topbar {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .procurement-orders-topbar > [data-slot="tabs"] {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .procurement-orders-topbar [data-testid="procurement-actions"] {
+    width: 100%;
+    justify-self: start;
+  }
+
+  .procurement-orders-page .order-group-info {
+    gap: 3px;
+  }
+  .procurement-orders-page .order-group-code {
+    margin-inline-start: 7px;
+  }
+
+  .procurement-orders-page .order-group-info .procurement-order-collapse-trigger[data-testid="procurement-order-collapse-trigger"] {
+    margin-inline-start: -7px;
+  }
+
+  .procurement-orders-page [data-testid="procurement-order-line"] td:nth-child(2) {
+    position: static;
+    left: auto;
+  }
+
+  .procurement-orders-page input,
+  .procurement-orders-page select,
+  .procurement-orders-page [role="combobox"] {
+    font-size: 16px;
+  }
+
+  .procurement-orders-page .procurement-purpose-select,
+  .procurement-purpose-queue-purpose-cell .procurement-purpose-select {
+    font-size: 12px;
+  }
+
+  .procurement-orders-page .procurement-attribute-select {
+    font-size: 13px;
+  }
+
+  .procurement-orders-page [data-testid="procurement-filter-row"] [data-slot="input"] {
+    font-size: 16px;
+  }
+
+  .procurement-dialog-popup input,
+  .procurement-sku-popup input {
+    font-size: 16px;
+  }
+
+  .procurement-sku-popup {
+    width: calc(100vw - 16px);
+    max-height: 92dvh;
+    border-radius: 12px;
+  }
+
+  .procurement-sku-popup .sku-modal-header {
+    padding: 12px 40px 10px 14px;
+  }
+
+  .procurement-sku-popup .snapshot-box {
+    padding: 10px 14px;
+  }
+
+  .procurement-sku-popup .sku-search-bar {
+    padding: 8px 14px;
+  }
+
+  .procurement-sku-popup .sku-list-scroll {
+    padding: 10px 14px 12px;
+  }
+
+  .procurement-sku-popup .sku-candidate-card {
+    grid-template-columns: 16px 40px minmax(0, 1fr);
+    align-items: start;
+    gap: 8px;
+    padding: 9px 10px;
+  }
+
+  .procurement-sku-popup .sku-candidate-radio {
+    inset-inline-start: 10px;
+    top: 10px;
+    transform: none;
+  }
+
+  .procurement-sku-popup .sku-candidate-thumbnail {
+    width: 40px;
+    height: 40px;
+    flex-basis: 40px;
+  }
+
+  .procurement-sku-popup .sku-candidate-primary-row {
+    flex-wrap: wrap;
+  }
+
+  .procurement-sku-popup .sku-spec-chips {
+    max-width: 100%;
+  }
+
+  .procurement-sku-popup .sku-candidate-signal {
+    grid-column: 2 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 6px;
+    text-align: left;
+  }
+
+  .procurement-sku-popup .sku-modal-footer {
+    padding: 10px 14px 12px;
+  }
+
+  .procurement-sku-popup .sku-modal-controls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .procurement-sku-popup .remember-box {
+    flex-basis: auto;
+  }
+
+  .procurement-sku-popup .sku-modal-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    justify-content: stretch;
+    gap: 6px;
+  }
+
+  .procurement-sku-popup .sku-modal-actions [data-slot="button"] {
+    min-width: 0;
+    padding-inline: 8px;
+  }
+  .procurement-dialog-popup .memory-table.ozon-column-memory { min-width: 760px; }
+  .procurement-dialog-popup .quick-create-grid { grid-template-columns: minmax(0, 1fr); }
+  .procurement-dialog-popup .procurement-dialog-footer { flex-wrap: wrap; padding-inline: 16px; }
+
+  .procurement-dialog-popup [data-testid="procurement-import-panel"] {
+    padding: 16px;
+  }
+
+  .procurement-dialog-popup [data-testid="procurement-import-workbench"] [data-slot="dialog-header"],
+  .procurement-dialog-popup [data-testid="procurement-import-dialog-footer"] {
+    padding-inline: 16px;
+  }
+}
+
+@media (pointer: coarse) {
+  .procurement-orders-page [data-testid="procurement-order-group"] [data-slot="button"],
+  .procurement-orders-page [data-testid="procurement-orders-table"] [data-slot="button"] {
+    position: relative;
+  }
+
+  .procurement-orders-page [data-testid="procurement-order-group"] [data-slot="button"]::after,
+  .procurement-orders-page [data-testid="procurement-orders-table"] [data-slot="button"]::after {
+    position: absolute;
+    inset: -10px -6px;
+    content: "";
+  }
+
+  .procurement-orders-page [data-testid="procurement-order-group"] .procurement-order-collapse-trigger::after {
+    inset: -2px;
+  }
+}
+
+/* 待判定清单与主列表共享表格基线、列宽和层级。 */
+.procurement-dialog-popup {
+  --procurement-secondary: var(--foreground-secondary);
+  --procurement-muted: var(--foreground-muted);
+  --procurement-border: var(--border);
+  --procurement-border-soft: var(--border-soft);
+  --procurement-surface: var(--surface-subtle);
+  --procurement-group: var(--table-group-bg);
+  --procurement-hover: var(--table-hover-bg);
+  --procurement-radius-frame: 10px;
+  --procurement-radius-compact: 6px;
+  --procurement-radius-micro: 5px;
+}
+
+.procurement-purpose-queue-table.ozon-column-purpose-queue {
+  width: 100%;
+  min-width: 1040px;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.procurement-purpose-queue-table.ozon-column-purpose-queue .procurement-queue-col-check { width: 44px; }
+.procurement-purpose-queue-table.ozon-column-purpose-queue .procurement-queue-col-product { width: auto; }
+.procurement-purpose-queue-table.ozon-column-purpose-queue .procurement-queue-col-quantity { width: 96px; }
+.procurement-purpose-queue-table.ozon-column-purpose-queue .procurement-queue-col-amount { width: 150px; }
+.procurement-purpose-queue-table.ozon-column-purpose-queue .procurement-queue-col-purpose { width: 96px; }
+
+.procurement-purpose-queue-table.ozon-column-purpose-queue thead th {
+  height: auto;
+  border-bottom: 1px solid var(--procurement-border);
+  background: var(--procurement-surface);
+  padding: 9px 12px;
+  color: var(--procurement-muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.procurement-purpose-queue-table.ozon-column-purpose-queue thead th[data-column-key="quantity"], thead th[data-column-key="amount"], thead th[data-column-key="purpose"] { text-align: right; }
+/* 表头、订单分组与明细行复选框在 44px 列内统一右对齐，贴近商品文本前留白且不改变商品列起点。 */
+.procurement-purpose-queue-table.ozon-column-purpose-queue thead th[data-column-key="select"] { box-sizing: border-box; width: 44px; min-width: 44px; padding-inline: 8px 4px; text-align: right; }
+
+.procurement-purpose-queue-table.ozon-column-purpose-queue tbody tr { transition: background-color 120ms ease; }
+.procurement-purpose-queue-table.ozon-column-purpose-queue tbody td {
+  border-bottom: 1px solid var(--procurement-border-soft);
+  padding: 10px 12px;
+  vertical-align: middle;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.procurement-purpose-queue-table.ozon-column-purpose-queue [data-slot="badge"] {
+  min-height: 20px;
+  height: 20px;
+  border-radius: var(--procurement-radius-micro);
+  padding-inline: 7px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.procurement-purpose-queue-table.ozon-column-purpose-queue tbody td[data-column-key="select"] { box-sizing: border-box; width: 44px; min-width: 44px; padding-inline: 8px 4px; text-align: right; }
+.procurement-purpose-queue-table.ozon-column-purpose-queue tbody tr:last-child td { border-bottom: 0; }
+
+.procurement-purpose-queue-table.ozon-column-purpose-queue tbody tr.procurement-purpose-order-header td {
+  border-bottom-color: var(--procurement-border);
+  background: color-mix(in srgb, var(--background), var(--foreground) 2.5%);
+  padding-block: 8px;
+}
+
+.procurement-purpose-queue-table.ozon-column-purpose-queue tbody tr.procurement-purpose-order-header td[data-column-key="select"] {
+  background: color-mix(in srgb, var(--background), var(--foreground) 2.5%);
+}
+
+.procurement-purpose-order-cell { padding-inline-start: 4px; }
+.procurement-purpose-order-content {
+  display: flex;
+  min-width: 0;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  white-space: nowrap;
+}
+
+.procurement-purpose-order-info,
+.procurement-purpose-order-actions {
+  display: flex;
+  min-width: 0;
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.procurement-purpose-order-info { overflow: hidden; }
+.procurement-purpose-order-code,
+.procurement-purpose-order-source,
+.procurement-purpose-order-count { flex: 0 0 auto; }
+.procurement-purpose-order-code { font-size: 13px; font-weight: 600; }
+.procurement-purpose-order-supplier { min-width: 0; overflow: hidden; flex: 1 1 auto; text-overflow: ellipsis; }
+.procurement-purpose-order-actions { flex: 0 0 auto; gap: 4px; }
+.procurement-purpose-order-actions [data-slot="button"] { min-height: 24px; height: 24px; padding-inline: 6px; font-size: 11px; }
+
+.procurement-purpose-queue-table tbody tr.procurement-purpose-queue-line:hover td {
+  background-color: color-mix(in srgb, var(--background), var(--foreground) 1.5%);
+}
+.procurement-purpose-queue-table tbody tr.procurement-purpose-queue-line[data-state="selected"] td {
+  background-color: color-mix(in srgb, var(--background), var(--foreground) 6%);
+}
+.procurement-purpose-queue-table tbody tr.procurement-purpose-queue-line[data-state="selected"]:hover td {
+  background-color: color-mix(in srgb, var(--background), var(--foreground) 7.5%);
+}
+.procurement-purpose-queue-table tbody tr.procurement-purpose-queue-line td[data-column-key="select"] { z-index: 10; background: var(--background); }
+.procurement-purpose-queue-table tbody tr.procurement-purpose-queue-line:hover td[data-column-key="select"] { background-color: color-mix(in srgb, var(--background), var(--foreground) 1.5%); }
+.procurement-purpose-queue-table tbody tr.procurement-purpose-queue-line[data-state="selected"] td[data-column-key="select"] { background-color: color-mix(in srgb, var(--background), var(--foreground) 6%); }
+.procurement-purpose-queue-table tbody tr.procurement-purpose-queue-line[data-state="selected"]:hover td[data-column-key="select"] { background-color: color-mix(in srgb, var(--background), var(--foreground) 7.5%); }
+
+.procurement-purpose-product-cell { padding-inline-start: 4px; text-align: left; }
+.procurement-purpose-product-content { display: grid; min-width: 0; gap: 4px; padding-inline-start: 16px; }
+.procurement-purpose-product-content > strong { font-size: 13px; font-weight: 500; }
+.procurement-purpose-product-source { color: var(--procurement-muted); font-size: 11px; line-height: 1.35; overflow-wrap: anywhere; }
+.procurement-purpose-amount-subline { display: block; color: var(--procurement-muted); font-size: 11px; line-height: 1.35; }
+.procurement-purpose-queue-purpose-cell { padding-inline: 0; }
+.procurement-purpose-queue-purpose-cell .procurement-queue-purpose { display: flex; min-width: 0; flex-direction: column; align-items: flex-end; gap: 4px; }
+.procurement-purpose-queue-purpose-cell .procurement-purpose-select { width: 88px; min-width: 88px; max-width: 88px; flex: 0 0 auto; gap: 4px; padding-inline: 6px; font-size: 12px; }
+.procurement-purpose-queue-purpose-cell .suggest-btn { flex: 0 0 auto; }
+
+.procurement-purpose-queue-table.ozon-column-purpose-queue-footer {
+  display: flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-top: 1px solid var(--procurement-border-soft);
+  background: var(--procurement-surface);
+  padding: 8px 12px;
+  color: var(--procurement-muted);
+  font-size: 12px;
+}
+.procurement-dialog-popup { overflow: hidden; pointer-events: auto; }
+.procurement-dialog-popup [hidden] { display: none; }
+.procurement-dialog-popup[data-slot="dialog-popup"] { z-index: 51; }
+[data-slot="dialog-viewport"]:has(.procurement-dialog-popup) { z-index: 51; }
+body:has(.procurement-dialog-popup) [data-slot="select-positioner"] { z-index: 60; }
+.procurement-dialog-popup [data-testid="procurement-purpose-queue-panel"] { overflow-x: hidden; }
+.procurement-dialog-popup [data-testid="procurement-import-workbench"] [data-slot="dialog-description"] { font-size: 12px; line-height: 1.5; }
+
+@media (max-width: 560px) {
+  .procurement-dialog-popup [data-testid="procurement-purpose-queue-panel"] { padding-inline: 12px; }
+  .procurement-purpose-queue-table.ozon-column-purpose-queue { display: block; width: 100%; min-width: 0; }
+  .procurement-purpose-queue-table.ozon-column-purpose-queue tbody { display: grid; gap: 10px; }
+  .procurement-purpose-queue-table.ozon-column-purpose-queue tbody tr { display: grid; min-width: 0; grid-template-columns: 36px minmax(0, 1fr); }
+  .procurement-purpose-queue-table.ozon-column-purpose-queue tbody tr.procurement-purpose-order-header { align-items: start; border-bottom: 1px solid var(--procurement-border); padding: 8px 0; }
+  .procurement-purpose-queue-table.ozon-column-purpose-queue tbody tr.procurement-purpose-order-header td[data-column-key="select"] { grid-column: 1; grid-row: 1; width: 36px; min-width: 36px; padding: 8px 4px 8px 6px; text-align: right; }
+  .procurement-purpose-queue-table.ozon-column-purpose-queue tbody tr.procurement-purpose-order-header td[colspan] { grid-column: 2; grid-row: 1; padding: 8px 8px 8px 4px; }
+  .procurement-purpose-order-content { align-items: stretch; flex-direction: column; gap: 8px; white-space: normal; }
+  .procurement-purpose-order-info { flex-wrap: wrap; white-space: normal; gap: 5px 7px; }
+  .procurement-purpose-order-supplier { flex-basis: 100%; }
+  .procurement-purpose-order-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+  .procurement-purpose-order-actions [data-slot="button"] { width: 100%; min-width: 0; padding-inline: 4px; white-space: normal; }
+  .procurement-purpose-queue-table tbody tr.procurement-purpose-queue-line { grid-template-rows: auto auto auto auto; border-bottom: 1px solid var(--procurement-border-soft); padding: 8px 0; }
+  .procurement-purpose-queue-table tbody tr.procurement-purpose-queue-line td[data-column-key="select"].ozon-column-select { grid-column: 1; grid-row: 1; align-self: start; width: 36px; min-width: 36px; padding: 8px 4px 8px 6px; text-align: right; }
+  .procurement-purpose-queue-table tbody tr.procurement-purpose-queue-line td:nth-child(2) { grid-column: 2; grid-row: 1; padding: 8px 8px 8px 4px; }
+  .procurement-purpose-queue-table tbody tr.procurement-purpose-queue-line td:nth-child(3) { grid-column: 2; grid-row: 2; padding: 4px 8px 4px 20px; text-align: right; }
+  .procurement-purpose-queue-table tbody tr.procurement-purpose-queue-line td:nth-child(4) { grid-column: 2; grid-row: 3; padding: 4px 8px 4px 20px; text-align: right; }
+  .procurement-purpose-queue-table tbody tr.procurement-purpose-queue-line td:nth-child(5) { grid-column: 2; grid-row: 4; padding: 4px 8px 8px 20px; }
+  .procurement-purpose-product-content { padding-inline-start: 16px; }
+  .procurement-purpose-queue-purpose-cell .procurement-queue-purpose { flex-direction: row; flex-wrap: wrap; justify-content: flex-end; }
+  .procurement-purpose-queue-table.ozon-column-purpose-queue-footer { flex-wrap: wrap; }
+  .procurement-dialog-popup [data-testid="procurement-purpose-queue"] [data-slot="dialog-header"],
+  .procurement-dialog-popup [data-testid="procurement-import-workbench"] [data-slot="dialog-header"] { padding-right: 64px; }
+}
+
+/* TableFrame 承载唯一主表：列宽合计 929px，超宽时仅商品列吸收容器剩余宽度。 */
+.procurement-orders-page .procurement-orders-table.ozon-column-procurement {
+  width: 100%;
+  min-width: 929px;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  font-size: 13px;
+}
+.procurement-orders-page .procurement-orders-table.ozon-column-procurement .procurement-col-check { width: 40px; }
+.procurement-orders-page .procurement-orders-table.ozon-column-procurement .procurement-col-product { width: max(280px, calc(100cqw - 649px)); }
+.procurement-orders-page .procurement-orders-table.ozon-column-procurement .procurement-col-sku { width: 136px; }
+.procurement-orders-page .procurement-orders-table.ozon-column-procurement .procurement-col-purpose { width: 112px; }
+.procurement-orders-page .procurement-orders-table.ozon-column-procurement .procurement-col-quantity { width: 84px; }
+.procurement-orders-page .procurement-orders-table.ozon-column-procurement .procurement-col-amount { width: 165px; }
+.procurement-orders-page .procurement-orders-table.ozon-column-procurement .procurement-col-fulfillment { width: 112px; }
+.procurement-orders-page .procurement-orders-table thead th {
+  height: 40px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-subtle);
+  white-space: nowrap;
+}
+.procurement-orders-page .procurement-orders-table thead th[data-column-key="select"],
+.procurement-orders-page .procurement-orders-table tbody td[data-column-key="select"] { padding-inline: 0; text-align: center; }
+.procurement-orders-page .procurement-orders-table thead th[data-column-key="product"],
+.procurement-orders-page .procurement-orders-table tbody td[data-column-key="product"] { padding-inline: 12px; text-align: left; }
+.procurement-orders-page .procurement-orders-table thead th[data-column-key="sku"],
+.procurement-orders-page .procurement-orders-table tbody td[data-column-key="sku"] { padding-inline: 8px; text-align: center; }
+.procurement-orders-page .procurement-orders-table thead th[data-column-key="attributes"],
+.procurement-orders-page .procurement-orders-table tbody td[data-column-key="attributes"] { padding-inline: 8px; text-align: left; }
+.procurement-orders-page .procurement-orders-table thead th[data-column-key="quantity"],
+.procurement-orders-page .procurement-orders-table tbody td[data-column-key="quantity"] { padding-inline: 8px; text-align: right; white-space: nowrap; }
+.procurement-orders-page .procurement-orders-table thead th[data-column-key="amount"],
+.procurement-orders-page .procurement-orders-table tbody td[data-column-key="amount"] { padding-inline: 8px 12px; text-align: right; white-space: nowrap; }
+.procurement-orders-page .procurement-orders-table thead th[data-column-key="fulfillment"],
+.procurement-orders-page .procurement-orders-table tbody td[data-column-key="fulfillment"] { padding-inline: 6px; text-align: center; }
+.procurement-orders-page .procurement-orders-table tbody td {
+  border-bottom: 1px solid var(--border-soft);
+  padding-block: 10px;
+  vertical-align: middle;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.procurement-orders-page .procurement-orders-table tbody td[data-column-key="amount"] .procurement-amount-cell,
+.procurement-orders-page .procurement-orders-table tbody td[data-column-key="amount"] { white-space: nowrap; }
+.procurement-orders-page .procurement-orders-table .procurement-amt-main { white-space: nowrap; }
+.procurement-orders-page .procurement-orders-table.ozon-column-procurement .procurement-amt-subline { max-width: 100%; }
+.procurement-orders-page .procurement-orders-table tbody tr[data-row-kind="group"] td {
+  z-index: 3;
+  border-bottom: 1px solid var(--border-soft);
+  box-shadow: none;
+  background: inherit;
+  padding-block: 10px;
+}
+.procurement-orders-page .procurement-orders-table tbody tr[data-row-kind="group"] td[data-frozen-last="true"] { z-index: 3; }
+.procurement-orders-page .procurement-orders-table tbody tr[data-row-kind="group"] > td,
+.procurement-orders-page .procurement-orders-table tbody tr[data-row-kind="group"] .order-group-info,
+.procurement-orders-page .procurement-orders-table tbody tr[data-row-kind="group"] .order-group-frozen-info {
+  box-shadow: none;
+}
+.procurement-orders-page .procurement-orders-table tbody tr[data-row-kind="group"] { background-color: color-mix(in srgb, var(--background), var(--foreground) 1.6%); }
+.procurement-orders-page .procurement-orders-table tbody tr[data-row-kind="group"] > td { background-color: inherit; }
+.procurement-orders-page .order-group-info { min-width: 0; }
+.procurement-orders-page .order-group-info .procurement-order-collapse-trigger[data-testid="procurement-order-collapse-trigger"] {
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+  min-height: 24px;
+  flex: 0 0 24px;
+  margin: 0;
+  padding: 0;
+}
+.procurement-orders-page .order-group-code { margin: 0; }
+.procurement-orders-page .procurement-purpose-content { justify-content: flex-start; text-align: left; }
+.procurement-orders-page .procurement-fulfillment-content { justify-items: center; text-align: center; }
+.procurement-orders-page .procurement-orders-table [data-slot="table-head"][data-column-key="amount"] { padding-inline: 8px 12px; }
+.procurement-orders-page .procurement-purpose-queue-table.ozon-column-purpose-queue,
+.procurement-dialog-popup .memory-table.ozon-column-memory { width: 100%; min-width: 720px; table-layout: fixed; }
+.procurement-orders-page .procurement-purpose-queue-table.ozon-column-purpose-queue .procurement-queue-col-check { width: 40px; }
+.procurement-orders-page .procurement-purpose-queue-table.ozon-column-purpose-queue .procurement-queue-col-product { width: 280px; }
+.procurement-orders-page .procurement-purpose-queue-table.ozon-column-purpose-queue .procurement-queue-col-quantity { width: 96px; }
+.procurement-orders-page .procurement-purpose-queue-table.ozon-column-purpose-queue .procurement-queue-col-amount { width: 150px; }
+.procurement-orders-page .procurement-purpose-queue-table.ozon-column-purpose-queue .procurement-queue-col-purpose { width: 154px; }
+.procurement-dialog-popup .memory-table.ozon-column-memory { min-width: 840px; }
+.procurement-orders-page .procurement-amount-primary {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 4px;
+  white-space: nowrap;
+}
+.procurement-orders-page .procurement-amount-primary > small { flex: 0 0 auto; color: var(--muted-foreground); font-size: 11px; }
+.procurement-orders-page .procurement-amount-primary > strong { flex: 0 0 auto; }
+
+/* 数量标签与辅助状态在自己的内容容器中收缩，不挤入金额列。 */
+.procurement-orders-page .procurement-quantity-content,
+.procurement-orders-page .procurement-quantity-content > *,
+.procurement-orders-page .procurement-quantity-content * {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.procurement-orders-page .procurement-quantity-content,
+.procurement-orders-page .procurement-quantity-content > *,
+.procurement-orders-page .procurement-quantity-content * { white-space: nowrap; }
+.procurement-orders-page .procurement-quantity-content,
+.procurement-orders-page .procurement-quantity-content > *,
+.procurement-orders-page .procurement-quantity-content * {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.procurement-orders-page .procurement-quantity-content.ozon-column-quantity {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+}
+.procurement-orders-page .procurement-orders-table tbody tr[data-row-kind="group"] .order-group-frozen-info {
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.procurement-orders-page .procurement-orders-table tbody tr[data-row-kind="group"] td[data-order-header] {
+  position: relative;
+  left: auto;
+  z-index: 3;
+}
+.procurement-orders-page .procurement-quantity-content.ozon-column-quantity {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+}

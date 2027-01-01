@@ -1,0 +1,39 @@
+[Unit]
+# 安装到 sellyond-runner 的 ~/.config/systemd/user/；不依赖 Mac 或 Orca。
+Description=SellYond LAN CI dispatcher (dispatch Verify runs and write PR statuses)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=@BASE_DIR@
+Environment=BASE_DIR=@BASE_DIR@
+# 安装时仅把 @REPO_ROOT@ 与 /usr/bin/node 替换为实际绝对路径
+# （node 路径可用 `node -p process.execPath` 查询）；不得把 token 写入单元文件。
+ExecStart=/usr/bin/node @REPO_ROOT@/ops/ci/run-lan-ci-dispatcher.mjs
+Environment=LAN_CI_DISPATCHER_REPOSITORY=891D3/SellYond
+Environment=GITHUB_TOKEN_FILE=@BASE_DIR@/github-token
+# 共享 allowlist 独占 Scheduler 状态目录下的专用子目录；只把此目录加入写入例外。
+Environment=LAN_CI_DISPATCHER_LOCAL_ALLOWLIST_FILE=@ALLOWLIST_DIR@/lan-ci-allowlist.txt
+# 可选覆盖项（默认值见脚本内 DEFAULTS；未列出时脚本自行取默认）：
+# Environment=LAN_CI_DISPATCHER_BRANCH=main
+# Environment=LAN_CI_DISPATCHER_WORKFLOW=ci.yml
+# Environment=LAN_CI_DISPATCHER_STATUS_CONTEXT=ci/lan-runner
+# Environment=LAN_CI_DISPATCHER_MAX_ATTEMPTS=3
+# Environment=LAN_CI_DISPATCHER_MAX_DISPATCHES=1
+# Environment=LAN_CI_DISPATCHER_REQUIRED_LABEL=
+# API 查询与派发是轻量操作；超时不覆盖工作流的 45 分钟 Verify 硬上限。
+TimeoutStartSec=300
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=false
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=@BASE_DIR@ @ALLOWLIST_DIR@
+UMask=0077
+
+[Install]
+WantedBy=default.target
+
+# 退出 SSH 后仍运行需管理员一次性执行：loginctl enable-linger sellyond-runner。
+# 安装脚本不执行 sudo/loginctl；未配置 lingering 时只在用户登录后运行。

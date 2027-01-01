@@ -1,0 +1,37 @@
+/* 仅负责店铺工作区的业务布局；控件自身视觉由 COSS UI 提供。 */
+.channel-workspace { display: grid; grid-template-columns: minmax(15rem, 20rem) minmax(0, 1fr); gap: 1rem; min-width: 0; min-height: 30rem; }
+.channel-list-card, .channel-detail-card { min-width: 0; }
+.channel-list-header, .channel-detail-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.channel-list-header { flex-direction: row; }
+.channel-list-panel { min-height: 20rem; padding-top: 0; }
+.channel-account-list { display: grid; gap: .375rem; }
+.channel-account-row { display: flex; width: 100%; min-height: 3.75rem; align-items: center; justify-content: space-between; gap: .5rem; padding: .625rem; text-align: left; }
+.channel-account-copy { display: grid; min-width: 0; gap: .25rem; }
+.channel-account-copy strong, .channel-account-copy span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.channel-account-copy span, .channel-detail-subtitle, .channel-muted { color: var(--muted-foreground); font-size: .75rem; }
+.channel-detail-subtitle { margin-top: .375rem; }
+.channel-detail-panel { min-width: 0; }
+.channel-detail-empty, .channel-empty { display: flex; min-height: 18rem; flex-direction: column; align-items: center; justify-content: center; gap: .75rem; color: var(--muted-foreground); text-align: center; }
+.channel-tabs { width: 100%; }
+.channel-tabs [data-slot="tabs-list"] { width: 100%; border-bottom: 1px solid var(--border); }
+.channel-tab-panel { padding: 1.25rem .25rem .5rem; }
+.channel-summary-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem 2rem; margin: 0; }
+.channel-summary-grid > div { display: grid; min-width: 0; gap: .375rem; }
+.channel-summary-grid dt { color: var(--muted-foreground); font-size: .75rem; }
+.channel-summary-grid dd { min-width: 0; margin: 0; overflow-wrap: anywhere; font-size: .875rem; }
+.channel-muted { margin-top: 1rem; }
+.channel-credential-summary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.channel-credential-summary p { max-width: 38rem; margin-top: .375rem; color: var(--muted-foreground); font-size: .8125rem; }
+.channel-dialog { width: min(34rem, calc(100vw - 2rem)); }
+.channel-dialog-form { display: contents; }
+.channel-dialog-panel { display: grid; gap: 1.125rem; overflow-y: auto; }
+.channel-dialog-panel [data-slot="field"] { width: 100%; }
+@media (max-width: 760px) {
+  .channel-workspace { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+  .channel-list-panel { min-height: 9rem; }
+  .channel-detail-header { align-items: flex-start; }
+}
+@media (max-width: 480px) {
+  .channel-summary-grid { grid-template-columns: minmax(0, 1fr); }
+  .channel-credential-summary { align-items: flex-start; flex-direction: column; }
+}

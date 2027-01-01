@@ -1,0 +1,47 @@
+/* 供应商主数据沿用商品主数据的工具栏、表格与分页布局，只补充本页的列宽和表单排布。 */
+.prototype-supplier-table-frame table { width: max(78rem, 100%); min-width: 78rem; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
+.prototype-supplier-table thead th:nth-child(1) { width: 9rem; }
+.prototype-supplier-table thead th:nth-child(2) { width: 18rem; }
+.prototype-supplier-table thead th:nth-child(3) { width: 22rem; }
+.prototype-supplier-table thead th:nth-child(4) { width: 10rem; }
+.prototype-supplier-table thead th:nth-child(5) { width: 11rem; }
+.prototype-supplier-table thead th:nth-child(6) { width: 9rem; }
+/* 编码与名称列随横向滚动固定，沿用商品主数据冻结列的层级和背景处理。 */
+.prototype-supplier-table thead th { position: relative; z-index: 1; background-color: var(--muted); }
+.prototype-supplier-table thead th:nth-child(-n + 2),
+.prototype-supplier-table tbody td:nth-child(-n + 2) { position: sticky; z-index: 4; overflow: hidden; background-color: var(--card); }
+.prototype-supplier-table thead th:nth-child(-n + 2) { z-index: 6; background-color: var(--muted); }
+.prototype-supplier-table thead th:first-child,
+.prototype-supplier-table tbody td:first-child { left: 0; }
+.prototype-supplier-table thead th:nth-child(2),
+.prototype-supplier-table tbody td:nth-child(2) { left: 9rem; box-shadow: 1px 0 var(--border); }
+.prototype-supplier-table tbody td:nth-child(2) > strong { display: block; overflow: hidden; text-overflow: ellipsis; }
+.prototype-supplier-table tbody td { border-bottom: 1px solid var(--border); }
+.prototype-supplier-row:hover td:nth-child(-n + 2) { background: color-mix(in srgb, var(--card), var(--color-black) 2%); }
+.prototype-supplier-row { cursor: pointer; }
+.prototype-supplier-row:focus-visible { z-index: 1; outline: 2px solid var(--ring); outline-offset: -2px; }
+.prototype-supplier-empty { height: 8rem; }
+.prototype-supplier-pagination { margin-bottom: .25rem; }
+.prototype-supplier-dialog { width: min(48rem, calc(100vw - 2rem)); max-width: none; }
+.prototype-supplier-dialog-panel { overflow-y: auto; }
+.prototype-supplier-form-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.25rem 1rem; }
+.prototype-supplier-field { display: grid; min-width: 0; align-content: start; gap: .5rem; }
+.prototype-supplier-field-wide { grid-column: 1 / -1; }
+.prototype-supplier-field-half { grid-column: span 2; }
+.prototype-supplier-field-platform { grid-column: span 1; }
+.prototype-supplier-field-source-link { grid-column: span 3; }
+.prototype-supplier-lead-time { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: .75rem; }
+.prototype-supplier-linked-products { display: grid; gap: .25rem; border-top: 1px solid var(--border); padding-top: 1rem; }
+@media (max-width: 760px) {
+  .prototype-supplier-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .prototype-supplier-field-platform,
+  .prototype-supplier-field-source-link { grid-column: span 1; }
+}
+@media (max-width: 640px) {
+  .prototype-supplier-form-grid { grid-template-columns: minmax(0, 1fr); }
+  .prototype-supplier-field-wide { grid-column: auto; }
+  .prototype-supplier-field-half { grid-column: auto; }
+  .prototype-supplier-field-platform,
+  .prototype-supplier-field-source-link { grid-column: auto; }
+  .prototype-supplier-lead-time { gap: .5rem; }
+}

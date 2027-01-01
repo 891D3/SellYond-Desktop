@@ -1,0 +1,1522 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>SellYond 本地开发到测试环境 LAN CI 闭环</title>
+  <style>
+    /*
+     * 设计令牌来自 apps/web/src/coss.css 的 COSS 主题：
+     * 白纸、neutral-800 正文、black/10 边线、orange-600 唯一强调色。
+     * 字体保留 SellYond 的 Onest -> 苹方 -> 微软雅黑回退链；页面可离线打开。
+     */
+    :root {
+      --paper: #ffffff;
+      --paper-2: #fafafa;
+      --ink: #262626;
+      --muted: #666666;
+      --soft: #8a8a8a;
+      --rule: rgba(0, 0, 0, 0.10);
+      --rule-strong: rgba(0, 0, 0, 0.18);
+      --accent: #ea580c;
+      --accent-tint: #fff4eb;
+      --link: #1d4ed8;
+      --success: #059669;
+      --warning: #b45309;
+      --danger: #b91c1c;
+      --font-sans: "Onest", "PingFang SC", "Microsoft YaHei", sans-serif;
+      --content: 1240px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      background: var(--paper);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      line-height: 1.65;
+      text-rendering: optimizeLegibility;
+    }
+
+    body {
+      margin: 0;
+      background:
+        linear-gradient(to right, transparent 0, transparent calc(50% - 620px), rgba(0, 0, 0, 0.025) calc(50% - 620px), rgba(0, 0, 0, 0.025) calc(50% - 619px), transparent calc(50% - 619px)),
+        var(--paper);
+    }
+
+    a {
+      color: var(--link);
+      text-underline-offset: 0.2em;
+    }
+
+    code {
+      padding: 0.12rem 0.34rem;
+      border: 1px solid var(--rule);
+      border-radius: 4px;
+      background: var(--paper-2);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 0.9em;
+    }
+
+    .page {
+      width: min(calc(100% - 48px), var(--content));
+      margin: 0 auto;
+      padding: 72px 0 80px;
+    }
+
+    .eyebrow {
+      margin: 0 0 12px;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+
+    h1,
+    h2,
+    h3 {
+      color: var(--ink);
+      letter-spacing: -0.025em;
+    }
+
+    h1 {
+      max-width: 920px;
+      margin: 0;
+      font-size: clamp(40px, 6vw, 72px);
+      font-weight: 650;
+      line-height: 1.02;
+    }
+
+    h2 {
+      margin: 0 0 18px;
+      font-size: clamp(26px, 3vw, 38px);
+      line-height: 1.16;
+    }
+
+    h3 {
+      margin: 0;
+      font-size: 19px;
+      line-height: 1.3;
+    }
+
+    p {
+      margin: 0 0 16px;
+      color: var(--muted);
+      font-size: 16px;
+    }
+
+    strong {
+      color: var(--ink);
+    }
+
+    .hero {
+      display: grid;
+      grid-template-columns: minmax(0, 1.55fr) minmax(260px, 0.45fr);
+      gap: 56px;
+      align-items: end;
+      padding-bottom: 56px;
+      border-bottom: 1px solid var(--rule-strong);
+    }
+
+    .hero-lede {
+      max-width: 900px;
+      margin: 24px 0 0;
+      color: var(--muted);
+      font-size: clamp(18px, 2vw, 23px);
+      line-height: 1.55;
+    }
+
+    .hero-meta {
+      padding: 18px 0 2px;
+      border-top: 1px solid var(--rule);
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .hero-meta dl {
+      display: grid;
+      gap: 10px;
+      margin: 0;
+    }
+
+    .hero-meta div {
+      display: grid;
+      grid-template-columns: 76px 1fr;
+      gap: 12px;
+    }
+
+    .hero-meta dt {
+      color: var(--soft);
+    }
+
+    .hero-meta dd {
+      margin: 0;
+      color: var(--ink);
+    }
+
+    section {
+      padding: 64px 0 0;
+    }
+
+    .section-head {
+      display: grid;
+      grid-template-columns: minmax(0, 0.9fr) minmax(280px, 1.1fr);
+      gap: 48px;
+      align-items: start;
+      margin-bottom: 30px;
+    }
+
+    .section-head p {
+      margin: 2px 0 0;
+    }
+
+    .verdict {
+      display: grid;
+      grid-template-columns: minmax(0, 1.5fr) minmax(260px, 0.5fr);
+      gap: 0;
+      margin-top: 40px;
+      border: 1px solid var(--rule-strong);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .verdict-main {
+      padding: 30px;
+    }
+
+    .verdict-main h2 {
+      margin-bottom: 12px;
+      font-size: 28px;
+    }
+
+    .verdict-note {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 30px;
+      border-left: 1px solid var(--rule);
+      background: var(--paper-2);
+    }
+
+    .verdict-note strong {
+      display: block;
+      margin-bottom: 8px;
+      color: var(--accent);
+      font-size: 12px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    .decision-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 0.95fr 0.9fr;
+      gap: 16px;
+      margin-top: 20px;
+    }
+
+    .card {
+      padding: 22px;
+      border: 1px solid var(--rule);
+      border-radius: 7px;
+      background: var(--paper);
+    }
+
+    .card .card-label {
+      display: block;
+      margin-bottom: 12px;
+      color: var(--soft);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    .card h3 {
+      margin-bottom: 12px;
+    }
+
+    .card p:last-child,
+    .card ul:last-child {
+      margin-bottom: 0;
+    }
+
+    .card.emphasis {
+      border-color: var(--accent);
+      background: var(--accent-tint);
+    }
+
+    .diagram-figure {
+      margin: 28px 0 0;
+    }
+
+    .diagram-container {
+      width: 100%;
+      overflow-x: auto;
+      border: 1px solid var(--rule-strong);
+      border-radius: 8px;
+      background: var(--paper);
+      scrollbar-color: var(--rule-strong) transparent;
+    }
+
+    .diagram-container svg {
+      display: block;
+      width: 100%;
+      min-width: 1280px;
+      height: auto;
+    }
+
+    figcaption {
+      display: flex;
+      justify-content: space-between;
+      gap: 24px;
+      margin-top: 12px;
+      color: var(--soft);
+      font-size: 13px;
+    }
+
+    .band-note {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 16px;
+      margin-top: 20px;
+    }
+
+    .band-note article {
+      padding-top: 14px;
+      border-top: 2px solid var(--rule-strong);
+    }
+
+    .band-note article:first-child {
+      border-color: var(--accent);
+    }
+
+    .band-note h3 {
+      margin-bottom: 8px;
+      font-size: 16px;
+    }
+
+    .band-note p {
+      margin: 0;
+      font-size: 14px;
+    }
+
+    .flow-table,
+    .role-table,
+    .state-table,
+    .status-table,
+    .risk-table {
+      width: 100%;
+      border-spacing: 0;
+      border-collapse: collapse;
+      font-size: 14px;
+    }
+
+    .flow-table th,
+    .flow-table td,
+    .role-table th,
+    .role-table td,
+    .state-table th,
+    .state-table td,
+    .status-table th,
+    .status-table td,
+    .risk-table th,
+    .risk-table td {
+      padding: 14px 14px;
+      border-bottom: 1px solid var(--rule);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    .flow-table th,
+    .role-table th,
+    .state-table th,
+    .status-table th,
+    .risk-table th {
+      color: var(--soft);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .flow-table td:first-child,
+    .role-table td:first-child,
+    .state-table td:first-child,
+    .status-table td:first-child {
+      color: var(--ink);
+      font-weight: 600;
+    }
+
+    .flow-table tr:last-child td,
+    .role-table tr:last-child td,
+    .state-table tr:last-child td,
+    .status-table tr:last-child td,
+    .risk-table tr:last-child td {
+      border-bottom: 0;
+    }
+
+    .pill-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      min-height: 26px;
+      padding: 3px 9px;
+      border: 1px solid var(--rule);
+      border-radius: 999px;
+      background: var(--paper);
+      color: var(--muted);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+
+    .pill.ready {
+      border-color: rgba(234, 88, 12, 0.45);
+      background: var(--accent-tint);
+      color: #9a3412;
+    }
+
+    .pill.ok {
+      border-color: rgba(5, 150, 105, 0.35);
+      background: #ecfdf5;
+      color: var(--success);
+    }
+
+    .pill.warn {
+      border-color: rgba(180, 83, 9, 0.35);
+      background: #fffbeb;
+      color: var(--warning);
+    }
+
+    .pill.danger {
+      border-color: rgba(185, 28, 28, 0.35);
+      background: #fef2f2;
+      color: var(--danger);
+    }
+
+    .rules-grid {
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 40px;
+    }
+
+    .rule-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      counter-reset: rule;
+    }
+
+    .rule-list li {
+      position: relative;
+      padding: 18px 0 18px 44px;
+      border-top: 1px solid var(--rule);
+      color: var(--muted);
+    }
+
+    .rule-list li::before {
+      position: absolute;
+      top: 18px;
+      left: 0;
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 700;
+      content: counter(rule, decimal-leading-zero);
+      counter-increment: rule;
+    }
+
+    .rule-list strong {
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    .callout {
+      padding: 22px;
+      border: 1px solid var(--rule);
+      border-left: 3px solid var(--accent);
+      border-radius: 0 7px 7px 0;
+      background: var(--paper-2);
+    }
+
+    .callout h3 {
+      margin-bottom: 10px;
+    }
+
+    .callout p:last-child,
+    .callout ul:last-child {
+      margin-bottom: 0;
+    }
+
+    .status-group {
+      margin-bottom: 22px;
+      border: 1px solid var(--rule);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .status-group h3 {
+      padding: 16px 18px;
+      border-bottom: 1px solid var(--rule);
+      background: var(--paper-2);
+      font-size: 15px;
+    }
+
+    .status-table th,
+    .status-table td {
+      padding-right: 18px;
+      padding-left: 18px;
+    }
+
+    .status-dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      margin-right: 7px;
+      border-radius: 50%;
+      background: var(--soft);
+      vertical-align: 1px;
+    }
+
+    .status-dot.ok {
+      background: var(--success);
+    }
+
+    .status-dot.warn {
+      background: var(--warning);
+    }
+
+    .status-dot.danger {
+      background: var(--danger);
+    }
+
+    .footer {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 32px;
+      align-items: end;
+      margin-top: 72px;
+      padding-top: 24px;
+      border-top: 1px solid var(--rule-strong);
+      color: var(--soft);
+      font-size: 12px;
+    }
+
+    .footer p {
+      margin: 0;
+      color: var(--soft);
+      font-size: 12px;
+    }
+
+    @media (max-width: 900px) {
+      .page {
+        width: min(calc(100% - 32px), var(--content));
+        padding-top: 44px;
+      }
+
+      .hero,
+      .section-head,
+      .verdict,
+      .decision-grid,
+      .band-note,
+      .rules-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .hero {
+        gap: 28px;
+      }
+
+      .verdict-note {
+        border-top: 1px solid var(--rule);
+        border-left: 0;
+      }
+
+      .decision-grid,
+      .band-note {
+        gap: 12px;
+      }
+
+      .section-head {
+        gap: 8px;
+      }
+
+      .table-scroll {
+        overflow-x: auto;
+      }
+
+      .flow-table,
+      .role-table,
+      .state-table,
+      .status-table {
+        min-width: 760px;
+      }
+
+      .footer {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media print {
+      html,
+      body {
+        background: #ffffff;
+      }
+
+      .page {
+        width: 100%;
+        padding: 0;
+      }
+
+      .diagram-container {
+        overflow-x: visible;
+      }
+
+      .diagram-container svg {
+        min-width: 0;
+      }
+
+      section {
+        break-inside: avoid;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header class="hero">
+      <div>
+        <p class="eyebrow">SellYond · 历史架构图 · 2026-11-29</p>
+        <h1>本地开发到测试环境的 LAN CI 闭环（已废弃）</h1>
+        <p role="note" style="margin: 20px 0 0; padding: 16px 20px; border: 1px solid #b91c1c; border-radius: 8px; background: #fff4f4; color: #7f1d1d; font-weight: 600;">
+          本图描述的 GitHub Actions/JIT Runner、Cloudflare Preview 与部署后 DSH 流程已退出当前架构，不可按图部署或启用。当前 200 本机 Node.js、PostgreSQL、PR 精确 SHA CI 与本地 QA 流程见 README、ADR 0053/0054 和 new-lan-ci-server.md；预发/正式环境另行决策。
+        </p>
+        <p class="hero-lede">
+          人类先提出业务目标、取舍和验收标准；本地开发团队与 Agent 完成实现和 Draft PR。GitHub
+          承担事件、状态、权限和审计的异步协调，所有实际 CI、部署执行与 DSH 测试都进入局域网的一次性
+          VM。本地开发环境与服务器通过共享状态协作，不建立直接通信。
+        </p>
+      </div>
+      <aside class="hero-meta" aria-label="文档元数据">
+        <dl>
+          <div><dt>状态</dt><dd>历史方案，已被后续 ADR 取代</dd></div>
+          <div><dt>适用范围</dt><dd>仅用于追溯旧 LAN/JIT 设计</dd></div>
+          <div><dt>设计来源</dt><dd>COSS tokens · ADR 0027 · ADR 0039 · ADR 0041</dd></div>
+          <div><dt>实现边界</dt><dd>本文区分已部署事实与待实现能力</dd></div>
+        </dl>
+      </aside>
+    </header>
+
+    <section aria-labelledby="verdict-title">
+      <div class="verdict">
+        <div class="verdict-main">
+          <p class="eyebrow">流程确认</p>
+          <h2 id="verdict-title">流程结论与关键缺口</h2>
+          <p>
+            人类先提出业务目标、取舍和验收标准，本地开发 Agent 按周期轮询并领取任务，再完成分支、
+            开发、验证和 Draft PR。服务器发现“已审查且精确 SHA”的 PR 版本后生成 LAN CI 任务；
+            单台 VM 完成测试并把结果写回 GitHub。通过后由受控自动合并更新 <code>main</code>，
+            再对 Squash 产生的新 SHA 做第二次验证、部署和 DSH 回归。
+          </p>
+          <p>
+            第一项缺口是 <strong>PR Check 回写</strong>：<code>workflow_dispatch</code> 不会自动进入
+            PR 的 <code>statusCheckRollup</code>。第二项缺口是 <strong>服务器 Dispatcher</strong>：
+            它需要自动发现新的 PR/main SHA 并创建任务；项目所有者不应承担日常手工触发
+            <code>workflow_dispatch</code> 的工作。
+          </p>
+        </div>
+        <div class="verdict-note">
+          <strong>运行原则</strong>
+          <p>项目所有者仅保留产品取舍、权限授权和必要凭证配置的决策职责。</p>
+          <p>Agent 之间的交接全部经 GitHub Issue、PR、标签、Actions 状态和机器消息完成。</p>
+        </div>
+      </div>
+
+      <div class="decision-grid" aria-label="已确认决策">
+        <article class="card emphasis">
+          <span class="card-label">决策 1A · 信任</span>
+          <h3>唯一管理员与精确 SHA</h3>
+          <p>
+            <code>891D3</code> 是唯一 admin，可自动授权其手动发起的当前默认分支 head；PR
+            head 仍必须完整 40 位 SHA 精确出现在默认分支 allowlist。
+          </p>
+        </article>
+        <article class="card">
+          <span class="card-label">决策 2A · 执行</span>
+          <h3>GitHub 事件队列与 LAN 隔离执行</h3>
+          <p>
+            Actions 继续作为事件、状态、日志和 Check Run 平台，实际验证固定使用
+            <code>sellyond-lan-ci</code>，不再分配 hosted Runner。
+          </p>
+        </article>
+        <article class="card">
+          <span class="card-label">决策 3B · 维护</span>
+          <h3>ai-ops 受控运维通道</h3>
+          <p>
+            服务器配置、allowlist 和 systemd timer 的更新可由已有 <code>ai-ops</code> 维护通道执行；
+            <code>sellyond-runner</code> 自身仍保持无 sudo、无 Docker。
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <section aria-labelledby="main-flow-title-heading">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">01 · 主流程</p>
+          <h2 id="main-flow-title-heading">从人类需求到测试环境</h2>
+        </div>
+        <p>
+          人类需求先进入共享的“本地开发与修复”节点。图中橙色只标记关键质量门禁：单台 LAN VM
+          的真实测试。灰色 FAILURE 分支展示 Agent 每 5 分钟轮询并领取失败记录 Issue，再回到本地修复
+          流程，由新 SHA 重新排队。
+        </p>
+      </div>
+
+      <figure class="diagram-figure">
+        <div class="diagram-container">
+          <svg viewBox="0 0 1400 720" role="img" aria-labelledby="main-flow-title main-flow-desc" xmlns="http://www.w3.org/2000/svg">
+            <title id="main-flow-title">SellYond 从人类需求到测试环境的主流程</title>
+            <desc id="main-flow-desc">人类先提出业务目标、取舍和验收标准，本地团队与 Agent 开发并创建 Draft PR。GitHub 记录精确提交和任务，局域网调度器启动单台 JIT VM；检查通过后合并、部署并由 DSH 回归，检查失败时由 Agent 按规定周期轮询并领取任务，随后进入修复。</desc>
+            <defs>
+              <marker id="main-flow-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+                <polygon points="0 0, 8 3, 0 6" fill="#666666"/>
+              </marker>
+              <marker id="main-flow-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+                <polygon points="0 0, 8 3, 0 6" fill="#ea580c"/>
+              </marker>
+              <marker id="main-flow-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+                <polygon points="0 0, 8 3, 0 6" fill="#1d4ed8"/>
+              </marker>
+            </defs>
+
+            <rect width="1400" height="720" fill="#ffffff"/>
+
+            <!-- 顶部步骤轴。 -->
+            <line x1="100" y1="64" x2="1360" y2="64" stroke="rgba(38,38,38,0.16)" stroke-width="0.8"/>
+            <g fill="#666666" font-family="'Onest', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="8" text-anchor="middle">
+              <rect x="146" y="10" width="20" height="20" rx="10" fill="rgba(38,38,38,0.10)"/>
+              <text x="156" y="24" fill="#262626" font-weight="600">1</text><text x="156" y="46">开发</text>
+              <rect x="286" y="10" width="20" height="20" rx="10" fill="rgba(38,38,38,0.10)"/>
+              <text x="296" y="24" fill="#262626" font-weight="600">2</text><text x="296" y="46">提交</text>
+              <rect x="426" y="10" width="20" height="20" rx="10" fill="rgba(38,38,38,0.10)"/>
+              <text x="436" y="24" fill="#262626" font-weight="600">3</text><text x="436" y="46">排队</text>
+              <rect x="566" y="10" width="20" height="20" rx="10" fill="rgba(38,38,38,0.10)"/>
+              <text x="576" y="24" fill="#262626" font-weight="600">4</text><text x="576" y="46">领取</text>
+              <rect x="706" y="10" width="20" height="20" rx="10" fill="rgba(234,88,12,0.18)"/>
+              <text x="716" y="24" fill="#ea580c" font-weight="700">5</text><text x="716" y="46" fill="#ea580c">验证</text>
+              <rect x="846" y="10" width="20" height="20" rx="10" fill="rgba(38,38,38,0.10)"/>
+              <text x="856" y="24" fill="#262626" font-weight="600">6</text><text x="856" y="46">回写</text>
+              <rect x="1002" y="10" width="20" height="20" rx="10" fill="rgba(38,38,38,0.10)"/>
+              <text x="1012" y="24" fill="#262626" font-weight="600">7</text><text x="1012" y="46">合并</text>
+              <rect x="1146" y="10" width="20" height="20" rx="10" fill="rgba(38,38,38,0.10)"/>
+              <text x="1156" y="24" fill="#262626" font-weight="600">8</text><text x="1156" y="46">部署</text>
+              <rect x="1274" y="10" width="20" height="20" rx="10" fill="rgba(38,38,38,0.10)"/>
+              <text x="1284" y="24" fill="#262626" font-weight="600">9</text><text x="1284" y="46">回归</text>
+            </g>
+
+            <!-- 四条职责带。 -->
+            <g aria-label="职责带背景">
+              <rect x="100" y="64" width="1260" height="132" fill="rgba(38,38,38,0.018)"/>
+              <rect x="100" y="196" width="1260" height="132" fill="#ffffff"/>
+              <rect x="100" y="328" width="1260" height="132" fill="rgba(38,38,38,0.018)"/>
+              <rect x="100" y="460" width="1260" height="132" fill="#ffffff"/>
+              <line x1="100" y1="64" x2="100" y2="592" stroke="rgba(38,38,38,0.20)" stroke-width="1"/>
+              <line x1="100" y1="196" x2="1360" y2="196" stroke="rgba(38,38,38,0.10)" stroke-width="0.8"/>
+              <line x1="100" y1="328" x2="1360" y2="328" stroke="rgba(38,38,38,0.10)" stroke-width="0.8"/>
+              <line x1="100" y1="460" x2="1360" y2="460" stroke="rgba(38,38,38,0.10)" stroke-width="0.8"/>
+              <line x1="100" y1="592" x2="1360" y2="592" stroke="rgba(38,38,38,0.10)" stroke-width="0.8"/>
+            </g>
+            <g fill="#666666" font-family="'Onest', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="9" font-weight="600" letter-spacing="0.08em" text-anchor="middle">
+              <text x="50" y="134">LOCAL</text>
+              <text x="50" y="266">GITHUB</text>
+              <text x="50" y="398">LAN</text>
+              <text x="50" y="530">TEST / DSH</text>
+            </g>
+
+            <!-- 职责带完成后再绘制连接线，节点遮罩负责收住线头。 -->
+            <path d="M156 116 V128" fill="none" stroke="#666666" stroke-width="1" marker-end="url(#main-flow-arrow)"/>
+            <path d="M156 192 V206 Q156 214 164 214 H288 Q296 214 296 222 V230" fill="none" stroke="#666666" stroke-width="1" marker-end="url(#main-flow-arrow)"/>
+            <line x1="352" y1="262" x2="380" y2="262" stroke="#666666" stroke-width="1" marker-end="url(#main-flow-arrow)"/>
+            <path d="M492 262 H568 Q576 262 576 270 V362" fill="none" stroke="#666666" stroke-width="1" marker-end="url(#main-flow-arrow)"/>
+            <line x1="632" y1="394" x2="660" y2="394" stroke="#666666" stroke-width="1" marker-end="url(#main-flow-arrow)"/>
+            <path d="M772 394 H848 Q856 394 856 386 V294" fill="none" stroke="#ea580c" stroke-width="1.2" marker-end="url(#main-flow-arrow-accent)"/>
+            <line x1="912" y1="262" x2="956" y2="262" stroke="#666666" stroke-width="1" marker-end="url(#main-flow-arrow)"/>
+            <path d="M1068 262 H1148 Q1156 262 1156 270 V494" fill="none" stroke="#666666" stroke-width="1" marker-end="url(#main-flow-arrow)"/>
+            <line x1="1212" y1="526" x2="1232" y2="526" stroke="#666666" stroke-width="1" marker-end="url(#main-flow-arrow)"/>
+            <path d="M856 230 V196 Q856 188 848 188 H752 Q744 188 744 180 V162" fill="none" stroke="#666666" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#main-flow-arrow)"/>
+            <path d="M680 130 H244 Q236 130 236 138 V152 Q236 160 228 160 H212" fill="none" stroke="#666666" stroke-width="1" marker-end="url(#main-flow-arrow)"/>
+            <rect x="867" y="198" width="36" height="14" rx="2" fill="#ffffff"/>
+            <text x="885" y="208" fill="#666666" font-family="'Onest', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="7" text-anchor="middle">FAIL</text>
+            <rect x="386" y="122" width="36" height="14" rx="2" fill="#ffffff"/>
+            <text x="404" y="132" fill="#666666" font-family="'Onest', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="7" text-anchor="middle">FIX</text>
+
+            <!-- 节点按“纸色遮罩 + 样式框 + 技术说明”绘制，避免任何线透到框内。 -->
+            <g font-family="'Onest', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+              <g id="main-node-human-request">
+                <rect x="112" y="72" width="88" height="44" rx="6" fill="#ffffff"/>
+                <rect x="112.5" y="72.5" width="87" height="43" rx="5.5" fill="#ffffff" stroke="rgba(38,38,38,0.25)"/>
+                <rect x="118" y="78" width="24" height="11" rx="2" fill="transparent" stroke="rgba(38,38,38,0.18)"/>
+                <text x="130" y="86" fill="#666666" font-size="6.5" text-anchor="middle" letter-spacing="0.08em">HUM</text>
+                <text x="156" y="98" fill="#262626" font-size="11" font-weight="600" text-anchor="middle">人类提需求</text>
+                <text x="156" y="110" fill="#666666" font-size="8" text-anchor="middle">目标 · 取舍 · 验收</text>
+              </g>
+
+              <g id="main-node-develop">
+                <rect x="100" y="128" width="112" height="64" rx="6" fill="#ffffff"/>
+                <rect x="100.5" y="128.5" width="111" height="63" rx="5.5" fill="#ffffff" stroke="rgba(38,38,38,0.25)"/>
+                <rect x="108" y="134" width="28" height="12" rx="2" fill="transparent" stroke="rgba(38,38,38,0.18)"/>
+                <text x="122" y="143" fill="#666666" font-size="7" text-anchor="middle" letter-spacing="0.08em">LOC</text>
+                <text x="156" y="163" fill="#262626" font-size="12" font-weight="600" text-anchor="middle">本地开发与修复</text>
+                <text x="156" y="181" fill="#666666" font-size="9" text-anchor="middle">验证 · 修复 · 新 SHA</text>
+              </g>
+
+              <g id="main-node-draft-pr">
+                <rect x="240" y="230" width="112" height="64" rx="6" fill="#ffffff"/>
+                <rect x="240.5" y="230.5" width="111" height="63" rx="5.5" fill="#ffffff" stroke="rgba(38,38,38,0.25)"/>
+                <rect x="248" y="236" width="28" height="12" rx="2" fill="transparent" stroke="rgba(38,38,38,0.18)"/>
+                <text x="262" y="245" fill="#666666" font-size="7" text-anchor="middle" letter-spacing="0.08em">GIT</text>
+                <text x="296" y="265" fill="#262626" font-size="12" font-weight="600" text-anchor="middle">Draft PR</text>
+                <text x="296" y="283" fill="#666666" font-size="9" text-anchor="middle">精确 head SHA</text>
+              </g>
+
+              <g id="main-node-dispatcher">
+                <rect x="380" y="230" width="112" height="64" rx="6" fill="#ffffff"/>
+                <rect x="380.5" y="230.5" width="111" height="63" rx="5.5" fill="#ffffff" stroke="rgba(38,38,38,0.25)"/>
+                <rect x="388" y="236" width="28" height="12" rx="2" fill="transparent" stroke="rgba(38,38,38,0.18)"/>
+                <text x="402" y="245" fill="#666666" font-size="7" text-anchor="middle" letter-spacing="0.08em">GIT</text>
+                <text x="436" y="265" fill="#262626" font-size="12" font-weight="600" text-anchor="middle">Dispatcher 建任务</text>
+                <text x="436" y="283" fill="#666666" font-size="9" text-anchor="middle">run · SHA · attempt</text>
+              </g>
+
+              <g id="main-node-claim">
+                <rect x="520" y="362" width="112" height="64" rx="6" fill="#ffffff"/>
+                <rect x="520.5" y="362.5" width="111" height="63" rx="5.5" fill="#ffffff" stroke="rgba(38,38,38,0.25)"/>
+                <rect x="528" y="368" width="28" height="12" rx="2" fill="transparent" stroke="rgba(38,38,38,0.18)"/>
+                <text x="542" y="377" fill="#666666" font-size="7" text-anchor="middle" letter-spacing="0.08em">LAN</text>
+                <text x="576" y="397" fill="#262626" font-size="12" font-weight="600" text-anchor="middle">Scheduler 领取</text>
+                <text x="576" y="415" fill="#666666" font-size="9" text-anchor="middle">5 min · 单 VM 锁</text>
+              </g>
+
+              <g id="main-node-vm">
+                <rect x="660" y="362" width="112" height="64" rx="6" fill="#fff4eb"/>
+                <rect x="660.5" y="362.5" width="111" height="63" rx="5.5" fill="#fff4eb" stroke="#ea580c"/>
+                <rect x="672" y="368" width="24" height="12" rx="2" fill="rgba(234,88,12,0.16)" stroke="rgba(234,88,12,0.45)"/>
+                <text x="684" y="377" fill="#ea580c" font-size="7" text-anchor="middle" letter-spacing="0.08em">LAN</text>
+                <text x="716" y="397" fill="#262626" font-size="12" font-weight="600" text-anchor="middle">单台 JIT VM</text>
+                <text x="716" y="415" fill="#666666" font-size="9" text-anchor="middle">真实 E2E · 一次性</text>
+              </g>
+
+              <g id="main-node-director-monitor">
+                <rect x="680" y="98" width="128" height="64" rx="6" fill="#ffffff"/>
+                <rect x="680.5" y="98.5" width="127" height="63" rx="5.5" fill="#ffffff" stroke="rgba(38,38,38,0.25)"/>
+                <rect x="688" y="104" width="28" height="12" rx="2" fill="transparent" stroke="rgba(38,38,38,0.18)"/>
+                <text x="702" y="113" fill="#666666" font-size="7" text-anchor="middle" letter-spacing="0.08em">LOC</text>
+                <text x="744" y="130" fill="#262626" font-size="11" font-weight="600" text-anchor="middle">Agent 轮询获取任务</text>
+                <text x="744" y="150" fill="#666666" font-size="9" text-anchor="middle">失败 Issue · 5 min 轮询</text>
+              </g>
+
+              <g id="main-node-check">
+                <rect x="800" y="230" width="112" height="64" rx="6" fill="#ffffff"/>
+                <rect x="800.5" y="230.5" width="111" height="63" rx="5.5" fill="#ffffff" stroke="rgba(38,38,38,0.25)"/>
+                <rect x="808" y="236" width="28" height="12" rx="2" fill="transparent" stroke="rgba(38,38,38,0.18)"/>
+                <text x="822" y="245" fill="#666666" font-size="7" text-anchor="middle" letter-spacing="0.08em">GIT</text>
+                <text x="856" y="265" fill="#262626" font-size="12" font-weight="600" text-anchor="middle">写回 Check Run</text>
+                <text x="856" y="283" fill="#666666" font-size="9" text-anchor="middle">状态：成功 / 失败</text>
+              </g>
+
+              <g id="main-node-merge">
+                <rect x="956" y="230" width="112" height="64" rx="6" fill="#ffffff"/>
+                <rect x="956.5" y="230.5" width="111" height="63" rx="5.5" fill="#ffffff" stroke="rgba(38,38,38,0.25)"/>
+                <rect x="964" y="236" width="28" height="12" rx="2" fill="transparent" stroke="rgba(38,38,38,0.18)"/>
+                <text x="978" y="245" fill="#666666" font-size="7" text-anchor="middle" letter-spacing="0.08em">GIT</text>
+                <text x="1012" y="265" fill="#262626" font-size="12" font-weight="600" text-anchor="middle">Ready + Squash</text>
+                <text x="1012" y="283" fill="#666666" font-size="9" text-anchor="middle">状态：仅成功</text>
+              </g>
+
+              <g id="main-node-deploy">
+                <rect x="1100" y="494" width="112" height="64" rx="6" fill="#ffffff"/>
+                <rect x="1100.5" y="494.5" width="111" height="63" rx="5.5" fill="#ffffff" stroke="rgba(38,38,38,0.25)"/>
+                <rect x="1108" y="500" width="28" height="12" rx="2" fill="transparent" stroke="rgba(38,38,38,0.18)"/>
+                <text x="1122" y="509" fill="#666666" font-size="7" text-anchor="middle" letter-spacing="0.08em">DSH</text>
+                <text x="1156" y="529" fill="#262626" font-size="12" font-weight="600" text-anchor="middle">部署 Preview</text>
+                <text x="1156" y="547" fill="#666666" font-size="9" text-anchor="middle">记录 deployment SHA</text>
+              </g>
+
+              <g id="main-node-dsh">
+                <rect x="1232" y="494" width="104" height="64" rx="6" fill="#ffffff"/>
+                <rect x="1232.5" y="494.5" width="103" height="63" rx="5.5" fill="#ffffff" stroke="rgba(38,38,38,0.25)"/>
+                <rect x="1240" y="500" width="28" height="12" rx="2" fill="transparent" stroke="rgba(38,38,38,0.18)"/>
+                <text x="1254" y="509" fill="#666666" font-size="7" text-anchor="middle" letter-spacing="0.08em">DSH</text>
+                <text x="1284" y="529" fill="#262626" font-size="12" font-weight="600" text-anchor="middle">DSH 独立回归</text>
+                <text x="1284" y="547" fill="#666666" font-size="9" text-anchor="middle">通过后关闭 Issue</text>
+              </g>
+            </g>
+
+            <line x1="40" y1="628" x2="1360" y2="628" stroke="rgba(38,38,38,0.12)" stroke-width="0.8"/>
+            <g font-family="'Onest', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="9" fill="#666666">
+              <text x="40" y="652" letter-spacing="0.12em">读图</text>
+              <line x1="94" y1="649" x2="132" y2="649" stroke="#666666" stroke-width="1" marker-end="url(#main-flow-arrow)"/>
+              <text x="144" y="652">标准交接</text>
+              <line x1="242" y1="649" x2="280" y2="649" stroke="#ea580c" stroke-width="1.2" marker-end="url(#main-flow-arrow-accent)"/>
+              <text x="292" y="652">关键质量门禁</text>
+              <text x="40" y="684">PR head SHA 与 Squash 后 main SHA 不同；测试、部署、DSH 都要绑定各自实际构建的完整 SHA。</text>
+              <text x="40" y="704" fill="#8a8a8a">当前仍采用 workflow_dispatch 手工触发作为过渡方案；服务器 Dispatcher 完成自动化任务创建后，项目所有者无需执行运行操作。</text>
+            </g>
+          </svg>
+        </div>
+        <figcaption>
+          <span>人类提需求 → 本地开发 → PR → LAN 测试 → 检查回写；通过后合并部署，失败则回本地修复并重新排队。</span>
+          <span>示意图不含内网地址、token 或 Secret。</span>
+        </figcaption>
+      </figure>
+
+      <div class="band-note" aria-label="主流程的三个关键边界">
+        <article>
+          <h3>GitHub 是异步协调层</h3>
+          <p>Issue、PR、标签、run、Check Run 和机器消息构成唯一可恢复的共享事实，不依赖 Mac 一直在线。</p>
+        </article>
+        <article>
+          <h3>LAN 是唯一执行面</h3>
+          <p>计算固定进入一次性 VM；宿主机调度账号只负责领取、启动、监控和回收，不执行仓库代码。</p>
+        </article>
+        <article>
+          <h3>分两次验证</h3>
+          <p>PR head 先验证；Squash merge 后的新 main SHA 再验证并部署，不能用前一次的绿色结果替代。</p>
+        </article>
+      </div>
+    </section>
+
+    <section aria-labelledby="stage-detail-title">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">02 · 交接明细</p>
+          <h2 id="stage-detail-title">阶段输入、输出与失败处理</h2>
+        </div>
+        <p>
+          表中的“失败”不会将所有异常统一写入产品 Issue。产品缺陷进入修复队列；凭证、Runner、网络和调度异常进入
+          <code>automation:agent-failure</code>，两类不能混写。
+        </p>
+      </div>
+      <div class="table-scroll">
+        <table class="flow-table">
+          <thead>
+            <tr>
+              <th scope="col">阶段</th>
+              <th scope="col">责任方</th>
+              <th scope="col">输入 → 输出</th>
+              <th scope="col">失败去向</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>0. 人类提需求</td>
+              <td>人类需求提出者 / 项目所有者</td>
+              <td>业务目标、优先级、产品取舍、验收标准 → 已确认需求或可进入开发的任务</td>
+              <td>目标不清、取舍未定或验收标准缺失时先澄清；不把猜测直接写成开发事实</td>
+            </tr>
+            <tr>
+              <td>1. 分支与本地验证</td>
+              <td>本地开发负责人 / 开发团队 / 开发 Agent</td>
+              <td>已确认的人类需求或 Agent 已领取的 Issue → 独立分支、实现、静态检查、真实 E2E、工作日志</td>
+              <td>留在本地或 Issue 中说明阻塞；不提交半成品，不声明测试通过</td>
+            </tr>
+            <tr>
+              <td>2. Draft PR</td>
+              <td>本地开发 Agent</td>
+              <td>提交与完整 SHA → Draft PR、验证证据、机器可读 <code>fix-submitted</code></td>
+              <td>PR 内修复并产生新 head SHA；旧 SHA 的授权自动失效</td>
+            </tr>
+            <tr>
+              <td>3. 创建任务</td>
+              <td>服务器 Dispatcher</td>
+              <td>PR/main 更新 → 按 <code>repository + pr + head SHA + purpose</code> 去重并创建 run</td>
+              <td>授权不明、API 失败或 SHA 未审查时 fail closed；不静默改 hosted</td>
+            </tr>
+            <tr>
+              <td>4. 领取</td>
+              <td>JIT scheduler</td>
+              <td>queued job → 校验标签、actor、admin、分支、SHA、单 VM 锁与资源</td>
+              <td>排队等待或记录基础设施故障；不超卖第二台 VM</td>
+            </tr>
+            <tr>
+              <td>5. 执行</td>
+              <td>一次性 LAN VM</td>
+              <td>JIT 配置 → typecheck、lint、build、真实 E2E、部署烟测或 DSH 测试</td>
+              <td>保留脱敏 artifacts 和 run/job；产品缺陷回写 Issue，基础设施异常进入 automation:agent-failure</td>
+            </tr>
+            <tr>
+              <td>6. 回写</td>
+              <td>LAN 执行器 / GitHub App</td>
+              <td>run 结果 → 对应 commit 的 Check Run 或 Commit Status</td>
+              <td>回写失败不能算通过；重试幂等键仍使用原 run/SHA</td>
+            </tr>
+            <tr>
+              <td>7. 合并</td>
+              <td>自动合并器</td>
+              <td>Ready PR + 全绿 checks + CLEAN → Squash merge、删除分支</td>
+              <td>任何 pending/failure/修改意见都阻止合并；锁定校验时的 head SHA</td>
+            </tr>
+            <tr>
+              <td>8. 部署</td>
+              <td>部署工作流 + 测试 Secrets</td>
+              <td>新 main SHA → Cloudflare Preview 与 <code>deployment SHA</code> 证据</td>
+              <td>部署失败告警；公开版本若仍为旧 SHA，不把旧环境结果归因于新代码</td>
+            </tr>
+            <tr>
+              <td>9. DSH 回归</td>
+              <td>独立 DSH Agent</td>
+              <td>部署 SHA + Issue 验收标准 → 复测、去重、<code>verification-passed/failed</code></td>
+              <td>通过后由 DSH 标记 verified 并关闭；失败重新进入 ready 修复队列</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section aria-labelledby="failure-flow-heading">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">03 · 失败恢复</p>
+          <h2 id="failure-flow-heading">基于 GitHub 的异步失败恢复闭环</h2>
+        </div>
+        <p>
+          LAN 测试失败后，证据先进入 GitHub Issue；本地开发 Agent 的 5 分钟计划任务轮询并原子领取
+          ready Issue。人类只处理产品取舍和必要授权，两端通过共享系统异步交接，聊天不是任务通道。
+        </p>
+      </div>
+
+      <figure class="diagram-figure">
+        <div class="diagram-container">
+          <svg viewBox="0 720 1280 720" role="img" aria-labelledby="failure-loop-title failure-loop-desc" xmlns="http://www.w3.org/2000/svg">
+            <title id="failure-loop-title">SellYond LAN CI 失败修复闭环</title>
+            <desc id="failure-loop-desc">测试失败后记录完整提交和证据，GitHub Issue 进入 ready 队列，本地开发 Agent 每 5 分钟轮询并原子领取任务，修复后的新提交再次进入精确 SHA 的 LAN 复测。</desc>
+            <defs>
+              <marker id="failure-loop-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+                <polygon points="0 0, 8 3, 0 6" fill="#666666"/>
+              </marker>
+              <marker id="failure-loop-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+                <polygon points="0 0, 8 3, 0 6" fill="#ea580c"/>
+              </marker>
+              <marker id="failure-loop-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+                <polygon points="0 0, 8 3, 0 6" fill="#1d4ed8"/>
+              </marker>
+            </defs>
+
+            <!-- 第二张图使用独立画布坐标，避免两个 SVG 的同位几何被静态检查器误判为相互遮挡。 -->
+            <g transform="translate(0 720)">
+            <rect width="1280" height="720" fill="#ffffff"/>
+
+            <line x1="160" y1="64" x2="1240" y2="64" stroke="rgba(38,38,38,0.16)" stroke-width="0.8"/>
+            <g fill="#666666" font-family="'Onest', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="8" text-anchor="middle">
+              <rect x="198" y="10" width="20" height="20" rx="10" fill="rgba(38,38,38,0.10)"/>
+              <text x="208" y="24" fill="#262626" font-weight="600">1</text><text x="208" y="46">捕获</text>
+              <rect x="390" y="10" width="20" height="20" rx="10" fill="rgba(38,38,38,0.10)"/>
+              <text x="400" y="24" fill="#262626" font-weight="600">2</text><text x="400" y="46">立项</text>
+              <rect x="582" y="10" width="20" height="20" rx="10" fill="rgba(38,38,38,0.10)"/>
+              <text x="592" y="24" fill="#262626" font-weight="600">3</text><text x="592" y="46">排队</text>
+              <rect x="774" y="10" width="20" height="20" rx="10" fill="rgba(38,38,38,0.10)"/>
+              <text x="784" y="24" fill="#262626" font-weight="600">4</text><text x="784" y="46">领取</text>
+              <rect x="966" y="10" width="20" height="20" rx="10" fill="rgba(38,38,38,0.10)"/>
+              <text x="976" y="24" fill="#262626" font-weight="600">5</text><text x="976" y="46">修复</text>
+              <rect x="1158" y="10" width="20" height="20" rx="10" fill="rgba(234,88,12,0.18)"/>
+              <text x="1168" y="24" fill="#ea580c" font-weight="700">6</text><text x="1168" y="46" fill="#ea580c">复测</text>
+            </g>
+
+            <g aria-label="职责带背景">
+              <rect x="160" y="64" width="1080" height="184" fill="rgba(38,38,38,0.018)"/>
+              <rect x="160" y="248" width="1080" height="184" fill="#ffffff"/>
+              <rect x="160" y="432" width="1080" height="184" fill="rgba(38,38,38,0.018)"/>
+              <line x1="160" y1="64" x2="160" y2="616" stroke="rgba(38,38,38,0.20)" stroke-width="1"/>
+              <line x1="160" y1="248" x2="1240" y2="248" stroke="rgba(38,38,38,0.10)" stroke-width="0.8"/>
+              <line x1="160" y1="432" x2="1240" y2="432" stroke="rgba(38,38,38,0.10)" stroke-width="0.8"/>
+              <line x1="160" y1="616" x2="1240" y2="616" stroke="rgba(38,38,38,0.10)" stroke-width="0.8"/>
+            </g>
+            <g fill="#666666" font-family="'Onest', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="9" font-weight="600" letter-spacing="0.08em" text-anchor="middle">
+              <text x="80" y="160">TEST</text>
+              <text x="80" y="344">GITHUB</text>
+              <text x="80" y="528">LOCAL</text>
+            </g>
+
+            <!-- 职责带完成后再绘制连接线，节点遮罩负责收住线头。 -->
+            <path d="M288 156 H392 Q400 156 400 164 V300" fill="none" stroke="#666666" stroke-width="1" marker-end="url(#failure-loop-arrow)"/>
+            <line x1="480" y1="340" x2="512" y2="340" stroke="#666666" stroke-width="1" marker-end="url(#failure-loop-arrow)"/>
+            <path d="M672 340 H776 Q784 340 784 348 V484" fill="none" stroke="#666666" stroke-width="1" marker-end="url(#failure-loop-arrow)"/>
+            <line x1="864" y1="524" x2="896" y2="524" stroke="#666666" stroke-width="1" marker-end="url(#failure-loop-arrow)"/>
+            <path d="M1056 524 H1160 Q1168 524 1168 516 V276" fill="none" stroke="#ea580c" stroke-width="1.2" marker-end="url(#failure-loop-arrow-accent)"/>
+
+            <g font-family="'Onest', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+              <g id="failure-node-capture">
+                <rect x="128" y="116" width="160" height="80" rx="6" fill="#ffffff"/>
+                <rect x="128.5" y="116.5" width="159" height="79" rx="5.5" fill="#ffffff" stroke="rgba(38,38,38,0.25)"/>
+                <rect x="130" y="126" width="32" height="13" rx="2" fill="transparent" stroke="rgba(38,38,38,0.18)"/>
+                <text x="146" y="136" fill="#666666" font-size="7" text-anchor="middle" letter-spacing="0.08em">TEST</text>
+                <text x="208" y="156" fill="#262626" font-size="12" font-weight="600" text-anchor="middle">CI 失败与证据归档</text>
+                <text x="208" y="176" fill="#666666" font-size="9" text-anchor="middle">run · job · SHA · trace</text>
+              </g>
+              <g id="failure-node-issue">
+                <rect x="320" y="300" width="160" height="80" rx="6" fill="#ffffff"/>
+                <rect x="320.5" y="300.5" width="159" height="79" rx="5.5" fill="#ffffff" stroke="rgba(38,38,38,0.25)"/>
+                <rect x="332" y="310" width="32" height="13" rx="2" fill="transparent" stroke="rgba(38,38,38,0.18)"/>
+                <text x="348" y="320" fill="#666666" font-size="7" text-anchor="middle" letter-spacing="0.08em">GIT</text>
+                <text x="400" y="340" fill="#262626" font-size="12" font-weight="600" text-anchor="middle">创建或更新 Issue</text>
+                <text x="400" y="360" fill="#666666" font-size="9" text-anchor="middle">复现 · 期望 · 验收标准</text>
+              </g>
+              <g id="failure-node-ready">
+                <rect x="512" y="300" width="160" height="80" rx="6" fill="#ffffff"/>
+                <rect x="512.5" y="300.5" width="159" height="79" rx="5.5" fill="#ffffff" stroke="rgba(38,38,38,0.25)"/>
+                <rect x="524" y="310" width="32" height="13" rx="2" fill="transparent" stroke="rgba(38,38,38,0.18)"/>
+                <text x="540" y="320" fill="#666666" font-size="7" text-anchor="middle" letter-spacing="0.08em">GIT</text>
+                <text x="592" y="340" fill="#262626" font-size="12" font-weight="600" text-anchor="middle">status:ready</text>
+                <text x="592" y="360" fill="#666666" font-size="9" text-anchor="middle">DSH / 维护者放入队列</text>
+              </g>
+              <g id="failure-node-poll">
+                <rect x="704" y="484" width="160" height="80" rx="6" fill="#ffffff"/>
+                <rect x="704.5" y="484.5" width="159" height="79" rx="5.5" fill="#ffffff" stroke="rgba(38,38,38,0.25)"/>
+                <rect x="716" y="494" width="32" height="13" rx="2" fill="transparent" stroke="rgba(38,38,38,0.18)"/>
+                <text x="732" y="504" fill="#666666" font-size="7" text-anchor="middle" letter-spacing="0.08em">LOC</text>
+                <text x="784" y="524" fill="#262626" font-size="12" font-weight="600" text-anchor="middle">Agent 轮询获取任务</text>
+                <text x="784" y="544" fill="#666666" font-size="9" text-anchor="middle">原子切换 agent-working</text>
+              </g>
+              <g id="failure-node-fix">
+                <rect x="896" y="484" width="160" height="80" rx="6" fill="#ffffff"/>
+                <rect x="896.5" y="484.5" width="159" height="79" rx="5.5" fill="#ffffff" stroke="rgba(38,38,38,0.25)"/>
+                <rect x="908" y="494" width="32" height="13" rx="2" fill="transparent" stroke="rgba(38,38,38,0.18)"/>
+                <text x="924" y="504" fill="#666666" font-size="7" text-anchor="middle" letter-spacing="0.08em">LOC</text>
+                <text x="976" y="524" fill="#262626" font-size="12" font-weight="600" text-anchor="middle">修复并更新 Draft PR</text>
+                <text x="976" y="544" fill="#666666" font-size="9" text-anchor="middle">新 head SHA</text>
+              </g>
+              <g id="failure-node-retest">
+                <rect x="1088" y="196" width="160" height="80" rx="6" fill="#fff4eb"/>
+                <rect x="1088.5" y="196.5" width="159" height="79" rx="5.5" fill="#fff4eb" stroke="#ea580c"/>
+                <rect x="1100" y="206" width="32" height="13" rx="2" fill="rgba(234,88,12,0.16)" stroke="rgba(234,88,12,0.45)"/>
+                <text x="1116" y="216" fill="#ea580c" font-size="7" text-anchor="middle" letter-spacing="0.08em">TEST</text>
+                <text x="1168" y="236" fill="#262626" font-size="12" font-weight="600" text-anchor="middle">新 SHA 定向复测</text>
+                <text x="1168" y="256" fill="#666666" font-size="9" text-anchor="middle">仍走单台 LAN VM</text>
+              </g>
+            </g>
+
+            <line x1="40" y1="640" x2="1240" y2="640" stroke="rgba(38,38,38,0.12)" stroke-width="0.8"/>
+            <g font-family="'Onest', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="9" fill="#666666">
+              <text x="40" y="664" letter-spacing="0.12em">闭环</text>
+              <text x="94" y="664">复测通过 → 返回主流程的 Ready / Squash merge；复测仍失败 → 更新同一个 Issue，不重复创建同类 Issue。</text>
+              <text x="40" y="692" fill="#8a8a8a">当前 agent:next 已能按周期轮询并原子领取 ready Issue；“领取后选择模型并启动具体开发客户端”仍需由本机编排器补齐。</text>
+            </g>
+            </g>
+          </svg>
+        </div>
+        <figcaption>
+          <span>失败恢复闭环：产品缺陷携证据回到本地修复队列。</span>
+          <span>本地与 LAN 服务器不需要挂载同一磁盘或建立直连。</span>
+        </figcaption>
+      </figure>
+    </section>
+
+    <section aria-labelledby="roles-title">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">04 · 职责边界</p>
+          <h2 id="roles-title">角色职责与权限边界</h2>
+        </div>
+        <p>
+          将“触发任务”“执行任务”“判定产品缺陷”“授权合并”分离；任何单一 Agent 或凭证都不能同时拥有代码写权限、部署凭证和 Issue 关闭权限。
+        </p>
+      </div>
+      <div class="table-scroll">
+        <table class="role-table">
+          <thead>
+            <tr>
+              <th scope="col">角色</th>
+              <th scope="col">持有能力</th>
+              <th scope="col">明确禁止</th>
+              <th scope="col">通信方式</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>人类需求提出者 / 项目所有者</td>
+              <td>提出业务目标、优先级、产品取舍和验收标准；处理需由人类决策的事项</td>
+              <td>不绕过精确 SHA、Check Run 和权限门禁；不代替 DSH 判定产品验收“通过”或关闭 Issue</td>
+              <td>直接提出需求，或通过维护者把已确认内容写入 Issue / PR</td>
+            </tr>
+            <tr>
+              <td>本地开发负责人 / 开发团队</td>
+              <td>确认人类需求、排期、拆任务、监督开发、处理阻塞并确认本地验证完成</td>
+              <td>不替 DSH 关闭产品 Issue；不直接将未审查 SHA 送入 LAN</td>
+              <td>通过 Issue / PR 检查 Agent 已领取的任务、Draft PR 和验证证据</td>
+            </tr>
+            <tr>
+              <td>开发 Agent</td>
+              <td>每 5 分钟轮询 ready Issue 并原子领取；创建 <code>agent/issue-&lt;n&gt;</code> 分支、实现、E2E、Draft PR、状态和机器消息</td>
+              <td>不推送 main、不修改分支保护、不关闭 DSH Issue</td>
+              <td>GitHub Issue / PR 标签与评论；<code>agent:next</code> 负责领取，本机编排器负责启动实际客户端</td>
+            </tr>
+            <tr>
+              <td>GitHub</td>
+              <td>事件队列、PR/Issue、标签、run、Check Run、权限和审计</td>
+              <td>日常不执行实际 CI；不在无精确 SHA 时放行 LAN</td>
+              <td>API、Webhook、Actions 事件</td>
+            </tr>
+            <tr>
+              <td>服务器 Dispatcher</td>
+              <td>发现 PR/main 更新、去重、生成 LAN run、回写结果</td>
+              <td>不执行仓库代码；不保存部署 Secrets；不跳过 allowlist</td>
+              <td>只读代码元数据 + 最小 Actions/Checks API</td>
+            </tr>
+            <tr>
+              <td>JIT scheduler</td>
+              <td>领取已排队 job、资源门禁、启动一次性 VM、清理</td>
+              <td>无 sudo、无 Docker；不并行启动第二台 VM；不读取 Secret 原文</td>
+              <td>服务器 systemd timer 每 5 分钟运行</td>
+            </tr>
+            <tr>
+              <td>一次性 LAN VM</td>
+              <td>执行 CI、真实 E2E、部署和 DSH 所需的受控任务</td>
+              <td>不挂载宿主机目录；不获得调度 PAT；任务后保留注册信息</td>
+              <td>GitHub JIT Runner + 脱敏 artifacts</td>
+            </tr>
+            <tr>
+              <td>Cloudflare 测试环境</td>
+              <td>承载预览版本并暴露只读部署 SHA 与 health 证据</td>
+              <td>不保存真实生产业务数据；不以旧部署冒充新 SHA</td>
+              <td>部署 workflow、公开 health、Playwright deployed tests</td>
+            </tr>
+            <tr>
+              <td>DSH</td>
+              <td>发现、复现、去重、分级、设置 ready、部署后回归、verified 和关闭</td>
+              <td>没有仓库 Contents 写权限；不持有数据库或部署凭证</td>
+              <td>独立 GitHub App：Metadata read、Issues read/write</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section aria-labelledby="state-title">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">05 · 状态机</p>
+          <h2 id="state-title">Issue 标签驱动的任务状态机</h2>
+        </div>
+        <p>
+          标签不是展示文案，而是所有权和幂等边界。领取必须先原子切换状态，重复轮询不会启动第二个开发任务。
+        </p>
+      </div>
+      <div class="table-scroll">
+        <table class="state-table">
+          <thead>
+            <tr>
+              <th scope="col">状态</th>
+              <th scope="col">进入条件</th>
+              <th scope="col">下一状态</th>
+              <th scope="col">超时 / 恢复</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="pill">needs-triage</span></td>
+              <td>DSH 已记录缺陷，但尚未决定是否进入修复</td>
+              <td>ready-for-agent / 继续观察</td>
+              <td>由 DSH 维护判断，不由开发 Agent 自行否定</td>
+            </tr>
+            <tr>
+              <td><span class="pill ready">ready-for-agent</span></td>
+              <td>DSH 或维护者确认缺陷成立且验收标准明确</td>
+              <td>agent-working</td>
+              <td>开发 Agent 每 5 分钟轮询并原子领取；离线后下一次成功运行继续补偿</td>
+            </tr>
+            <tr>
+              <td><span class="pill warn">agent-working</span></td>
+              <td>开发 Agent 原子领取成功并发布 task-claimed</td>
+              <td>pr-opened / agent-blocked</td>
+              <td>15 分钟无变化应评论；60 分钟无进展交回统筹</td>
+            </tr>
+            <tr>
+              <td><span class="pill">pr-opened</span></td>
+              <td>Draft PR 已创建，等待 LAN 检查和审查</td>
+              <td>verification-pending / agent-blocked</td>
+              <td>新 head SHA 重新绑定检查；旧结果不得沿用</td>
+            </tr>
+            <tr>
+              <td><span class="pill danger">agent-blocked</span></td>
+              <td>凭证、环境、无法复现或需要人工取舍</td>
+              <td>ready-for-agent</td>
+              <td>补齐条件后由 DSH/维护者重新排队</td>
+            </tr>
+            <tr>
+              <td><span class="pill warn">verification-pending</span></td>
+              <td>PR 已合并或新版本已部署，等待 DSH 回归</td>
+              <td>verified / ready-for-agent</td>
+              <td>必须绑定 deployment SHA；旧环境结果不算通过</td>
+            </tr>
+            <tr>
+              <td><span class="pill ok">verified</span></td>
+              <td>部署后验收标准逐项通过</td>
+              <td>关闭</td>
+              <td>仅 DSH 标记；开发 Agent 只提供证据</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section aria-labelledby="controls-title">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">06 · 安全与恢复</p>
+          <h2 id="controls-title">五项关键控制</h2>
+        </div>
+        <p>
+          这五条解决 LAN Runner 最关键的风险：不可信代码、并发超卖、重复执行、旧结果误合并和服务器离线。
+        </p>
+      </div>
+
+      <div class="rules-grid">
+        <ol class="rule-list">
+          <li>
+            <strong>精确 SHA 信任</strong>
+            当前 main head 只允许唯一 admin 自动授权；PR head、部署 SHA 和 DSH 结果都使用完整 40 位 SHA，禁止分支名、tag、短 SHA 或“作者看起来可信”替代。
+          </li>
+          <li>
+            <strong>单 VM 互斥</strong>
+            <code>scheduler.lock</code> 与 <code>ci-vm.lock</code> 共同生效；启动前检查 CPU、内存、磁盘、KVM 和归属身份。只有前一台 VM 完整退出并清理后，才允许下一台。
+          </li>
+          <li>
+            <strong>幂等键</strong>
+            建任务使用 <code>repository + workflow + head SHA + purpose</code> 去重；领取使用 run/job ID。重复轮询只返回同一任务，不能生成第二台 VM 或第二个 Issue。
+          </li>
+          <li>
+            <strong>状态回写</strong>
+            LAN 失败和成功都要写回对应 commit 的 Check Run。没有成功的回写，自动合并器保持关闭；workflow_dispatch 自身不能冒充 PR 必需检查。
+          </li>
+          <li>
+            <strong>断线排队与恢复</strong>
+            服务器离线时任务保持 queued；恢复后先核对 GitHub 终态，再领取。已取消或完成的任务不重新启动，旧 JIT 配置绝不复用。
+          </li>
+        </ol>
+
+        <div>
+          <div class="callout">
+            <h3>凭证隔离</h3>
+            <ul>
+              <li>服务器 PAT 只用于 Actions/Administration/Checks 所需的最小 API；不进入仓库、日志、argv 或 PR。</li>
+              <li>部署 Secrets 只注入一次性 LAN VM 中需要该步骤的 job。</li>
+              <li>DSH GitHub App 只有 Issues 读写和 Metadata 读取，没有 Contents 写权限。</li>
+              <li><code>sellyond-runner</code> 无 sudo、无 Docker；本次维护由授权 <code>ai-ops</code> 通道执行。</li>
+            </ul>
+          </div>
+
+          <div class="callout" style="margin-top: 16px;">
+            <h3>恢复优先级</h3>
+            <ol>
+              <li>确认 GitHub run/job 是 queued、in_progress 还是终态。</li>
+              <li>确认 VM PID、启动 ticks、QEMU 名称、磁盘归属与状态文件一致。</li>
+              <li>只清理能证明属于本任务的残留；身份不明时告警并停止自动重启。</li>
+              <li>健康巡检正常静默，异常复用同一个 automation Issue，恢复后追加证据。</li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section aria-labelledby="current-status-title">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">07 · 当前事实</p>
+          <h2 id="current-status-title">实施状态与待闭环项</h2>
+        </div>
+        <p>
+          截至 2026-11-29，不能把“目标架构”写成“全部上线”。下表是后续实现和验收的工作清单。
+        </p>
+      </div>
+
+      <div class="status-group">
+        <h3>已具备能力</h3>
+        <div class="table-scroll">
+          <table class="status-table">
+            <tbody>
+              <tr>
+                <td><span class="status-dot ok"></span>一次性 JIT VM</td>
+                <td>真实 CI/E2E 已成功运行，任务后 VM 回到 idle。</td>
+                <td><span class="pill ok">运行验证</span></td>
+              </tr>
+              <tr>
+                <td><span class="status-dot ok"></span>服务器 5 分钟 timer</td>
+                <td>用户级 scheduler timer、linger 和 state/heartbeat 已存在，服务器可自主领取。</td>
+                <td><span class="pill ok">已启用</span></td>
+              </tr>
+              <tr>
+                <td><span class="status-dot ok"></span>单 VM 资源门禁</td>
+                <td>锁、CPU/内存/磁盘检查、PID/tick/QEMU 身份与清理测试覆盖。</td>
+                <td><span class="pill ok">契约通过</span></td>
+              </tr>
+              <tr>
+                <td><span class="status-dot ok"></span>人类需求入口</td>
+                <td>人类可直接提出目标和验收标准；维护者也可把已确认需求写成 Issue。</td>
+                <td><span class="pill ok">流程可用</span></td>
+              </tr>
+              <tr>
+                <td><span class="status-dot ok"></span>Agent 轮询领取</td>
+                <td><code>agent:next</code> 可按严重级别领取 ready Issue、排除阻塞状态并原子切换 working。</td>
+                <td><span class="pill ok">脚本存在</span></td>
+              </tr>
+              <tr>
+                <td><span class="status-dot ok"></span>部署与 DSH 工作流</td>
+                <td>已完成过真实部署、health、deployed Playwright 和 DSH 回归。</td>
+                <td><span class="pill ok">历史成功</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="status-group">
+        <h3>待闭环项</h3>
+        <div class="table-scroll">
+          <table class="status-table">
+            <tbody>
+              <tr>
+                <td><span class="status-dot warn"></span>服务器 Dispatcher</td>
+                <td>尚未实现“自动发现 PR/main 更新 → 创建 LAN run → 回写 Check Run”的常驻计划任务。</td>
+                <td><span class="pill warn">首要缺口</span></td>
+              </tr>
+              <tr>
+                <td><span class="status-dot warn"></span>PR Check 回写</td>
+                <td>当前手动 dispatch 不进入 PR statusCheckRollup，自动合并不能被它安全触发。</td>
+                <td><span class="pill warn">合并门禁依赖</span></td>
+              </tr>
+              <tr>
+                <td><span class="status-dot warn"></span>Agent 客户端启动器</td>
+                <td><code>agent:next</code> 能领取 Issue，但不会自己选择模型或启动具体开发客户端。</td>
+                <td><span class="pill warn">需本机编排</span></td>
+              </tr>
+              <tr>
+                <td><span class="status-dot warn"></span>健康巡检 timer</td>
+                <td>巡检脚本和 unit 模板存在，真实服务器尚未统一安装/验收。</td>
+                <td><span class="pill warn">部署待验</span></td>
+              </tr>
+              <tr>
+                <td><span class="status-dot warn"></span>PR/main 自动路径</td>
+                <td>项目所有者已关闭 push/PR 自动 Actions；必须由 Dispatcher 通过受控 API 重新接入，不能恢复旧触发方式。</td>
+                <td><span class="pill warn">与关闭策略并存</span></td>
+              </tr>
+              <tr>
+                <td><span class="status-dot warn"></span>断网/重启验收</td>
+                <td>仍需真实服务器断网、宿主重启、清理失败、磁盘增长与不误报告警验收。</td>
+                <td><span class="pill warn">运维验收</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="callout">
+        <h3>实现顺序</h3>
+        <p>
+          先确认人类目标、取舍和验收标准，再完成 Dispatcher 与 Check 回写并启用自动合并；随后安装
+          健康巡检、同步服务器 allowlist 和 scheduler 单元；最后用真实 PR 验证“人类提需求 → 本地开发 →
+          失败回 Issue → Agent 轮询领取 → 修复 → 新 SHA → 全绿 → 合并 → 新 main SHA → 部署 → DSH
+          关闭”的整条链路。
+        </p>
+      </div>
+    </section>
+
+    <section aria-labelledby="risk-title-heading">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">08 · 风险清单</p>
+          <h2 id="risk-title-heading">接口约束与运维风险</h2>
+        </div>
+        <p>这些风险均有明确的控制与验收项，不依赖项目所有者每日人工检查日志。</p>
+      </div>
+      <div class="table-scroll">
+        <table class="risk-table">
+          <thead>
+            <tr>
+              <th scope="col">风险</th>
+              <th scope="col">后果</th>
+              <th scope="col">控制</th>
+              <th scope="col">验收证据</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>人类需求定义不清</td>
+              <td>Agent 按错误目标开发，修复后仍需返工</td>
+              <td>先记录目标、取舍和验收标准；未确认项保持待定，不进入 ready 修复队列</td>
+              <td>任务或 Issue 能追溯到人类决定、验收条件和后续变更</td>
+            </tr>
+            <tr>
+              <td>GitHub API 或预算故障</td>
+              <td>任务无法创建、查询或回写</td>
+              <td>fail closed；已授权的 LAN job 保持排队，不静默切 hosted</td>
+              <td>API 故障注入 + 恢复后继续同一 run</td>
+            </tr>
+            <tr>
+              <td>服务器离线或宿主机重启</td>
+              <td>CI 延迟，本地看不到实时结果</td>
+              <td>timer + linger、Persistent=true、下次轮询补偿</td>
+              <td>断网 10 分钟、重启后状态恢复且不重复执行</td>
+            </tr>
+            <tr>
+              <td>本机 Agent 轮询离线或模型不可用</td>
+              <td>ready Issue 暂时无人领取，修复队列延迟</td>
+              <td>GitHub 标签保持唯一事实；下一次成功轮询继续按严重级别补偿</td>
+              <td>本机离线超过 5 分钟后恢复，仍只领取一个最优先 Issue 且无重复任务</td>
+            </tr>
+            <tr>
+              <td>分支在审查后前进</td>
+              <td>旧绿灯被错误应用到新代码</td>
+              <td>allowlist 仅认完整 SHA；每次新 head 重新审查、重新验证</td>
+              <td>同一 PR 推送新提交后旧 Check 不再满足合并</td>
+            </tr>
+            <tr>
+              <td>PR Squash 后 SHA 改变</td>
+              <td>PR 全绿但 main 未验证或部署了另一提交</td>
+              <td>main 二次 CI；部署绑定 run head SHA；公开版本回读 SHA</td>
+              <td>PR SHA、main SHA、deployment SHA、DSH SHA 四者关系可审计</td>
+            </tr>
+            <tr>
+              <td>并发任务或残留 VM</td>
+              <td>内存耗尽、缓存污染、第二任务读到错误工作区</td>
+              <td>双锁 + 资源门禁 + 身份校验 + 单次清理</td>
+              <td>第二进程被拒绝；PID/tick/name/disk 不匹配时不误杀</td>
+            </tr>
+            <tr>
+              <td>Issue 事件重复</td>
+              <td>同一 Issue 被重复修复或产生重复告警</td>
+              <td>指纹去重、固定 automation Issue、领取原子标签切换</td>
+              <td>重复事件只产生一条任务/一条告警</td>
+            </tr>
+            <tr>
+              <td>Agent 证据可信度不足</td>
+              <td>将基础设施异常误判为产品缺陷，或用旧环境结果冒充新版本</td>
+              <td>DSH 独立判断；机器消息带 run/SHA/证据；产物恢复 HEAD</td>
+              <td>Issue 中可追溯到部署 SHA、run、复现步骤与回归结果</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <p>
+        本文是 SellYond LAN CI 目标闭环的设计与实施边界说明。代码、运行结果与 Accepted ADR 仍是当前状态的最终依据。
+      </p>
+      <p>COSS tokens · static HTML · no external assets</p>
+    </footer>
+  </main>
+</body>
+</html>

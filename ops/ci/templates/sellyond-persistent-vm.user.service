@@ -1,0 +1,23 @@
+[Unit]
+# 安装到宿主机专用账号的 ~/.config/systemd/user/，不要使用 root 级 unit。
+# @REPO_ROOT@ 和 @BASE_DIR@ 必须替换为当前机器上的绝对路径。
+Description=SellYond persistent isolated CI VM
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/dev/kvm
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=@BASE_DIR@
+Environment=BASE_DIR=@BASE_DIR@
+ExecStart=/bin/bash @REPO_ROOT@/ops/ci/manage-persistent-vm.sh start
+ExecStop=/bin/bash @REPO_ROOT@/ops/ci/manage-persistent-vm.sh stop
+TimeoutStartSec=360
+TimeoutStopSec=180
+
+[Install]
+WantedBy=default.target
+
+# 退出登录后恢复需要管理员一次性执行：loginctl enable-linger <专用账号>。
+# 管理脚本不执行 sudo、loginctl 或任何提权操作；未配置 lingering 时仅在登录后恢复。

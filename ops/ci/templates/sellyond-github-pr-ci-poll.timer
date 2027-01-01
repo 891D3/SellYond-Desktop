@@ -1,0 +1,11 @@
+[Unit]
+Description=Poll GitHub Pull Requests for SellYond LAN CI work
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+Persistent=true
+Unit=sellyond-github-pr-ci-poll.service
+
+[Install]
+WantedBy=timers.target

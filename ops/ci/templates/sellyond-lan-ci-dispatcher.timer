@@ -1,0 +1,12 @@
+[Unit]
+Description=Run SellYond LAN CI dispatcher every five minutes
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=5min
+AccuracySec=1min
+Persistent=true
+Unit=sellyond-lan-ci-dispatcher.service
+
+[Install]
+WantedBy=timers.target

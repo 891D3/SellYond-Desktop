@@ -1,0 +1,199 @@
+/* Ozon 订单管理与在线商品页共用的页面级样式基准；只补充两页样式，不改变全局 COSS 组件尺寸。 */
+.ozon-page {
+  --ozon-secondary: var(--foreground-secondary);
+  --ozon-muted: var(--foreground-muted);
+  --ozon-border: var(--border);
+  --ozon-border-soft: var(--border-soft);
+  --ozon-surface: var(--surface-subtle);
+  --ozon-radius-dialog: 14px;
+  --ozon-radius-frame: 10px;
+  --ozon-radius-control: 8px;
+  --ozon-radius-compact: 6px;
+  --ozon-radius-micro: 5px;
+  --ozon-radius-chip: 4px;
+  --ozon-row-hover: var(--table-hover-bg);
+  --ozon-row-selected: color-mix(in srgb, var(--card), var(--color-black) 4%);
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  isolation: isolate;
+}
+
+/* 列表页仅通过共享 COSS compact 变体选择控件尺寸。 */
+
+.dark .ozon-page {
+  --ozon-row-hover: var(--table-hover-bg);
+  --ozon-row-selected: color-mix(in srgb, var(--card), var(--color-white) 4%);
+}
+
+/* 页面工具栏共用操作按钮的布局与尺寸。 */
+.ozon-page-actions {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ozon-page-actions [data-slot="button"] {
+  border-radius: var(--ozon-radius-control);
+  font-size: 13px;
+}
+
+/* 第 2 层：紧凑左对齐筛选条。 */
+.ozon-filter-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* 第 3 层：单一表格帧与表头/行分割线视觉契约。 */
+.ozon-pages-table-frame {
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  overflow: hidden;
+  padding-bottom: 0;
+  border: 1px solid var(--ozon-border);
+  border-radius: var(--ozon-radius-frame);
+  background: var(--background);
+  box-shadow: none;
+}
+
+.ozon-pages-table-frame [data-slot="table-container"] {
+  overflow-x: auto;
+}
+
+.ozon-pages-table {
+  --ozon-secondary: var(--foreground-secondary);
+  --ozon-muted: var(--foreground-muted);
+  --ozon-border: var(--border);
+  --ozon-border-soft: var(--border-soft);
+  --ozon-surface: var(--surface-subtle);
+  border-spacing: 0;
+}
+
+table.ozon-pages-table[data-slot="table"] thead th {
+  position: sticky;
+  z-index: 4;
+  top: 0;
+  height: 40px;
+  border-bottom: 1px solid var(--ozon-border);
+  background: var(--ozon-surface);
+  padding: 9px 12px;
+  color: var(--ozon-muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-align: left;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+/* 宽表右侧内容与 8px 主区竖轨留出至少 16px 阅读余量。 */
+table.ozon-pages-table[data-slot="table"] :is(th, td):last-child { padding-right: 16px; }
+
+.ozon-pages-table tbody td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 共享横向 DOM 轨道与原生伪元素使用相同的透明轨、7px thumb token。 */
+.table-horizontal-scrollbar { position: relative; box-sizing: border-box; height: var(--app-scrollbar-size); overflow: hidden; padding: 0 12px; background: var(--app-scrollbar-track-color); touch-action: none; cursor: pointer; }
+.table-horizontal-scrollbar:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.table-horizontal-scrollbar::before { position: absolute; top: 0; right: 12px; left: 12px; height: var(--app-scrollbar-size); border-radius: 9999px; background: var(--app-scrollbar-track-color); content: ""; }
+.table-horizontal-scrollbar-thumb { position: absolute; top: 0; left: 12px; box-sizing: border-box; height: var(--app-scrollbar-size); border: var(--app-scrollbar-thumb-border) solid transparent; border-radius: 9999px; background: var(--app-scrollbar-thumb-color); background-clip: content-box; cursor: grab; }
+.table-horizontal-scrollbar-thumb:hover,
+.table-horizontal-scrollbar:active .table-horizontal-scrollbar-thumb { background: var(--app-scrollbar-thumb-hover-color); background-clip: content-box; }
+.table-horizontal-scrollbar:active .table-horizontal-scrollbar-thumb { cursor: grabbing; }
+.sticky-list-footer { position: sticky; z-index: 60; bottom: -18px; background: var(--background); padding-top: 0; }
+.sticky-list-footer[data-short-list="true"] { position: static; }
+.sticky-table-horizontal-proxy { position: sticky; z-index: 61; bottom: 0; display: none; box-sizing: border-box; width: 100%; height: 8px; overflow-x: auto; overflow-y: hidden; background: var(--app-scrollbar-track-color); scrollbar-width: none; touch-action: none; cursor: pointer; }
+.sticky-table-horizontal-proxy.is-visible { display: block; }
+.sticky-table-horizontal-proxy::-webkit-scrollbar { display: none; width: 0; height: 0; }
+.sticky-table-horizontal-proxy::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+.sticky-table-horizontal-spacer { display: block; height: 1px; pointer-events: none; }
+.sticky-table-horizontal-thumb { position: absolute; top: 0; left: 0; height: 8px; border-radius: 9999px; background: var(--app-scrollbar-thumb-color); }
+.sticky-table-horizontal-thumb:hover,
+.sticky-table-horizontal-proxy:active .sticky-table-horizontal-thumb { background: var(--app-scrollbar-thumb-hover-color); }
+.sticky-list-footer [data-slot="pagination-bar"],
+.ozon-keywords-pagination-bar { position: sticky; z-index: 60; bottom: -18px; border-radius: 0 0 9px 9px !important; background: var(--background); }
+.sticky-list-footer[data-short-list="true"] [data-slot="pagination-bar"],
+.ozon-keywords-table-frame[data-short-list="true"] .ozon-keywords-pagination-bar { position: static; }
+.sticky-list-footer[data-short-list="true"] [data-slot="pagination-bar"] { border-top-width: 0; }
+.prototype-table-frame:has(> .table-horizontal-scrollbar) > [data-slot="table-container"],
+.prototype-table-frame:has(> .table-horizontal-scrollbar) > [data-slot="table-container"]::-webkit-scrollbar { scrollbar-width: none; }
+.prototype-table-frame:has(> .table-horizontal-scrollbar) > [data-slot="table-container"]::-webkit-scrollbar { display: none; }
+
+/* 分页栏统一为 #fafafa 底、10px 圆角与 12px 次级文字；两页保留各自三栏结构。 */
+.ozon-pagination-bar {
+  display: grid;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 0;
+  border-top: 1px solid var(--ozon-border);
+  border-radius: 0;
+  background: var(--ozon-surface);
+  color: var(--ozon-muted);
+  font-size: 12px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 页面内语义徽标统一 20px 高、11px 字号与 5px 圆角；不改变其他页面。 */
+.ozon-page [data-slot="badge"] {
+  height: 20px;
+  min-height: 20px;
+  border-radius: var(--ozon-radius-micro);
+  padding-inline: 7px;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.ozon-page [data-slot="badge"][class~="bg-success/8"] {
+  background: var(--success-bg);
+}
+
+.ozon-page [data-slot="badge"][class~="bg-warning/8"] {
+  background: var(--warning-bg);
+}
+
+.ozon-page [data-slot="badge"][class~="bg-info/8"] {
+  background: var(--info-bg);
+}
+
+.ozon-page [data-slot="badge"][class~="bg-destructive/8"] {
+  background: var(--danger-bg);
+}
+
+/* 抽屉、画廊与标签打印弹窗共用语义 token，保留既有焦点、滚动与命中区行为。 */
+:is(.ozon-order-drawer, .ozon-mapping-drawer, .ozon-image-gallery, .ozon-label-dialog) {
+  --ozon-secondary: var(--foreground-secondary);
+  --ozon-muted: var(--foreground-muted);
+  --ozon-border: var(--border);
+  --ozon-border-soft: var(--border-soft);
+  --ozon-surface: var(--surface-subtle);
+  --ozon-radius-dialog: 14px;
+  --ozon-radius-frame: 10px;
+  --ozon-radius-control: 8px;
+  --ozon-radius-compact: 6px;
+  --ozon-radius-micro: 5px;
+  --ozon-radius-chip: 4px;
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}

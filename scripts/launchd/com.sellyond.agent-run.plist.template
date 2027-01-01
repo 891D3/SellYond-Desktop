@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  SellYond 本机开发 Agent 计划任务 LaunchAgent 模板。
+
+  用途：macOS launchd 每 5 分钟执行一次本机维护闭环（失败续修 → 自动合并
+  → 领取新 Issue，单实例锁保证不并发）。
+
+  执行方式：ProgramArguments 直接用绝对路径的 node 执行
+  scripts/local-agent-runner.mjs，不经过任何 shell，也不加载用户
+  zsh/profile 启动文件（launchd 默认环境没有 nvm PATH，`pnpm agent:run`
+  这类依赖 node 的 package script 无法定位 node）。依赖工具（pnpm、gh、pi、
+  git）所在的目录在安装时解析为绝对路径，并以最小 PATH 通过
+  EnvironmentVariables 显式注入，保证子进程（客户端 pi、gh、git、pnpm
+  测试命令）仍然可达。
+
+  安装：由 scripts/local-agent-launchd.mjs 替换占位符后写入
+  ~/Library/LaunchAgents/，本模板与安装产物都不得内嵌 token 或模型凭证；
+  凭证仍由本机 gh 登录与用户 shell 环境管理。
+
+  占位符（由安装脚本替换，均必须是绝对路径且不含引号）：
+  - __REPO_ROOT__      仓库工作区绝对路径（WorkingDirectory）
+  - __NODE_BIN__       node 可执行文件绝对路径（安装时即当前运行的 node）
+  - __RUNNER_SCRIPT__  scripts/local-agent-runner.mjs 绝对路径
+  - __EXTRA_PATH__     注入的最小 PATH（依赖工具目录 + 系统基础目录）
+  - __HOME_DIR__       用户主目录绝对路径
+  - __LOG_DIR__        用户级日志目录绝对路径（stdout/stderr 分文件）
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.sellyond.agent-run</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__NODE_BIN__</string>
+    <string>__RUNNER_SCRIPT__</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>__REPO_ROOT__</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>__EXTRA_PATH__</string>
+    <key>HOME</key>
+    <string>__HOME_DIR__</string>
+  </dict>
+  <key>StartInterval</key>
+  <integer>300</integer>
+  <key>RunAtLoad</key>
+  <false/>
+  <key>StandardOutPath</key>
+  <string>__LOG_DIR__/agent-run.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>__LOG_DIR__/agent-run.err.log</string>
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>LowPriorityIO</key>
+  <true/>
+</dict>
+</plist>

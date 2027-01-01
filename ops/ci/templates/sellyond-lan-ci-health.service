@@ -1,0 +1,34 @@
+[Unit]
+Description=SellYond LAN CI read-only health inspection
+After=network-online.target
+
+[Service]
+Type=oneshot
+# 安装时把 @REPO_ROOT@、@SCHEDULER_BASE_DIR@ 与 @DISPATCHER_BASE_DIR@ 替换为实际绝对路径；
+# 巡检从 Scheduler 状态目录读取 VM/调度状态，并从独立 Dispatcher 目录只读其锁和状态。
+ExecStart=/bin/bash @REPO_ROOT@/ops/ci/check-lan-ci-health.sh
+Environment=BASE_DIR=@SCHEDULER_BASE_DIR@
+Environment=DISPATCHER_STATE_FILE=@DISPATCHER_BASE_DIR@/dispatcher-state.json
+Environment=DISPATCHER_LOCK_FILE=@DISPATCHER_BASE_DIR@/dispatcher.lock
+# 状态目录默认放在巡检用户（sellyond-runner）自有目录下，安装前置只需用户级 mkdir，
+# 不依赖 sudo/root 或系统级目录；安装时把两个绝对路径替换为实际可写目录。
+Environment=HEALTH_STATE_DIR=/home/sellyond-runner/.local/state/sellyond-lan-ci-health
+Environment=HEALTH_REPORT_PATH=/home/sellyond-runner/.local/state/sellyond-lan-ci-health/status.json
+# 巡检器也读取 GITHUB_REPOSITORY；安装时可在此覆盖默认值。
+Environment=GITHUB_REPOSITORY=891D3/SellYond
+# 推荐：Health 专用 token 文件（0600/0400），最小权限 Actions read + Issues read/write +
+# Metadata read；优先于 GITHUB_TOKEN_FILE。文件缺失时回退到 GITHUB_TOKEN_FILE。
+# token 文件路径必须允许本单元只读访问；内容不能写入单元、仓库、状态报告或 argv。
+Environment=LAN_CI_HEALTH_TOKEN_FILE=/home/sellyond-runner/.config/sellyond-lan-ci/health-token
+# 兼容回退：与 scheduler 共用 BASE_DIR/github-token 时，该文件必须额外具备 Issues
+# read/write 权限，否则巡检只能观测、无法创建或关闭 automation Issue。
+# Environment=GITHUB_TOKEN_FILE=/opt/sellyond-actions-runner/.secrets/github-token
+TimeoutStartSec=150
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=false
+# read-only 而非 true：true 会隐藏 ReadWritePaths 例外并阻止状态目录写入。
+ProtectHome=read-only
+ProtectSystem=strict
+ReadWritePaths=/home/sellyond-runner/.local/state/sellyond-lan-ci-health
+UMask=0077

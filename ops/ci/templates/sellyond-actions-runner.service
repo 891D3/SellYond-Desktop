@@ -1,0 +1,19 @@
+[Unit]
+# 常驻 Runner 只允许接入可信仓库；不可信 fork PR 必须由独立可信门禁拦截。
+Description=SellYond persistent self-hosted Actions Runner
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=runner
+Group=runner
+WorkingDirectory=/home/runner/actions-runner
+ExecStart=/home/runner/actions-runner/run.sh
+Restart=always
+RestartSec=10
+KillMode=process
+TimeoutStopSec=120
+
+[Install]
+WantedBy=multi-user.target

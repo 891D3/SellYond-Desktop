@@ -1,0 +1,191 @@
+name: Desktop package and draft release
+
+on:
+  workflow_dispatch:
+    inputs:
+      draft_release:
+        description: Create a GitHub draft release when signing secrets are configured
+        required: true
+        default: true
+        type: boolean
+      platform_scope:
+        description: Platforms to build (tag pushes always build all platforms)
+        required: true
+        default: macos_arm64_only
+        type: choice
+        options:
+          - macos_arm64_only
+          - macos_only
+          - all
+      dev_build:
+        description: Build an unsigned package with the isolated Dev config (arm64 only, no draft release)
+        required: true
+        default: false
+        type: boolean
+  push:
+    tags:
+      - 'v1.*'
+
+permissions:
+  contents: write
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - name: Validate build selection and prepare matrix
+        id: matrix
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          DRAFT_RELEASE: ${{ inputs.draft_release }}
+          PLATFORM_SCOPE: ${{ inputs.platform_scope }}
+          DEV_BUILD: ${{ inputs.dev_build }}
+        run: |
+          if [ "$DEV_BUILD" = "true" ] && { [ "$EVENT_NAME" != "workflow_dispatch" ] || [ "$DRAFT_RELEASE" != "false" ] || [ "$PLATFORM_SCOPE" != "macos_arm64_only" ]; }; then
+            echo "Dev builds require workflow_dispatch, draft_release=false, and platform_scope=macos_arm64_only." >&2
+            exit 1
+          fi
+
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          import os
+
+          targets = {
+              "macos-arm64": {
+                  "name": "macOS arm64",
+                  "runner": "macos-latest",
+                  "target": "aarch64-apple-darwin",
+              },
+              "macos-x64": {
+                  "name": "macOS x64",
+                  "runner": "macos-latest",
+                  "target": "x86_64-apple-darwin",
+              },
+              "windows-x64": {
+                  "name": "Windows x64",
+                  "runner": "windows-latest",
+                  "target": "x86_64-pc-windows-msvc",
+              },
+          }
+
+          event_name = os.environ["EVENT_NAME"]
+          platform_scope = os.environ.get("PLATFORM_SCOPE", "")
+          if event_name == "push" or platform_scope == "all":
+              selected = ["macos-arm64", "macos-x64", "windows-x64"]
+          elif platform_scope == "macos_only":
+              selected = ["macos-arm64", "macos-x64"]
+          elif platform_scope == "macos_arm64_only":
+              selected = ["macos-arm64"]
+          else:
+              raise SystemExit("Unsupported platform_scope; refusing to build.")
+
+          print("matrix=" + json.dumps({"include": [targets[key] for key in selected]}, separators=(",", ":")))
+          PY
+
+  desktop:
+    name: ${{ matrix.name }}
+    needs: prepare
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.prepare.outputs.matrix) }}
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.6.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Select matrix platform
+        id: platform-selection
+        shell: bash
+        if: >-
+          github.event_name == 'push' || inputs.platform_scope == 'all' ||
+          (inputs.platform_scope == 'macos_only' && contains(matrix.target, 'apple-darwin')) ||
+          (inputs.platform_scope == 'macos_arm64_only' && matrix.target == 'aarch64-apple-darwin')
+        run: echo "selected=true" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.platform-selection.outputs.selected == 'true'
+        with:
+          targets: ${{ matrix.target }}
+      - run: pnpm install --frozen-lockfile
+      - name: Validate build selection
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          DRAFT_RELEASE: ${{ inputs.draft_release }}
+          PLATFORM_SCOPE: ${{ inputs.platform_scope }}
+          DEV_BUILD: ${{ inputs.dev_build }}
+        run: |
+          if [ "$DEV_BUILD" = "true" ] && { [ "$EVENT_NAME" != "workflow_dispatch" ] || [ "$DRAFT_RELEASE" = "true" ] || [ "$PLATFORM_SCOPE" != "macos_arm64_only" ]; }; then
+            echo "Dev builds require workflow_dispatch, draft_release=false, and platform_scope=macos_arm64_only." >&2
+            exit 1
+          fi
+      - name: Check signing configuration
+        id: signing
+        if: steps.platform-selection.outputs.selected == 'true'
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          DRAFT_RELEASE: ${{ inputs.draft_release }}
+          DEV_BUILD: ${{ inputs.dev_build }}
+        run: |
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          elif [ "$GITHUB_EVENT_NAME" = "push" ] || { [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ "$DRAFT_RELEASE" = "true" ] && [ "$DEV_BUILD" != "true" ]; }; then
+            echo "TAURI_SIGNING_PRIVATE_KEY is required for tagged releases and draft releases." >&2
+            exit 1
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build unsigned Dev package
+        if: steps.platform-selection.outputs.selected == 'true' && github.event_name == 'workflow_dispatch' && inputs.dev_build
+        env:
+          VITE_APP_CHANNEL: dev
+          VITE_APP_COMMIT: ${{ github.sha }}
+        working-directory: apps/desktop
+        run: |
+          cargo install tauri-cli --locked
+          cargo tauri build --ci --target ${{ matrix.target }} --config tauri.dev.conf.json --features dev-build
+      - name: Upload unsigned Dev package
+        if: steps.platform-selection.outputs.selected == 'true' && github.event_name == 'workflow_dispatch' && inputs.dev_build
+        uses: actions/upload-artifact@v4
+        with:
+          name: sellyond-desktop-dev-${{ matrix.target }}
+          path: apps/desktop/target/${{ matrix.target }}/release/bundle/
+          if-no-files-found: error
+      - name: Build unsigned package check (no release)
+        if: steps.platform-selection.outputs.selected == 'true' && github.event_name == 'workflow_dispatch' && !inputs.draft_release && !inputs.dev_build
+        working-directory: apps/desktop
+        run: |
+          cargo install tauri-cli --locked
+          cargo tauri build --ci --target ${{ matrix.target }}
+      - name: Upload unsigned package check
+        if: steps.platform-selection.outputs.selected == 'true' && github.event_name == 'workflow_dispatch' && !inputs.draft_release && !inputs.dev_build
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-unsigned-${{ matrix.target }}
+          path: apps/desktop/target/${{ matrix.target }}/release/bundle/
+          if-no-files-found: error
+      - name: Build and create a draft release
+        if: steps.platform-selection.outputs.selected == 'true' && steps.signing.outputs.configured == 'true' && (github.event_name != 'workflow_dispatch' || inputs.draft_release)
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: apps/desktop
+          tagName: ${{ github.ref_type == 'tag' && github.ref_name || 'v__VERSION__' }}
+          releaseName: SellYond v__VERSION__
+          releaseDraft: true
+          releaseBody: Desktop package for SellYond v__VERSION__.
+          args: --target ${{ matrix.target }}

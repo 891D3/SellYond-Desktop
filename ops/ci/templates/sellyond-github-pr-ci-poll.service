@@ -1,0 +1,15 @@
+[Unit]
+Description=SellYond GitHub PR CI poller and disposable KVM executor
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/eric/workspace/SellYond
+Environment=HOME=/home/eric
+Environment=PATH=/home/eric/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/home/eric/workspace/SellYond/ops/ci/run-github-pr-ci-poll.sh
+SuccessExitStatus=75
+TimeoutStartSec=2h
+KillMode=control-group
+UMask=0077

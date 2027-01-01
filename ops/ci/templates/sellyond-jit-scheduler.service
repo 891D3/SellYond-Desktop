@@ -1,0 +1,32 @@
+[Unit]
+# 安装到 sellyond-runner 的 ~/.config/systemd/user/；不依赖 Mac 或 Orca。
+Description=SellYond autonomous serial LAN CI JIT scheduler
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/dev/kvm
+
+[Service]
+Type=oneshot
+WorkingDirectory=@BASE_DIR@
+Environment=BASE_DIR=@BASE_DIR@
+EnvironmentFile=@BASE_DIR@/local-test-database.env
+Environment=RUNNER_REPOSITORY=891D3/SellYond
+Environment=RUNNER_DEFAULT_BRANCH=main
+Environment=LAN_CI_TRUSTED_ACTOR=891D3
+Environment=GITHUB_TOKEN_FILE=@BASE_DIR@/github-token
+# 与 Dispatcher 共享专用 allowlist 子目录；不扩大 scheduler 状态目录之外的读写权限。
+Environment=LAN_CI_ALLOWLIST_FILE=@ALLOWLIST_DIR@/lan-ci-allowlist.txt
+Environment=VM_CPUS=4
+Environment=VM_MEMORY_MIB=5734
+Environment=VM_DISK_SIZE=16G
+Environment=VM_HOST_MEMORY_RESERVE_MIB=512
+Environment=VM_HOST_DISK_RESERVE_MIB=5120
+ExecStart=/bin/bash @REPO_ROOT@/ops/ci/run-lan-ci-scheduler.sh run
+TimeoutStartSec=infinity
+UMask=0077
+
+[Install]
+WantedBy=default.target
+
+# 退出 SSH 后仍运行需管理员一次性执行：loginctl enable-linger sellyond-runner。
+# 安装脚本不执行 sudo/loginctl；未配置 lingering 时只在用户登录后运行。

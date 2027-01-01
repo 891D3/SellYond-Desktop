@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="620" height="180" viewBox="0 0 620 180" fill="none" role="img" aria-labelledby="title desc">
+  <title id="title">SellYond — 汇流之 Y</title>
+  <desc id="desc">三条独立路径汇聚为 Y 型主干，代表多源信息进入同一工作空间。</desc>
+  <g stroke="#181818" stroke-width="13" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M39 48L85 88L130 48"/>
+    <path d="M39 130L85 88L130 130"/>
+    <path d="M85 88V145"/>
+  </g>
+  <circle cx="85" cy="88" r="8" fill="#FFFFFF" stroke="#181818" stroke-width="7"/>
+  <text x="176" y="111" fill="#181818" font-family="Arial, Helvetica, sans-serif" font-size="64" font-weight="650" letter-spacing="-2.6">SellYond</text>
+</svg>

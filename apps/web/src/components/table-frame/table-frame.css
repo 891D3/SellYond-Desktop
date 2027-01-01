@@ -1,0 +1,187 @@
+/* 表格框只负责卡片外观，横向滚动留在内部视口。 */
+.table-frame {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  position: relative;
+  container-type: inline-size;
+  container-name: table-frame;
+  overflow: clip;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--background);
+  isolation: isolate;
+}
+
+/* 表格尺寸、单层吸顶和两列冻结都由共享框架承载，页面只声明自身列宽和单元格内容。 */
+.table-frame[data-slot='table-frame'] { overflow: clip; border-radius: 10px; }
+.table-frame[data-slot='table-frame'] { --table-hover-bg: rgba(0, 0, 0, 0.015); }
+.dark .table-frame[data-slot='table-frame'] { --table-hover-bg: rgba(255, 255, 255, 0.03); }
+.table-frame table.ozon-products-table[data-slot='table'] { width: 100%; min-width: 1660px; table-layout: fixed; }
+.table-frame table.ozon-products-table [data-slot='table-header'] { position: static; }
+.table-frame table.ozon-products-table thead th {
+  position: sticky;
+  z-index: 21;
+  top: 0;
+  height: 40px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-subtle);
+}
+.table-frame table.ozon-products-table :is(.ozon-sticky-name, .ozon-sticky-code) {
+  position: sticky;
+  z-index: 22;
+  background: var(--background);
+}
+.table-frame table.ozon-products-table tbody td:is(.ozon-sticky-name, .ozon-sticky-code) { z-index: 10; }
+.table-frame table.ozon-products-table thead th:is(.ozon-sticky-name, .ozon-sticky-code) {
+  z-index: 22;
+  background: var(--surface-subtle);
+}
+.table-frame[data-slot='table-frame'] table[data-slot='table'] thead th {
+  position: sticky;
+  z-index: 21;
+  top: 0;
+  background: var(--surface-subtle);
+}
+.table-frame[data-slot='table-frame'] table[data-slot='table'] tbody td {
+  position: relative;
+  z-index: 1;
+  border-bottom: 1px solid var(--border);
+}
+.table-frame[data-slot='table-frame'] table[data-slot='table'] tbody tr:last-child > td { border-bottom: 1px solid var(--border); }
+.table-frame[data-slot='table-frame'][data-has-pagination-footer='true'] table[data-slot='table'] tbody tr:last-child > td { border-bottom: 0; }
+/* 冻结列也使用整行 hover token，避免白色固定背景切断横向灰带。 */
+.table-frame[data-slot='table-frame'] table[data-slot='table'] tbody tr:not([data-state='selected']):hover {
+  background-color: var(--table-hover-bg);
+}
+.table-frame[data-slot='table-frame'] table[data-slot='table'] tbody tr:not([data-state='selected']):hover > td {
+  background-color: var(--table-hover-bg);
+}
+.table-frame[data-slot='table-frame'] table[data-slot='table'] tbody td[data-frozen-column],
+.table-frame[data-slot='table-frame'] table[data-slot='table'] tbody td[data-frozen-first],
+.table-frame[data-slot='table-frame'] table[data-slot='table'] tbody td[data-frozen-last] { background: var(--background); }
+.table-frame[data-slot='table-frame'] table[data-slot='table'] tbody tr[data-state='selected'],
+.table-frame[data-slot='table-frame'] table[data-slot='table'] tbody tr[data-state='selected']:hover { background: transparent; box-shadow: none; }
+.table-frame[data-slot='table-frame'] table[data-slot='table'] tbody tr[data-state='selected'] > td { background: var(--background); box-shadow: none; }
+.table-frame[data-slot='table-frame'] table[data-slot='table'] tbody tr[data-row-kind='group'] td { z-index: 2; }
+.table-frame[data-slot='table-frame'] table[data-slot='table'] tbody tr[data-row-kind='group'] td[data-frozen-first] { z-index: 3; }
+.table-frame[data-slot='table-frame'] table[data-slot='table'] tbody tr[data-row-kind='group']:not([data-state='selected']) > td[data-frozen-column],
+.table-frame[data-slot='table-frame'] table[data-slot='table'] tbody tr[data-row-kind='group']:not([data-state='selected']) > td[data-frozen-first],
+.table-frame[data-slot='table-frame'] table[data-slot='table'] tbody tr[data-row-kind='group']:not([data-state='selected']) > td[data-frozen-last] { background-color: inherit; }
+.table-frame[data-slot='table-frame'] table[data-slot='table'] tbody tr[data-row-kind='group']:not([data-state='selected']):hover > td { background-color: var(--table-hover-bg); }
+.table-frame[data-slot='table-frame'] table[data-slot='table'] :is([data-frozen-column='0'], [data-frozen-first]) {
+  position: sticky;
+  background: var(--background);
+  left: 0;
+  z-index: 12;
+}
+.table-frame[data-slot='table-frame'] table[data-slot='table'] :is([data-frozen-column='1'], [data-frozen-last]:not([data-frozen-first]):not([data-frozen-column='0'])) {
+  position: sticky;
+  left: var(--table-frozen-second-left, 0px);
+  z-index: 11;
+  background: var(--background);
+}
+.table-frame[data-slot='table-frame'] table[data-slot='table'] tbody tr:not([data-state='selected']):hover > td:is([data-frozen-column], [data-frozen-first], [data-frozen-last]) {
+  background-color: var(--table-hover-bg);
+}
+.table-frame[data-slot='table-frame'] table[data-slot='table'] tbody tr[data-row-kind='group'] > td { background: inherit; }
+.table-frame[data-slot='table-frame'] table[data-slot='table'] tbody tr[data-state='selected'] > td { background: var(--background); box-shadow: none; }
+.table-frame[data-slot='table-frame'] table[data-slot='table'] thead th[data-frozen-column],
+.table-frame[data-slot='table-frame'] table[data-slot='table'] thead th[data-frozen-first],
+.table-frame[data-slot='table-frame'] table[data-slot='table'] thead th[data-frozen-last]:not([data-frozen-first]):not([data-frozen-column='0']) {
+  z-index: 23;
+  background: var(--surface-subtle);
+}
+[data-slot='table-scroll'] {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: clip;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: none;
+}
+
+[data-slot='table-scroll']::-webkit-scrollbar,
+[data-slot='table-scroll']::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+[data-slot='table-scroll']:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+[data-slot='table-scroll'] :is(button, a, input, select, [tabindex]) { scroll-margin-top: 104px; }
+.table-frame [data-column-role='actions'] { text-align: center; }
+.table-frame thead [data-column-role='actions'] { text-align: center; }
+.table-frame [data-column-role='actions'] .ozon-action-cell { width: 100%; justify-content: center; }
+.table-frame [data-column-role='numeric'] .ozon-metric-cell { width: 100%; justify-content: flex-end; }
+.table-frame[data-x-scrolled='true'] [data-frozen-last='true']::after {
+  position: absolute;
+  z-index: 24;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--border);
+  content: '';
+  pointer-events: none;
+}
+
+/* 分组行跨列时仅保留选择列基准宽度，并允许分组内容收缩到冻结头区域。 */
+.table-frame table[data-slot='table'] tbody tr[data-row-kind='group'] > td[data-column-key='select'] {
+  width: 40px;
+  min-width: 40px;
+  max-width: 40px;
+}
+.table-frame table[data-slot='table'] tbody tr[data-row-kind='group'] .order-group-content {
+  width: 100%;
+  min-width: 0;
+}
+.table-frame table[data-slot='table'] tbody tr[data-row-kind='group'] .order-group-frozen-info {
+  min-width: 0;
+}
+@media (max-width: 850px) {
+  [data-slot='table-scroll'] :is(button, a, input, select, [tabindex]) { scroll-margin-top: 100px; }
+}
+
+.table-frame-footer {
+  position: sticky;
+  z-index: 30;
+  bottom: 0;
+  box-sizing: border-box;
+  width: 100%;
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 9px 9px;
+  background: var(--surface-subtle);
+}
+
+.table-frame-footer-proxy {
+  box-sizing: border-box;
+  width: 100%;
+}
+.table-frame-footer-proxy [data-slot='hscroll-proxy'] { position: static; width: 100%; }
+.table-frame-footer-empty { display: none; border: 0; height: 0; }
+
+.table-frame-footer [data-slot='hscroll-proxy'] {
+  position: static;
+  width: 100%;
+}
+
+.table-frame[data-slot='table-frame'] .table-frame-footer [data-slot='pagination-bar'] {
+  position: static;
+  min-height: 48px;
+  border-top: 0;
+}
+
+.table-frame-footer .sticky-list-footer,
+.table-frame-footer .sticky-list-footer [data-slot='pagination-bar'] {
+  position: static;
+  bottom: auto;
+  z-index: auto;
+  width: 100%;
+  background: var(--surface-subtle);
+  border-top: 0;
+}
+
+.table-frame-scroll-thumb { border-radius: 9999px; }

@@ -1,0 +1,56 @@
+/* 业务参数页面只定义内容布局，控件本身继续采用 COSS 默认视觉。 */
+/* 编码配置页按原型铺满工作区；通用设置卡片的窄宽度不适合三列规则展示。 */
+.business-parameters-page { display: grid; width: 100%; max-width: none; gap: 1rem; }
+.business-parameters-toolbar { display: flex; min-width: 0; align-items: center; justify-content: flex-end; gap: 1rem; }
+.business-parameters-card { min-width: 0; }
+.business-parameters-panel { display: grid; gap: 1.25rem; }
+.business-code-row { display: grid; grid-template-columns: minmax(9rem, 0.8fr) minmax(24rem, 2.4fr) minmax(12rem, 1fr); grid-template-rows: repeat(3, auto); gap: 1.25rem; align-items: center; }
+.business-code-row-separated { border-top: 1px solid var(--border); padding-top: 1.25rem; }
+.business-code-detail { display: grid; grid-row: span 3; grid-template-rows: subgrid; min-width: 0; gap: 0.5rem; }
+.business-code-detail-title { color: var(--muted-foreground); font-size: 0.875rem; font-weight: 400; }
+.business-code-detail-content { display: flex; min-height: 2.5rem; align-items: center; min-width: 0; }
+/* 内容列里的纯文本说明（如「序号规则」）与同行 code 内容同规格：对齐 0.875rem（见下方 code 规则）。 */
+.business-code-detail-content > span { font-size: 0.875rem; }
+.business-code-detail-title, .business-code-detail-content, .business-code-note { align-self: center; }
+.business-parameters-card #business-code-title, .business-sku-section h2 { border-inline-start: 2px solid var(--foreground); padding-inline-start: 0.625rem; }
+.business-code-detail-content > code, .business-sku-examples code { overflow-wrap: anywhere; font-family: var(--font-mono); font-size: 0.875rem; }
+.business-code-note { border-inline-start: 1px solid var(--border); color: var(--muted-foreground); font-size: 0.75rem; line-height: 1.5; padding-inline-start: 0.5rem; }
+/* 说明文字可能折行，按行顶对齐，保证商品/供应商各列说明的上沿一致。 */
+.business-code-detail .business-code-note { margin: 0; align-self: start; }
+.business-prefix-input { width: calc(10ch + 1.5rem); max-width: 100%; font-family: var(--font-mono); text-transform: uppercase; }
+.business-code-structure { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.business-code-segment { display: inline-flex; align-items: center; gap: 0.375rem; white-space: nowrap; }
+.business-code-segment code { font-family: var(--font-mono); font-size: 0.875rem; }
+.business-sku-section { display: grid; gap: 0.75rem; border-top: 1px solid var(--border); padding-top: 1.25rem; }
+/* 标题与说明的间距对齐 COSS CardHeader（gap-1.5 = 0.375rem）；标题下方到内容行保持 0.75rem。 */
+.business-sku-section { gap: 0.375rem; }
+.business-sku-section > .business-code-row { margin-top: 0.375rem; }
+/* SKU 标题对齐同页 CardTitle 默认样式（card.tsx：font-semibold text-lg leading-none）：
+   字号 1.125rem、行高 1；--font-heading 与正文同为 Onest，无需另设字族。 */
+.business-sku-section h2 { margin: 0; font-size: 1.125rem; font-weight: 600; line-height: 1; }
+.business-sku-section > .business-code-note { margin: 0; }
+.business-sku-row { grid-template-columns: minmax(28rem, 2.4fr) minmax(14rem, 1.2fr) minmax(15rem, 1fr); }
+.business-sku-row .business-code-structure, .business-sku-row .business-code-segment { flex-wrap: nowrap; white-space: nowrap; }
+.business-sku-examples { display: grid; gap: 0.25rem; }
+.business-future-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+.business-future-panel { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }
+.business-future-panel section { display: grid; justify-items: start; gap: 0.5rem; }
+.business-future-panel p { margin: 0; }
+.business-parameters-load-error { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
+.business-parameters-load-error p { margin: 0; }
+
+@media (max-width: 1100px) {
+  .business-code-row, .business-sku-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .business-code-row, .business-sku-row { grid-template-rows: none; }
+  .business-code-detail { grid-row: auto; grid-template-rows: none; }
+  .business-code-row > :nth-child(2), .business-sku-row > :first-child { grid-column: 1 / -1; }
+  .business-sku-row .business-code-structure, .business-sku-row .business-code-segment { flex-wrap: wrap; white-space: normal; }
+}
+
+@media (max-width: 600px) {
+  .business-parameters-toolbar { flex-wrap: wrap; }
+  .business-code-row, .business-sku-row, .business-future-panel { grid-template-columns: minmax(0, 1fr); }
+  .business-code-row, .business-sku-row { grid-template-rows: none; }
+  .business-code-row > *, .business-sku-row > * { grid-column: auto; }
+  .business-code-structure { align-items: flex-start; }
+}

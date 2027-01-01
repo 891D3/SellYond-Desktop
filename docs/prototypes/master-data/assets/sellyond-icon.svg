@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 48 48" fill="none">
+  <defs>
+    <linearGradient id="sellYondBolt" x1="3" y1="8" x2="46" y2="36" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#A824FF"/>
+      <stop offset="1" stop-color="#3D8BFF"/>
+    </linearGradient>
+  </defs>
+  <path d="M15.1 1H47L32.4 17.6H46L21.9 47 23.1 28.7H5.2L16.8 16.1H8.2L15.1 1Z" transform="translate(-2.1 0)" fill="url(#sellYondBolt)"/>
+</svg>

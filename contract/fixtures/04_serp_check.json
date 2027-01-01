@@ -1,0 +1,35 @@
+{
+  "idempotency_key": "serp_01JGB9X2M4K8P_6252120265_0",
+  "schema_version": "1.0.0",
+  "job_id": "job_serp_991",
+  "target_sku": "6252120265",
+  "query_raw": "шапка женская зимняя ангора",
+  "region": "Москва",
+  "platform": "main",
+  "checked_at": "2026-12-27T03:03:10Z",
+  "own_result": {
+    "found_in_top_n": true,
+    "rank_pos": 14,
+    "has_warning": false,
+    "warning_text": null,
+    "relevance_score": 0.87,
+    "ad_status": "未推广",
+    "cpc_bid_cny": null,
+    "price_cny": 89.0,
+    "rating": 4.9,
+    "review_count": 32
+  },
+  "competitors_top10": [
+    {
+      "rank_pos": 1,
+      "sku": "1482901122",
+      "seller_name": "ExampleStore",
+      "ad_status": "推广中",
+      "cpc_bid_cny": 1.25,
+      "relevance_score": 0.94,
+      "price_cny": 95.0,
+      "rating": 4.9,
+      "review_count": 208
+    }
+  ]
+}
