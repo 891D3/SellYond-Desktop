@@ -2,7 +2,66 @@ import { desktopAssetUrl, invoke, isDesktopRuntime } from './ipc-client'
 import { sortProcurementOrdersByDate } from '../features/procurement-orders/procurement-date.js'
 
 type JsonObject = Record<string, unknown>
-type LocalStore = { id: string; name: string; clientId: string; clientSecretMasked: string; environment: string }
+type SyncSourceState = {
+  source: string
+  status: string
+  startedAt?: string | null
+  finishedAt?: string | null
+  lastSuccessAt?: string | null
+  errorCode?: string | null
+}
+type LocalStore = {
+  id: string
+  name: string
+  clientId: string
+  clientSecretMasked: string
+  environment: string
+  lastSyncedAt?: string | null
+  lastSyncStatus?: string | null
+  lastSyncSource?: string | null
+  lastSyncStartedAt?: string | null
+  lastSyncFinishedAt?: string | null
+  lastSyncErrorCode?: string | null
+  syncStates?: SyncSourceState[]
+}
+
+/** 根据页面关心的 sync source 选择最准确的状态与时间；若无分源记录则兼容旧字段。 */
+function resolveStoreSync(store: LocalStore, preferredSources: readonly string[]) {
+  const states = Array.isArray(store.syncStates) ? store.syncStates.filter((item) => preferredSources.includes(item.source)) : []
+  if (states.length === 0) {
+    return {
+      lastSyncStatus: store.lastSyncStatus ?? null,
+      lastSyncedAt: store.lastSyncedAt ?? null,
+      lastSyncSource: store.lastSyncSource ?? null,
+      lastSyncStartedAt: store.lastSyncStartedAt ?? null,
+      lastSyncFinishedAt: store.lastSyncFinishedAt ?? null,
+      lastSyncErrorCode: store.lastSyncErrorCode ?? null,
+    }
+  }
+  const sorted = [...states].sort((left, right) => {
+    const runningDiff = (left.status === 'running' ? 0 : 1) - (right.status === 'running' ? 0 : 1)
+    if (runningDiff !== 0) return runningDiff
+    const leftTime = [left.finishedAt ?? '', left.startedAt ?? ''].sort().at(-1) ?? ''
+    const rightTime = [right.finishedAt ?? '', right.startedAt ?? ''].sort().at(-1) ?? ''
+    return rightTime.localeCompare(leftTime)
+  })
+  const selected = sorted[0]!
+  return {
+    lastSyncStatus: selected.status,
+    lastSyncedAt: selected.lastSuccessAt ?? null,
+    lastSyncSource: selected.source,
+    lastSyncStartedAt: selected.startedAt ?? null,
+    lastSyncFinishedAt: selected.finishedAt ?? null,
+    lastSyncErrorCode: selected.errorCode ?? null,
+  }
+}
+
+/** 读取本机返回的真实总数；仅在旧预览 mock 缺失该字段时回退到当前数组长度。 */
+function readTotalCount(result: JsonObject, fallbackLength: number): number {
+  if (typeof result.totalCount === 'number' && Number.isFinite(result.totalCount)) return Math.max(0, result.totalCount)
+  if (typeof result.total === 'number' && Number.isFinite(result.total)) return Math.max(0, result.total)
+  return fallbackLength
+}
 
 /** JSON 响应统一由本地桥接创建，避免任何浏览器或桌面 WebView 请求到远程 API。 */
 function response(value: unknown, status = 200): Response {
@@ -56,23 +115,31 @@ async function localApi(url: URL, init?: RequestInit): Promise<Response> {
   const method = (init?.method ?? 'GET').toUpperCase()
   const query = url.searchParams
   const configuredStores = await stores()
-  const webStores = configuredStores.map((store) => ({
-    id: store.id,
-    accountName: store.name,
-    name: store.name,
-    credentialsConfigured: isDesktopRuntime(),
-    latestRunId: null,
-    lastSyncRunId: null,
-    lastSyncStatus: (store as JsonObject).lastSyncStatus ?? null,
-    lastSyncedAt: (store as JsonObject).lastSyncedAt ?? null,
-    lastSyncItemCount: 0,
-    latestRun: null,
-    autoSyncEnabled: false,
-    globalAutoSyncEnabled: false,
-    orgAutoSyncEnabled: false,
-    effectiveAutoSyncEnabled: false,
-    canManageAutoSync: false,
-  }))
+  const isOrdersStoreList = path === '/api/ozon/orders/stores'
+  const webStores = configuredStores.map((store) => {
+    const sync = resolveStoreSync(store, isOrdersStoreList ? ['ozon_orders', 'ozon'] : ['ozon_products', 'ozon'])
+    return {
+      id: store.id,
+      accountName: store.name,
+      name: store.name,
+      credentialsConfigured: isDesktopRuntime(),
+      latestRunId: null,
+      lastSyncRunId: null,
+      lastSyncStatus: sync.lastSyncStatus,
+      lastSyncedAt: sync.lastSyncedAt,
+      lastSyncSource: sync.lastSyncSource,
+      lastSyncStartedAt: sync.lastSyncStartedAt,
+      lastSyncFinishedAt: sync.lastSyncFinishedAt,
+      lastSyncErrorCode: sync.lastSyncErrorCode,
+      lastSyncItemCount: 0,
+      latestRun: null,
+      autoSyncEnabled: false,
+      globalAutoSyncEnabled: false,
+      orgAutoSyncEnabled: false,
+      effectiveAutoSyncEnabled: false,
+      canManageAutoSync: false,
+    }
+  })
 
   if (/^\/api\/ozon\/(orders\/stores|stores|keyword-analysis\/stores)$/.test(path)) return response({ stores: webStores })
 
@@ -91,10 +158,14 @@ async function localApi(url: URL, init?: RequestInit): Promise<Response> {
 
   const orderList = path.match(/^\/api\/ozon\/stores\/([^/]+)\/orders$/)
   if (orderList && method === 'GET') {
-    const result = await command<{ items: JsonObject[] }>('ozon_orders_list', { status: query.get('status') || null, offset: Number(query.get('cursor') ?? 0), limit: Number(query.get('limit') ?? 50) }, { items: [] })
+    const offset = Math.max(0, Number(query.get('cursor') ?? 0) || 0)
+    const limit = Math.max(1, Number(query.get('limit') ?? 50) || 50)
+    const result = await command<{ items: JsonObject[]; totalCount?: number; total?: number }>('ozon_orders_list', { status: query.get('status') || null, offset, limit }, { items: [], totalCount: 0 })
     const counts = await command<JsonObject>('ozon_order_status_counts', undefined, {})
     const orders = result.items.map((item) => orderForWeb(item))
-    return response({ orders, counts, totalCount: orders.length, nextCursor: null })
+    const totalCount = readTotalCount(result as JsonObject, orders.length)
+    const nextCursor = orders.length > 0 && offset + orders.length < totalCount ? String(offset + orders.length) : null
+    return response({ orders, counts, totalCount, nextCursor })
   }
   const orderDetail = path.match(/^\/api\/ozon\/stores\/[^/]+\/orders\/([^/]+)$/)
   if (orderDetail && method === 'GET') {
@@ -113,13 +184,21 @@ async function localApi(url: URL, init?: RequestInit): Promise<Response> {
 
   const productList = path.match(/^\/api\/ozon\/stores\/[^/]+\/products$/)
   if (productList && method === 'GET') {
-    const result = await command<{ items: JsonObject[] }>('online_products_list', { status: query.get('status') || null, search: query.get('q') ?? '', offset: Number(query.get('cursor') ?? 0), limit: Number(query.get('limit') ?? 50) }, { items: [] })
+    const offset = Math.max(0, Number(query.get('cursor') ?? 0) || 0)
+    const limit = Math.max(1, Number(query.get('limit') ?? 50) || 50)
+    const mappingStatus = query.get('mappingStatus')
+    const result = await command<{ items: JsonObject[]; totalCount?: number; total?: number; linkedSkuCount?: number }>('online_products_list', { status: query.get('status') || null, search: query.get('q') ?? '', mappingStatus: mappingStatus === 'linked' || mappingStatus === 'unlinked' ? mappingStatus : null, offset, limit }, { items: [], totalCount: 0, linkedSkuCount: 0 })
     const mappingResult = await command<{ items: JsonObject[] }>('sku_mappings_list', { skuId: null }, { items: [] })
     const products = result.items.map((item) => {
       const mapping = mappingResult.items.find((entry) => entry.externalSku === item.productId || entry.externalSku === item.offerId)
       return productForWeb(item, mapping)
     })
-    return response({ products, nextCursor: null, totalCount: products.length, linkedSkuCount: products.filter((product) => product.linkedSku).length })
+    const totalCount = readTotalCount(result as JsonObject, products.length)
+    const linkedSkuCount = typeof result.linkedSkuCount === 'number' && Number.isFinite(result.linkedSkuCount)
+      ? Math.max(0, result.linkedSkuCount)
+      : products.filter((product) => product.linkedSku).length
+    const nextCursor = products.length > 0 && offset + products.length < totalCount ? String(offset + products.length) : null
+    return response({ products, nextCursor, totalCount, linkedSkuCount })
   }
   if (/^\/api\/ozon\/stores\/[^/]+\/products\/[^/]+\/mapping$/.test(path)) {
     const mappingPath = path.match(/^\/api\/ozon\/stores\/([^/]+)\/products\/([^/]+)\/mapping$/)
@@ -149,8 +228,16 @@ async function localApi(url: URL, init?: RequestInit): Promise<Response> {
   if (/^\/api\/organizations\/[^/]+\/suppliers$/.test(path)) {
     if (method === 'GET') {
       const result = await command<{ items: JsonObject[] }>('suppliers_list', undefined, { items: [] })
-      const suppliers = result.items.map((item) => ({ id: String(item.id), supplier_code: String(item.supplier_code ?? ''), name: String(item.name), status: item.status === 'inactive' ? 'archived' : 'active', source_platform: item.source_platform == null ? null : String(item.source_platform), source_url: item.source_url == null ? null : String(item.source_url), invoice_tax_rate_percent: item.invoice_tax_rate_percent == null ? null : String(item.invoice_tax_rate_percent), lead_time_min_days: typeof item.lead_time_min_days === 'number' ? item.lead_time_min_days : null, lead_time_max_days: typeof item.lead_time_max_days === 'number' ? item.lead_time_max_days : null, linked_products: Array.isArray(item.linked_products) ? item.linked_products.map(String) : [], linked_product_count: Number(item.linked_product_count ?? 0), linked_sku_count: Number(item.linked_sku_count ?? 0), created_at: String(item.created_at ?? ''), updated_at: String(item.updated_at ?? ''), last_actor_type: item.last_actor_type === 'integration' ? 'integration' : item.last_actor_type === 'system' ? 'system' : item.last_actor_type === 'unknown' ? 'unknown' : 'user', last_actor_name: String(item.last_actor_name ?? '') }))
-      return response({ suppliers, pagination: { page: Number(query.get('page') ?? 1), pageSize: Number(query.get('pageSize') ?? 20), total: suppliers.length, skuTotal: 0 } })
+      const search = (query.get('q') ?? '').trim().toLocaleLowerCase()
+      const allSuppliers = result.items.map((item) => ({ id: String(item.id), supplier_code: String(item.supplier_code ?? ''), name: String(item.name), status: item.status === 'inactive' ? 'archived' : 'active', source_platform: item.source_platform == null ? null : String(item.source_platform), source_url: item.source_url == null ? null : String(item.source_url), invoice_tax_rate_percent: item.invoice_tax_rate_percent == null ? null : String(item.invoice_tax_rate_percent), lead_time_min_days: typeof item.lead_time_min_days === 'number' ? item.lead_time_min_days : null, lead_time_max_days: typeof item.lead_time_max_days === 'number' ? item.lead_time_max_days : null, linked_products: Array.isArray(item.linked_products) ? item.linked_products.map(String) : [], linked_product_count: Number(item.linked_product_count ?? 0), linked_sku_count: Number(item.linked_sku_count ?? 0), created_at: String(item.created_at ?? ''), updated_at: String(item.updated_at ?? ''), last_actor_type: item.last_actor_type === 'integration' ? 'integration' : item.last_actor_type === 'system' ? 'system' : item.last_actor_type === 'unknown' ? 'unknown' : 'user', last_actor_name: String(item.last_actor_name ?? '') }))
+      const filteredSuppliers = search
+        ? allSuppliers.filter((item) => item.name.toLocaleLowerCase().includes(search) || item.supplier_code.toLocaleLowerCase().includes(search))
+        : allSuppliers
+      const pageSize = Math.max(1, Math.min(200, Number(query.get('pageSize') ?? 20) || 20))
+      const totalPages = Math.max(1, Math.ceil(filteredSuppliers.length / pageSize))
+      const page = Math.max(1, Math.min(totalPages, Number(query.get('page') ?? 1) || 1))
+      const suppliers = filteredSuppliers.slice((page - 1) * pageSize, page * pageSize)
+      return response({ suppliers, pagination: { page, pageSize, total: filteredSuppliers.length, skuTotal: 0 } })
     }
     if (!isDesktopRuntime()) return readOnly()
     const input = await bodyObject(init)
@@ -217,13 +304,19 @@ async function localApi(url: URL, init?: RequestInit): Promise<Response> {
   if (/^\/api\/organizations\/[^/]+\/procurement\/orders$/.test(path) && method === 'GET') {
     const result = await command<{ items: JsonObject[] }>('procurement_documents_list', { search: query.get('q') ?? '' }, { items: [] })
     const sortedOrders = sortProcurementOrdersByDate(result.items)
-    const lines = sortedOrders.flatMap(procurementLinesForWeb)
-    const orderCodes = [...new Set(lines.map((line) => String(line.orderCode ?? '')).filter(Boolean))]
-    const statusByOrder = new Map(lines.map((line) => [String(line.orderCode ?? ''), String(line.lifecycleStatus ?? line.orderStatus ?? '')]))
+    const allLines = sortedOrders.flatMap(procurementLinesForWeb)
+    const orderCodes = [...new Set(allLines.map((line) => String(line.orderCode ?? '')).filter(Boolean))]
+    const orderRankByCode = new Map(orderCodes.map((code, index) => [code, index + 1]))
+    const statusByOrder = new Map(allLines.map((line) => [String(line.orderCode ?? ''), String(line.lifecycleStatus ?? line.orderStatus ?? '')]))
     const successfulOrders = [...statusByOrder.values()].filter((status) => status === 'successful').length
     const closedOrders = [...statusByOrder.values()].filter((status) => status === 'closed').length
+    const pageSize = Math.max(1, Math.min(200, Number(query.get('pageSize') ?? 50) || 50))
+    const totalPages = Math.max(1, Math.ceil(allLines.length / pageSize))
+    const page = Math.max(1, Math.min(totalPages, Number(query.get('page') ?? 1) || 1))
+    const lines = allLines.slice((page - 1) * pageSize, page * pageSize)
+    const pageOrderRanks = [...new Set(lines.map((line) => orderRankByCode.get(String(line.orderCode ?? ''))).filter((rank): rank is number => typeof rank === 'number'))].sort((left, right) => left - right)
     const latestImportAt = result.items.map((item) => String(item.updatedAt ?? '')).filter(Boolean).sort().at(-1) ?? null
-    return response({ filter: query.get('filter') ?? 'all', counts: { all: lines.length, unclassified: lines.length, unclassifiedOrders: statusByOrder.size, pendingSku: 0, awaitingReceipt: 0, giftConsumable: 0, personalUse: 0, received: 0, successful: successfulOrders, closed: closedOrders }, pagination: { page: Number(query.get('page') ?? 1), pageSize: Number(query.get('pageSize') ?? 50), totalCount: lines.length, totalPages: 1 }, orderSummary: { totalOrders: orderCodes.length, pageOrderRanks: orderCodes.map((_, index) => index + 1), latestImportAt }, sourcePlatforms: ['1688'], lines })
+    return response({ filter: query.get('filter') ?? 'all', counts: { all: allLines.length, unclassified: allLines.length, unclassifiedOrders: statusByOrder.size, pendingSku: 0, awaitingReceipt: 0, giftConsumable: 0, personalUse: 0, received: 0, successful: successfulOrders, closed: closedOrders }, pagination: { page, pageSize, totalCount: allLines.length, totalPages }, orderSummary: { totalOrders: orderCodes.length, pageOrderRanks, latestImportAt }, sourcePlatforms: ['1688'], lines })
   }
   const procurementDocument = path.match(/^\/api\/organizations\/[^/]+\/procurement\/orders\/([^/]+)$/)
   if (procurementDocument && method === 'GET') {
