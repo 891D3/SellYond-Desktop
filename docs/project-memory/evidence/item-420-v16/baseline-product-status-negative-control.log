@@ -1,0 +1,34 @@
+   Compiling sellyond-desktop v1.0.0 (/home/developer/orca/workspaces/SellYond/v16-filter-fixes-baseline-44c69b0/apps/desktop)
+warning: unused import: `rusqlite::OptionalExtension`
+  --> src/lib.rs:15:5
+   |
+15 | use rusqlite::OptionalExtension;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `sellyond-desktop` (lib test) generated 1 warning (1 duplicate)
+warning: `sellyond-desktop` (lib) generated 1 warning (run `cargo fix --lib -p sellyond-desktop` to apply 1 suggestion)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.50s
+     Running unittests src/lib.rs (/home/developer/orca/workspaces/SellYond/v16-filter-fixes/apps/desktop/target/debug/build/sellyond-desktop/c62ccf5a2727986f/out/sellyond_desktop_lib-c62ccf5a2727986f)
+
+running 1 test
+test business::tests::online_products_pagination_returns_real_total_and_linked_counts ... FAILED
+
+failures:
+
+---- business::tests::online_products_pagination_returns_real_total_and_linked_counts stdout ----
+
+thread 'business::tests::online_products_pagination_returns_real_total_and_linked_counts' (115254) panicked at src/business.rs:1167:9:
+assertion `left == right` failed: UI 归档状态要命中数据库 off_sale 行
+  left: Number(0)
+ right: 5
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    business::tests::online_products_pagination_returns_real_total_and_linked_counts
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 75 filtered out; finished in 0.05s
+
+error: test failed, to rerun pass `--lib`

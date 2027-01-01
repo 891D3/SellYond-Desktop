@@ -377,9 +377,10 @@
   align-items: center;
   flex-direction: row;
   gap: 6px;
-  background: inherit;
+  background-color: transparent;
 }
 
+/* 冻结信息只固定位置，不铺自身底色；TableFrame 的组行 hover 背景要连续覆盖整个横向滚动区。 */
 .procurement-orders-page .order-group-frozen-info {
   position: sticky;
   z-index: 3;
@@ -391,7 +392,7 @@
   align-items: center;
   gap: 6px;
   overflow: hidden;
-  background: inherit;
+  background-color: transparent;
   border: 0;
   box-shadow: none;
   white-space: nowrap;
@@ -402,6 +403,8 @@
 .procurement-orders-page .order-group-secondary-row { min-width: 0; min-height: 24px; }
 
 .procurement-orders-page .order-group-actions {
+  flex: 0 0 auto;
+  margin-inline-start: auto;
   gap: 4px;
 }
 
@@ -428,12 +431,13 @@
 }
 
 .procurement-orders-page .order-group-supplier {
-  flex: 1 1 160px;
+  flex: 0 1 auto;
+  margin-inline-start: auto;
   min-width: 0;
   max-width: min(28vw, 360px);
   overflow: hidden;
   font-size: 12px;
-  text-align: left;
+  text-align: right;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
