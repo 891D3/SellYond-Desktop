@@ -16,7 +16,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { toastManager } from '@/components/ui/toast'
 import { TableFrame } from '@/components/table-frame/table-frame'
 import { createClientId } from '@/lib/client-id'
-import { invoke, isDesktopMode, isDesktopRuntime } from '@/lib/ipc-client'
+import { invoke, isDesktopMode, isDesktopRuntime, listenDesktopEvent } from '@/lib/ipc-client'
 import { StickyTableHorizontalProxy } from '../ozon-shared/sticky-table-horizontal-proxy'
 import '../ozon-shared/ozon-pages.css'
 import './ozon-online-products.css'
@@ -28,6 +28,10 @@ type Store = {
   lastSyncRunId: string | null
   lastSyncStatus: 'running' | 'succeeded' | 'partial' | 'failed' | null
   lastSyncedAt: string | null
+  lastSyncSource?: string | null
+  lastSyncStartedAt?: string | null
+  lastSyncFinishedAt?: string | null
+  lastSyncErrorCode?: string | null
   lastSyncItemCount: number | null
 }
 
@@ -534,17 +538,17 @@ export function OzonOnlineProductsFeature({ organizationId, onOpenDesktopSetting
   const [galleryIndex, setGalleryIndex] = useState(0)
   const store = stores.find((item) => item.id === storeId) ?? stores[0] ?? null
 
-  const loadStores = useCallback(async () => {
-    setLoading(true)
+  const loadStores = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true)
     try {
       const result = await api<{ stores: Store[] }>(`/api/ozon/stores?organizationId=${encodeURIComponent(organizationId)}`)
       setStores(result.stores)
       setStoresLoadFailed(false)
       setStoreId((current) => result.stores.some((item) => item.id === current) ? current : result.stores[0]?.id ?? '')
     } catch {
-      setStoresLoadFailed(true)
+      if (!silent) setStoresLoadFailed(true)
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
   }, [organizationId])
 
@@ -592,6 +596,42 @@ export function OzonOnlineProductsFeature({ organizationId, onOpenDesktopSetting
   useEffect(() => { void loadStores() }, [loadStores])
   useEffect(() => { setCursor(null); setStatus('on_sale'); setMappingStatus('all'); setSearch('') }, [storeId])
   useEffect(() => { void loadProducts(storeId, cursor) }, [loadProducts, storeId, cursor])
+
+  // 桌面端监听后台/手动同步事件，避免同步结束后页面仍停留在旧的「进行中」快照。
+  useEffect(() => {
+    if (!isDesktopRuntime()) return
+    let active = true
+    const cleanups: Array<() => void> = []
+    const refreshAfterSync = () => {
+      if (!active) return
+      void loadStores(true)
+      if (storeId) void loadProducts(storeId, cursor)
+    }
+    void Promise.all([
+      listenDesktopEvent('sync-started', () => { if (active) void loadStores(true) }),
+      listenDesktopEvent('sync-completed', refreshAfterSync),
+      listenDesktopEvent('sync-failed', refreshAfterSync),
+    ]).then((unlisteners) => {
+      if (!active) { unlisteners.forEach((unlisten) => unlisten()); return }
+      cleanups.push(...unlisteners)
+    })
+    return () => { active = false; cleanups.forEach((unlisten) => unlisten()) }
+  }, [cursor, loadProducts, loadStores, storeId])
+
+  // 当持久化状态仍为 running 且没有前端 run 句柄时，定时刷新门店与商品避免界面冻结。
+  const storeSyncStatus = store?.lastSyncStatus ?? null
+  const prevStoreSyncStatusRef = useRef<Store['lastSyncStatus']>(null)
+  useEffect(() => {
+    if (prevStoreSyncStatusRef.current === 'running' && storeSyncStatus !== 'running' && storeId) {
+      void loadProducts(storeId, cursor)
+    }
+    prevStoreSyncStatusRef.current = storeSyncStatus
+  }, [cursor, loadProducts, storeId, storeSyncStatus])
+  useEffect(() => {
+    if (!isDesktopRuntime() || storeSyncStatus !== 'running' || run?.status === 'running') return
+    const timer = window.setInterval(() => { void loadStores(true) }, 5_000)
+    return () => window.clearInterval(timer)
+  }, [loadStores, run?.status, storeSyncStatus])
 
   // 重新打开页面时接回最近仍在运行的持久化同步任务。
   useEffect(() => {
@@ -858,7 +898,9 @@ export function OzonOnlineProductsFeature({ organizationId, onOpenDesktopSetting
             </PaginationContent>
           </Pagination>
           <div className="ozon-pagination-end">
-            <span className="ozon-sync-status">最近同步：{dateLabel(store.lastSyncedAt)}{store.lastSyncStatus ? ` · ${store.lastSyncStatus === 'succeeded' ? '完成' : store.lastSyncStatus === 'partial' ? '部分完成' : store.lastSyncStatus === 'failed' ? '失败' : '进行中'}` : ''}</span>
+            <span className="ozon-sync-status">{store.lastSyncStatus === 'running' && store.lastSyncStartedAt
+              ? `同步开始：${dateLabel(store.lastSyncStartedAt)} · 进行中`
+              : `最近同步：${dateLabel(store.lastSyncedAt)}${store.lastSyncStatus ? ` · ${store.lastSyncStatus === 'succeeded' ? '完成' : store.lastSyncStatus === 'partial' ? '部分完成' : store.lastSyncStatus === 'failed' ? '失败' : '进行中'}` : ''}`}</span>
             {run?.status === 'running' && <p role="status" className="ozon-sync-note ozon-sync-progress">商品同步进行中：已处理 {run.pageCount} 页、{run.itemCount} 条商品。</p>}
             <span className="ozon-pagination-range">第 {rangeStart}–{rangeEnd} 条，共 {totalCount} 条</span>
           </div>
