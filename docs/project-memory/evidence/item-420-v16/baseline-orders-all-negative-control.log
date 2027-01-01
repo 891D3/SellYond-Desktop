@@ -1,0 +1,47 @@
+[WebServer] (node:116283) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 1 test using 1 worker
+
+(node:116341) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  1 [chromium] › tests/e2e/item420-baseline-control.spec.ts:4:1 › online products, orders, suppliers, and procurement paginate with real benchmarks and refresh on sync event (6.7s)
+
+
+  1) [chromium] › tests/e2e/item420-baseline-control.spec.ts:4:1 › online products, orders, suppliers, and procurement paginate with real benchmarks and refresh on sync event 
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: getByTestId('ozon-orders-workbench').locator('.ozon-orders-total-count')
+    Expected substring: "共 111 笔订单"
+    Received string:    "共 0 笔订单"
+    Timeout: 5000ms
+
+    Call log:
+      - Expect "toContainText" getByTestId('ozon-orders-workbench').locator('.ozon-orders-total-count') with timeout 5000ms
+      - waiting for getByTestId('ozon-orders-workbench').locator('.ozon-orders-total-count')
+        14 × locator resolved to <span class="ozon-orders-total-count">共 0 笔订单</span>
+           - unexpected value "共 0 笔订单"
+
+
+      216 |   const ordersPage = page.getByTestId('ozon-orders-workbench')
+      217 |   await ordersPage.getByRole('tab', { name: /全部订单/ }).click()
+    > 218 |   await expect(ordersPage.locator('.ozon-orders-total-count')).toContainText('共 111 笔订单')
+          |                                                                ^
+      219 |   await expect(ordersPage.locator('.ozon-orders-pagination-range')).toContainText('第 1–10 笔，共 111 笔')
+      220 |   await expect(ordersPage.locator('.ozon-order-row')).toHaveCount(10)
+      221 |   await expect(ordersPage.locator('.ozon-orders-meta').first()).toContainText('已同步')
+        at /home/developer/orca/workspaces/SellYond/v16-filter-fixes-baseline-44c69b0/tests/e2e/item420-baseline-control.spec.ts:218:64
+
+    Error Context: test-results/item420-baseline-control-o-20ece-s-and-refresh-on-sync-event-chromium/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/item420-baseline-control-o-20ece-s-and-refresh-on-sync-event-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/item420-baseline-control-o-20ece-s-and-refresh-on-sync-event-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    [chromium] › tests/e2e/item420-baseline-control.spec.ts:4:1 › online products, orders, suppliers, and procurement paginate with real benchmarks and refresh on sync event 

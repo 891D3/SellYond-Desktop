@@ -5,9 +5,23 @@ use reqwest::{blocking::Client, header, StatusCode, Url};
 use rusqlite::{params, OptionalExtension};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use std::{fs, path::{Path, PathBuf}, time::Duration};
+use std::{fs, path::{Path, PathBuf}, sync::atomic::{AtomicBool, Ordering}, time::Duration};
 
 const API_ROOT: &str = "https://api-seller.ozon.ru";
+/// 进程级单飞标记，避免调度器与手动同步并发写入并互相覆盖 sync_state。
+static SYNC_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
+
+struct SyncGuard<'a>(&'a AtomicBool);
+impl<'a> SyncGuard<'a> {
+    fn acquire(flag: &'a AtomicBool) -> Option<Self> {
+        flag.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire).ok().map(|_| Self(flag))
+    }
+}
+impl Drop for SyncGuard<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
 
 pub struct OzonClient { client: Client, root: Url, client_id: String, api_key: String }
 
@@ -36,10 +50,10 @@ impl OzonClient {
             match result {
                 Ok(response) if response.status() == StatusCode::TOO_MANY_REQUESTS || response.status().is_server_error() => {
                     let status = response.status();
+                    let retry_after = response.headers().get(header::RETRY_AFTER).and_then(|value| value.to_str().ok()).map(str::to_owned);
                     let diagnostic = upstream_error("POST", path, response, &self.client_id, &self.api_key);
-                    if status.is_client_error() { return Err(diagnostic); }
                     if attempt == 3 { return Err(diagnostic); }
-                    std::thread::sleep(Duration::from_millis(250 * (1_u64 << attempt)));
+                    std::thread::sleep(retry_delay(status, attempt, retry_after.as_deref()));
                 }
                 Ok(response) if !response.status().is_success() => return Err(upstream_error("POST", path, response, &self.client_id, &self.api_key)),
                 Ok(response) => return response.json::<Value>().map_err(|_| "Ozon API 响应格式无效".into()),
@@ -322,16 +336,39 @@ pub fn sync_products(db: &Database, config: &AppConfig, media_root: &Path, base_
     })
 }
 
+/// 启动时把异常退出或重启遗留的 running 状态收敛为 failed，保留最近一次成功时间。
+pub fn recover_stale_sync_state(db: &Database) -> rusqlite::Result<usize> {
+    let now = Utc::now().to_rfc3339();
+    db.with_connection(|c| {
+        c.execute(
+            "UPDATE sync_state SET status='failed',finished_at=?1,error_code='interrupted_on_restart',updated_at=CURRENT_TIMESTAMP WHERE organization_id='local' AND status='running'",
+            params![now],
+        )
+    })
+}
+
 fn sync_operation(
     db: &Database, config: &AppConfig, media_root: &Path, base_url: Option<&str>, source: &str,
     operation: impl FnOnce(&Database, &OzonClient, &Path, &str) -> Result<Value, String>,
 ) -> Result<Value, String> {
+    sync_operation_with_guard(&SYNC_IN_FLIGHT, db, config, media_root, base_url, source, operation)
+}
+
+fn sync_operation_with_guard(
+    guard_flag: &AtomicBool,
+    db: &Database, config: &AppConfig, media_root: &Path, base_url: Option<&str>, source: &str,
+    operation: impl FnOnce(&Database, &OzonClient, &Path, &str) -> Result<Value, String>,
+) -> Result<Value, String> {
+    // 若已有同步正在进行，不覆盖 sync_state，直接返回提示由上层稍后刷新。
+    let Some(_guard) = SyncGuard::acquire(guard_flag) else {
+        return Err("Ozon 同步正在进行中，请稍后再试".into());
+    };
     let client = if let Some(base) = base_url { OzonClient::new(base, config.ozon_client_id.as_deref().unwrap_or_default(), config.ozon_api_key.as_deref().unwrap_or_default())? } else { OzonClient::from_config(config)? };
     let store_id = "ozon";
     db.with_connection(|c| {
         c.execute("INSERT INTO organizations(id,name) VALUES('local','本地组织') ON CONFLICT(id) DO NOTHING", [])?;
         c.execute("INSERT INTO channel_accounts(id,organization_id,name,platform,status) VALUES(?1,'local',?2,'ozon','active') ON CONFLICT(organization_id,id) DO UPDATE SET name=excluded.name", params![store_id, config.ozon_store_name.as_deref().unwrap_or("Ozon")])?;
-        c.execute("INSERT INTO sync_state(organization_id,source,status,started_at) VALUES('local',?1,'running',?2) ON CONFLICT(organization_id,source) DO UPDATE SET status='running',started_at=excluded.started_at,error_code=NULL,updated_at=CURRENT_TIMESTAMP", params![source,Utc::now().to_rfc3339()])?;
+        c.execute("INSERT INTO sync_state(organization_id,source,status,started_at,finished_at) VALUES('local',?1,'running',?2,NULL) ON CONFLICT(organization_id,source) DO UPDATE SET status='running',started_at=excluded.started_at,finished_at=NULL,error_code=NULL,updated_at=CURRENT_TIMESTAMP", params![source,Utc::now().to_rfc3339()])?;
         Ok(())
     }).map_err(|_| "无法准备本地同步状态".to_owned())?;
     let outcome = operation(db, &client, media_root, store_id);
@@ -569,9 +606,31 @@ pub fn download_image(source: &str, media_root: &Path, product_id: &str) -> Resu
     download_image_inner(source, media_root, product_id, false)
 }
 
+/// 按错误状态与可选 Retry-After 计算受控退避时间；429 优先遵循上游秒级提示并限制上限。
+fn retry_delay(status: StatusCode, attempt: usize, retry_after: Option<&str>) -> Duration {
+    if status == StatusCode::TOO_MANY_REQUESTS {
+        if let Some(seconds) = retry_after.and_then(|raw| raw.trim().parse::<u64>().ok()) {
+            return Duration::from_secs(seconds.clamp(1, 5));
+        }
+    }
+    Duration::from_millis(250 * (1_u64 << attempt))
+}
+
 fn download_image_inner(source: &str, media_root: &Path, product_id: &str, allow_private_test_host: bool) -> Result<PathBuf, String> {
     let url = Url::parse(source).map_err(|_| "商品图片地址无效")?;
     if !matches!(url.scheme(), "http"|"https") || url.host_str().is_none() || !url.username().is_empty() || url.password().is_some() || product_id.is_empty() || !product_id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') { return Err("商品图片地址或标识无效".into()); }
+    let digest = Sha256::digest(product_id.as_bytes()).iter().map(|b|format!("{b:02x}")).collect::<String>();
+    fs::create_dir_all(media_root).map_err(|_| "商品图片目录不可用")?;
+    let root = media_root.canonicalize().map_err(|_| "商品图片目录不可用")?;
+    // 已缓存主图直接复用，在发起任何 DNS/HTTP 请求前返回。
+    if let Ok(entries) = fs::read_dir(&root) {
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.strip_prefix(&digest).map(|suffix| suffix.starts_with('.')).unwrap_or(false) {
+                return Ok(entry.path());
+            }
+        }
+    }
     let host = url.host_str().ok_or("商品图片地址无效")?;
     let port = url.port_or_known_default().ok_or("商品图片端口无效")?;
     let addresses = resolve_image_host(host, port)?;
@@ -586,18 +645,6 @@ fn download_image_inner(source: &str, media_root: &Path, product_id: &str, allow
     let ext = if mime.starts_with("image/png") { "png" } else if mime.starts_with("image/webp") { "webp" } else if mime.starts_with("image/jpeg") { "jpg" } else { return Err("商品图片格式无效".into()); };
     let bytes = response.bytes().map_err(|_| "商品图片下载失败")?;
     if bytes.len() > 12 * 1024 * 1024 { return Err("商品图片超过大小限制".into()); }
-    let digest = Sha256::digest(product_id.as_bytes()).iter().map(|b|format!("{b:02x}")).collect::<String>();
-    fs::create_dir_all(media_root).map_err(|_| "商品图片目录不可用")?;
-    let root = media_root.canonicalize().map_err(|_| "商品图片目录不可用")?;
-    // 已缓存主图直接复用，避免每次同步重复下载全部图片。
-    if let Ok(entries) = fs::read_dir(&root) {
-        for entry in entries.flatten() {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            if name.strip_prefix(&digest).map(|suffix| suffix.starts_with('.')).unwrap_or(false) {
-                return Ok(entry.path());
-            }
-        }
-    }
     let target = root.join(format!("{digest}.{ext}"));
     if !target.starts_with(&root) { return Err("商品图片路径无效".into()); }
     fs::write(&target, bytes).map_err(|_| "商品图片保存失败")?;
@@ -923,5 +970,87 @@ fn download_image_test_local_host(source: &str, media_root: &Path, product_id: &
         assert_eq!((order_count,priced_orders,order_currency,item_count,priced_items,item_currency),(2,2,2,2,2,2));
         let failures: i64 = db.with_connection(|c| c.query_row("SELECT count(*) FROM sync_events WHERE organization_id='local' AND source='ozon' AND event_type='succeeded'", [], |r| r.get(0))).unwrap();
         assert_eq!(failures, 2);
+    }
+
+    #[test]
+    fn download_image_cache_hit_makes_zero_http_requests() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let directory = tempfile::tempdir().unwrap();
+        let digest = Sha256::digest("cached-product".as_bytes()).iter().map(|b| format!("{b:02x}")).collect::<String>();
+        let cached_file = directory.path().join(format!("{digest}.png"));
+        fs::write(&cached_file, b"cached-bytes").unwrap();
+        let resolved = download_image_test_local_host(&format!("http://{address}/should-not-hit.png"), directory.path(), "cached-product").unwrap();
+        assert_eq!(resolved, cached_file.canonicalize().unwrap());
+        assert!(listener.accept().is_err(), "cached image must not issue an HTTP request");
+    }
+
+    #[test]
+    fn rate_limit_429_retries_with_backoff_and_succeeds() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let hits = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let hits_server = hits.clone();
+        let server = std::thread::spawn(move || {
+            for attempt in 0..2 {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut request = [0_u8; 2048];
+                let _ = stream.read(&mut request);
+                hits_server.fetch_add(1, Ordering::Relaxed);
+                if attempt == 0 {
+                    let body = r#"{"code":"RATE_LIMIT","message":"slow down"}"#;
+                    write!(stream, "HTTP/1.1 429 Too Many Requests\r\nRetry-After: 0\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+                } else {
+                    let body = r#"{"result":{"items":[],"last_id":""}}"#;
+                    write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+                }
+            }
+        });
+        let client = OzonClient::new(&format!("http://{address}"), "client", "secret").unwrap();
+        let response = client.post("/v3/product/list", &json!({})).unwrap();
+        server.join().unwrap();
+        assert_eq!(hits.load(Ordering::Relaxed), 2);
+        assert_eq!(response.pointer("/result/items").and_then(Value::as_array).unwrap().len(), 0);
+        assert_eq!(retry_delay(StatusCode::TOO_MANY_REQUESTS, 0, Some("2")), Duration::from_secs(2));
+        assert_eq!(retry_delay(StatusCode::TOO_MANY_REQUESTS, 0, Some("99")), Duration::from_secs(5));
+        assert_eq!(retry_delay(StatusCode::TOO_MANY_REQUESTS, 1, Some("invalid")), Duration::from_millis(500));
+    }
+
+    #[test]
+    fn recover_stale_sync_state_marks_running_failed_and_keeps_last_success() {
+        let db = Database::open(":memory:").unwrap();
+        db.execute("INSERT INTO sync_state(organization_id,source,status,started_at,finished_at,last_success_at) VALUES('local','ozon','running','2026-12-31T06:58:00Z',NULL,'2026-12-31T05:00:00Z'),('local','ozon_products','succeeded','2026-12-31T04:00:00Z','2026-12-31T04:05:00Z','2026-12-31T04:05:00Z')", &[]).unwrap();
+        let recovered = recover_stale_sync_state(&db).unwrap();
+        assert_eq!(recovered, 1);
+        let (status, finished_at, last_success_at, error_code): (String, Option<String>, Option<String>, Option<String>) = db.with_connection(|c| {
+            c.query_row("SELECT status,finished_at,last_success_at,error_code FROM sync_state WHERE organization_id='local' AND source='ozon'", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+        }).unwrap();
+        assert_eq!(status, "failed");
+        assert!(finished_at.is_some());
+        assert_eq!(last_success_at.as_deref(), Some("2026-12-31T05:00:00Z"));
+        assert_eq!(error_code.as_deref(), Some("interrupted_on_restart"));
+        let other_status: String = db.with_connection(|c| c.query_row("SELECT status FROM sync_state WHERE organization_id='local' AND source='ozon_products'", [], |r| r.get(0))).unwrap();
+        assert_eq!(other_status, "succeeded");
+    }
+
+    #[test]
+    fn single_flight_guard_blocks_concurrent_sync_and_releases_on_error() {
+        let directory = tempfile::tempdir().unwrap();
+        let db = Database::open(directory.path().join("single-flight.sqlite3")).unwrap();
+        let config = AppConfig { ozon_client_id: Some("client".into()), ozon_api_key: Some("secret".into()), ..AppConfig::default() };
+        let flag = AtomicBool::new(true);
+        let blocked = sync_operation_with_guard(&flag, &db, &config, directory.path(), Some("http://127.0.0.1:9"), "ozon_products", |_, _, _, _| Ok(json!({})));
+        assert!(blocked.unwrap_err().contains("正在进行中"));
+        let state_count: i64 = db.with_connection(|c| c.query_row("SELECT count(*) FROM sync_state", [], |r| r.get(0))).unwrap();
+        assert_eq!(state_count, 0, "blocked duplicate sync must not overwrite sync_state");
+
+        flag.store(false, Ordering::Release);
+        let failed = sync_operation_with_guard(&flag, &db, &config, directory.path(), Some("http://127.0.0.1:9"), "ozon_products", |_, _, _, _| Err("boom".into()));
+        assert_eq!(failed.unwrap_err(), "boom");
+        assert!(!flag.load(Ordering::Acquire), "guard must release after error");
+        let (status, finished_at): (String, Option<String>) = db.with_connection(|c| c.query_row("SELECT status,finished_at FROM sync_state WHERE organization_id='local' AND source='ozon_products'", [], |r| Ok((r.get(0)?, r.get(1)?)))).unwrap();
+        assert_eq!(status, "failed");
+        assert!(finished_at.is_some());
     }
 }

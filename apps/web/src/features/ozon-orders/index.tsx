@@ -20,7 +20,7 @@ import { Tabs, TabsList, TabsTab } from '@/components/ui/tabs'
 import { toastManager } from '@/components/ui/toast'
 import { Tooltip, TooltipPopup, TooltipTrigger } from '@/components/ui/tooltip'
 import { createClientId } from '@/lib/client-id'
-import { invoke, isDesktopRuntime } from '@/lib/ipc-client'
+import { invoke, isDesktopRuntime, listenDesktopEvent } from '@/lib/ipc-client'
 import { StickyTableHorizontalProxy } from '../ozon-shared/sticky-table-horizontal-proxy'
 import { isDesktopMode } from '@/lib/ipc-client'
 import { LatestOrdersRequestGuard } from './latest-orders-request-guard'
@@ -102,6 +102,10 @@ type Store = {
   latestRunId: string | null
   lastSyncedAt: string | null
   lastSyncStatus: string | null
+  lastSyncSource?: string | null
+  lastSyncStartedAt?: string | null
+  lastSyncFinishedAt?: string | null
+  lastSyncErrorCode?: string | null
   lastSyncPageCount: number | null
   lastSyncItemCount: number | null
   autoSyncEnabled?: boolean
@@ -411,9 +415,11 @@ export function OzonOrdersFeature({ organizationId, onOpenDesktopSettings }: { o
     }
   }
 
-  const loadStores = useCallback(async () => {
-    setLoading(true)
-    setError('')
+  const loadStores = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true)
+      setError('')
+    }
     try {
       const response = await api<{ stores: Store[] }>(`/api/ozon/orders/stores?${orgQuery}`)
       setStores(response.stores)
@@ -423,10 +429,12 @@ export function OzonOrdersFeature({ organizationId, onOpenDesktopSettings }: { o
       setStoreId(activeStore?.id ?? '')
       reconnectRun(activeStore)
     } catch (loadError) {
-      setError(errorText(loadError))
+      if (!silent) setError(errorText(loadError))
     } finally {
-      setStoresLoaded(true)
-      setLoading(false)
+      if (!silent) {
+        setStoresLoaded(true)
+        setLoading(false)
+      }
     }
   }, [orgQuery])
 
@@ -479,6 +487,41 @@ export function OzonOrdersFeature({ organizationId, onOpenDesktopSettings }: { o
 
   useEffect(() => { void loadStores() }, [loadStores])
   useEffect(() => { void loadOrders() }, [loadOrders])
+
+  // 桌面端监听后台/手动同步事件，避免订单页停留在旧同步状态。
+  useEffect(() => {
+    if (!isDesktopRuntime()) return
+    let active = true
+    const cleanups: Array<() => void> = []
+    const refreshAfterSync = () => {
+      if (!active) return
+      void loadStores(true)
+      void loadOrders()
+    }
+    void Promise.all([
+      listenDesktopEvent('sync-started', () => { if (active) void loadStores(true) }),
+      listenDesktopEvent('sync-completed', refreshAfterSync),
+      listenDesktopEvent('sync-failed', refreshAfterSync),
+    ]).then((unlisteners) => {
+      if (!active) { unlisteners.forEach((unlisten) => unlisten()); return }
+      cleanups.push(...unlisteners)
+    })
+    return () => { active = false; cleanups.forEach((unlisten) => unlisten()) }
+  }, [loadOrders, loadStores])
+
+  const storeSyncStatus = store?.lastSyncStatus ?? null
+  const prevStoreSyncStatusRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (prevStoreSyncStatusRef.current === 'running' && storeSyncStatus !== 'running' && storeId) {
+      void loadOrders()
+    }
+    prevStoreSyncStatusRef.current = storeSyncStatus
+  }, [loadOrders, storeId, storeSyncStatus])
+  useEffect(() => {
+    if (!isDesktopRuntime() || storeSyncStatus !== 'running' || run?.status === 'running') return
+    const timer = window.setInterval(() => { void loadStores(true) }, 5_000)
+    return () => window.clearInterval(timer)
+  }, [loadStores, run?.status, storeSyncStatus])
 
   const loadSelectedDetail = useCallback(async (order: Order) => {
     const requestId = ++detailRequestRef.current
@@ -804,7 +847,9 @@ export function OzonOrdersFeature({ organizationId, onOpenDesktopSettings }: { o
       <div className="ozon-orders-pagination-start"><span className="ozon-orders-page-size"><span>每页</span><Select items={[10, 50, 100].map((value) => ({ value: String(value), label: `${value} 行` }))} value={String(limit)} onValueChange={(value) => { setLimit(Number(value)); setCursor('0') }}><SelectTrigger size="compact" aria-label="每页行数"><SelectValue /></SelectTrigger><SelectContent>{[10, 50, 100].map((value) => <SelectItem key={value} value={String(value)}>{value} 行</SelectItem>)}</SelectContent></Select></span><span className="ozon-orders-total-count">共 {total} 笔订单</span></div>
       <Pagination aria-label="订单列表页码" className="ozon-orders-pagination-controls"><PaginationContent><PaginationItem><PaginationPrevious href="#ozon-orders" size="compact" aria-label="上一页" aria-disabled={currentPage <= 1 || loading || total === 0} tabIndex={currentPage <= 1 || loading || total === 0 ? -1 : undefined} className={`[&>span]:sr-only [&>svg]:m-0 ${currentPage <= 1 || loading || total === 0 ? 'pointer-events-none opacity-50' : ''}`} onClick={(event) => { event.preventDefault(); if (currentPage > 1 && !loading) setCursor(String(Math.max(0, Number(cursor) - limit))) }} /></PaginationItem>{paginationItems.map((item, index) => typeof item === 'number' ? <PaginationItem key={item}><PaginationLink href="#ozon-orders" size="compact" isActive={item === currentPage} aria-label={`第 ${item} 页`} aria-current={item === currentPage ? 'page' : undefined} aria-disabled={loading || total === 0} tabIndex={loading || total === 0 ? -1 : undefined} className={loading || total === 0 ? 'pointer-events-none opacity-50' : undefined} onClick={(event) => { event.preventDefault(); if (!loading && total > 0) setCursor(String((item - 1) * limit)) }}>{item}</PaginationLink></PaginationItem> : <PaginationItem key={`${item}-${index}`}><PaginationEllipsis /></PaginationItem>)}<PaginationItem><PaginationNext href="#ozon-orders" size="compact" aria-label="下一页" aria-disabled={!nextCursor || loading || total === 0} tabIndex={!nextCursor || loading || total === 0 ? -1 : undefined} className={`[&>span]:sr-only [&>svg]:m-0 ${!nextCursor || loading || total === 0 ? 'pointer-events-none opacity-50' : ''}`} onClick={(event) => { event.preventDefault(); if (nextCursor && !loading) setCursor(nextCursor) }} /></PaginationItem></PaginationContent></Pagination>
       <div className="ozon-orders-pagination-end">
-        <p className="ozon-orders-meta">上次同步：{formatDate(store?.lastSyncedAt)} · {run?.status === 'running' ? '同步中' : store?.lastSyncStatus === 'partial' || run?.status === 'partial' ? '部分失败' : store?.lastSyncStatus === 'failed' || run?.status === 'failed' ? '同步失败' : '已同步'}</p>
+        <p className="ozon-orders-meta">{(run?.status === 'running' || store?.lastSyncStatus === 'running') && store?.lastSyncStartedAt
+          ? `同步开始：${formatDate(store.lastSyncStartedAt)} · 进行中`
+          : `上次同步：${formatDate(store?.lastSyncedAt)} · ${run?.status === 'running' || store?.lastSyncStatus === 'running' ? '进行中' : store?.lastSyncStatus === 'partial' || run?.status === 'partial' ? '部分失败' : store?.lastSyncStatus === 'failed' || run?.status === 'failed' ? '同步失败' : '已同步'}`}</p>
         <p className="ozon-orders-meta">最近一次同步来源：{isLastRunAutomatic ? '自动' : '手动'}{store?.lastAutoSyncAt ? ` · 最近完整自动同步 ${formatDate(store.lastAutoSyncAt)}` : ''}</p>
         {store?.autoSyncNextDueAt && <p className="ozon-orders-meta">下次预计自动同步：{formatDate(store.autoSyncNextDueAt)}</p>}
         {run?.status === 'running' && <p role="status" className="ozon-orders-sync-progress">同步进度：第 {run.pageCount} 页 · 已处理 {run.itemCount} 笔</p>}

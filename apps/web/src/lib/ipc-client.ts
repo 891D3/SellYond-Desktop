@@ -21,6 +21,12 @@ interface TauriGlobal {
     invoke?: <T>(command: string, args?: Record<string, unknown>) => Promise<T>
     convertFileSrc?: (path: string) => string
   }
+  event?: {
+    listen?: <T = unknown>(
+      event: string,
+      handler: (event: { event: string; payload: T }) => void,
+    ) => Promise<() => void>
+  }
 }
 
 /** 将 SQLite 中的本地媒体路径转换为 Tauri asset protocol URL。 */
@@ -75,6 +81,20 @@ export async function invoke<T>(
     return { ok: true, data: await bridge<T>(command, args) }
   } catch (error) {
     return { ok: false, code: 'ipc_failed', message: errorMessage(error) }
+  }
+}
+
+/** 在桌面运行时订阅 Tauri 后端事件；纯浏览器模式下安全退化为空操作。 */
+export async function listenDesktopEvent<T = unknown>(
+  eventName: string,
+  handler: (payload: T) => void,
+): Promise<() => void> {
+  const listen = typeof window === 'undefined' ? undefined : window.__TAURI__?.event?.listen
+  if (typeof listen !== 'function') return () => {}
+  try {
+    return await listen<T>(eventName, (event) => handler(event.payload))
+  } catch {
+    return () => {}
   }
 }
 

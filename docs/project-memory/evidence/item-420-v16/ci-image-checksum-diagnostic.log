@@ -1,0 +1,5 @@
+failure-stage=prepare-local-ci-template.sh, before VM/image conversion
+source=https://mirrors.huaweicloud.com/ubuntu-cloud-images/noble/current/noble-server-cloudimg-amd64.img
+expected-sha256=04e8f2461a16a44e78a370284471f29616cdd9baf1893df25807b71f985b6c94
+diagnostic-mode=downloaded bytes piped to sha256sum; no file executed or retained
+actual-sha256=8b30889c4dd7210ebb9a875fb57ea0a678064afcbeea2c73fc921352dacf8757  -

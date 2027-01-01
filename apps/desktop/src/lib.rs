@@ -11,7 +11,7 @@ pub mod tray;
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::{path::PathBuf, sync::{Arc, Mutex}};
+use std::{path::{Path, PathBuf}, sync::{Arc, Mutex}};
 use rusqlite::OptionalExtension;
 use tauri::{Emitter, Manager, State};
 
@@ -115,23 +115,101 @@ fn mcp_set_http_enabled(state: State<'_, DesktopState>, enabled: bool) -> Result
     Ok(mcp_status(&value))
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct StoreSyncSourceState {
+    source: String,
+    status: String,
+    started_at: Option<String>,
+    finished_at: Option<String>,
+    last_success_at: Option<String>,
+    error_code: Option<String>,
+}
+
+struct SyncStateSnapshot {
+    last_synced_at: Option<String>,
+    last_sync_status: String,
+    last_sync_source: Option<String>,
+    last_sync_started_at: Option<String>,
+    last_sync_finished_at: Option<String>,
+    last_sync_error_code: Option<String>,
+    sync_states: Vec<StoreSyncSourceState>,
+}
+
+/// 读取全部本地 Ozon 同步源状态，并优先选择进行中的任务或最近更新记录，避免跨源状态与时间戳混淆。
+fn latest_sync_state_snapshot(database: &db::Database) -> rusqlite::Result<SyncStateSnapshot> {
+    database.with_connection(|c| {
+        let mut query = c.prepare("SELECT source,status,started_at,finished_at,last_success_at,error_code FROM sync_state WHERE organization_id='local' ORDER BY CASE WHEN status='running' THEN 0 ELSE 1 END, max(coalesce(finished_at,''),coalesce(started_at,'')) DESC, updated_at DESC")?;
+        let states = query.query_map([], |r| {
+            Ok(StoreSyncSourceState {
+                source: r.get(0)?,
+                status: r.get(1)?,
+                started_at: r.get(2)?,
+                finished_at: r.get(3)?,
+                last_success_at: r.get(4)?,
+                error_code: r.get(5)?,
+            })
+        })?.collect::<rusqlite::Result<Vec<_>>>()?;
+        let latest = states.first();
+        Ok(SyncStateSnapshot {
+            last_synced_at: latest.and_then(|s| s.last_success_at.clone()),
+            last_sync_status: latest.map(|s| s.status.clone()).unwrap_or_else(|| "idle".to_owned()),
+            last_sync_source: latest.map(|s| s.source.clone()),
+            last_sync_started_at: latest.and_then(|s| s.started_at.clone()),
+            last_sync_finished_at: latest.and_then(|s| s.finished_at.clone()),
+            last_sync_error_code: latest.and_then(|s| s.error_code.clone()),
+            sync_states: states,
+        })
+    })
+}
+
+/// 调度同步成功后持久化 last_successful_sync，避免每次重启都重新全量补抓。
+fn persist_scheduler_sync_success(config_path: &Path) -> Result<(), String> {
+    let mut config = config::AppConfig::load(config_path).map_err(|_| "无法读取本地配置".to_owned())?;
+    config.sync.last_successful_sync = Some(chrono::Utc::now().timestamp());
+    config.save(config_path).map_err(|_| "无法保存本地同步时间戳".to_owned())
+}
+
 /// 桌面设置页统一快照，只向 Web 暴露脱敏配置和本机 MCP 状态。
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct DesktopSettingsSnapshot { stores: Vec<DesktopStore>, http_enabled: bool, http_port: u16, close_action: String, version: String, updater_status: String }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct DesktopStore { id: String, name: String, client_id: String, client_secret_masked: String, environment: String, last_synced_at: Option<String>, last_sync_status: Option<String> }
+struct DesktopStore {
+    id: String,
+    name: String,
+    client_id: String,
+    client_secret_masked: String,
+    environment: String,
+    last_synced_at: Option<String>,
+    last_sync_status: Option<String>,
+    last_sync_source: Option<String>,
+    last_sync_started_at: Option<String>,
+    last_sync_finished_at: Option<String>,
+    last_sync_error_code: Option<String>,
+    sync_states: Vec<StoreSyncSourceState>,
+}
 #[tauri::command]
 fn config_get_desktop_settings(state: State<'_, DesktopState>) -> Result<DesktopSettingsSnapshot, String> {
     let config = config::AppConfig::load(&state.paths.config).map_err(|_| "无法读取本地配置".to_owned())?;
     // 最近一次同步状态供「最近同步」展示；无记录时保持 null（从未同步）。
-    let (last_synced_at, last_sync_status) = state.database.with_connection(|c| {
-        let row = c.query_row("SELECT last_success_at,status FROM sync_state WHERE organization_id='local' ORDER BY COALESCE(finished_at,started_at) DESC LIMIT 1", [], |r| Ok((r.get::<_,Option<String>>(0)?,r.get::<_,String>(1)?))).optional()?;
-        Ok(row.unwrap_or((None, "idle".to_owned())))
-    }).map_err(|_: rusqlite::Error| "无法读取本地同步状态".to_owned())?;
+    let sync = latest_sync_state_snapshot(&state.database).map_err(|_| "无法读取本地同步状态".to_owned())?;
     let stores = match (&config.ozon_store_name, &config.ozon_client_id, &config.ozon_api_key) {
-        (Some(name), Some(client_id), Some(api_key)) => vec![DesktopStore { id: "ozon".into(), name: name.clone(), client_id: mask_secret(client_id), client_secret_masked: mask_secret(api_key), environment: config.ozon_environment.clone().unwrap_or_else(|| "production".into()), last_synced_at, last_sync_status: Some(last_sync_status) }],
+        (Some(name), Some(client_id), Some(api_key)) => vec![DesktopStore {
+            id: "ozon".into(),
+            name: name.clone(),
+            client_id: mask_secret(client_id),
+            client_secret_masked: mask_secret(api_key),
+            environment: config.ozon_environment.clone().unwrap_or_else(|| "production".into()),
+            last_synced_at: sync.last_synced_at,
+            last_sync_status: Some(sync.last_sync_status),
+            last_sync_source: sync.last_sync_source,
+            last_sync_started_at: sync.last_sync_started_at,
+            last_sync_finished_at: sync.last_sync_finished_at,
+            last_sync_error_code: sync.last_sync_error_code,
+            sync_states: sync.sync_states,
+        }],
         _ => Vec::new(),
     };
     Ok(DesktopSettingsSnapshot { stores, http_enabled: config.mcp.http_enabled, http_port: config.mcp.port, close_action: match config.ui.close_action { config::CloseAction::Tray => "tray", config::CloseAction::Quit => "quit" }.into(), version: env!("CARGO_PKG_VERSION").into(), updater_status: "尚未检查更新".into() })
@@ -155,11 +233,21 @@ fn config_save_desktop_store(state: State<'_, DesktopState>, input: DesktopStore
     config.ozon_api_key = Some(secret.clone());
     config.ozon_environment = Some(input.environment.clone().unwrap_or_else(|| "production".into()));
     config.save(&state.paths.config).map_err(|_| "无法保存本地配置".to_owned())?;
-    let (last_synced_at, last_sync_status) = state.database.with_connection(|c| {
-        let row = c.query_row("SELECT last_success_at,status FROM sync_state WHERE organization_id='local' ORDER BY COALESCE(finished_at,started_at) DESC LIMIT 1", [], |r| Ok((r.get::<_,Option<String>>(0)?,r.get::<_,String>(1)?))).optional()?;
-        Ok(row.unwrap_or((None, "idle".to_owned())))
-    }).map_err(|_: rusqlite::Error| "无法读取本地同步状态".to_owned())?;
-    Ok(DesktopStore { id: "ozon".into(), name: input.name.trim().into(), client_id: mask_secret(&client_id), client_secret_masked: mask_secret(&secret), environment: config.ozon_environment.unwrap_or_else(|| "production".into()), last_synced_at, last_sync_status: Some(last_sync_status) })
+    let sync = latest_sync_state_snapshot(&state.database).map_err(|_| "无法读取本地同步状态".to_owned())?;
+    Ok(DesktopStore {
+        id: "ozon".into(),
+        name: input.name.trim().into(),
+        client_id: mask_secret(&client_id),
+        client_secret_masked: mask_secret(&secret),
+        environment: config.ozon_environment.unwrap_or_else(|| "production".into()),
+        last_synced_at: sync.last_synced_at,
+        last_sync_status: Some(sync.last_sync_status),
+        last_sync_source: sync.last_sync_source,
+        last_sync_started_at: sync.last_sync_started_at,
+        last_sync_finished_at: sync.last_sync_finished_at,
+        last_sync_error_code: sync.last_sync_error_code,
+        sync_states: sync.sync_states,
+    })
 }
 
 /// 删除唯一的本机 Ozon 连接并清除对应凭据。
@@ -331,8 +419,8 @@ async fn sync_now(app: tauri::AppHandle, state: State<'_, DesktopState>) -> Resu
         Ok::<_, String>((value, result))
     }).await.map_err(|error| format!("同步任务执行失败: {error}"))??;
     match value.1 {
-        Ok(_) => { let _ = app.emit("sync-completed", ()); Ok(()) },
-        Err(error) => { let _ = app.emit("sync-failed", ()); Err(error) }
+        Ok(_) => { let _ = app.emit("sync-completed", serde_json::json!({"source":"ozon"})); Ok(()) },
+        Err(error) => { let _ = app.emit("sync-failed", serde_json::json!({"source":"ozon"})); Err(error) }
     }
 }
 
@@ -358,6 +446,8 @@ pub fn run() {
             let app_data_dir = app.path().app_data_dir()?;
             let paths = storage::StoragePaths::initialize(app_data_dir)?;
             let database = Arc::new(db::Database::open(&paths.database)?);
+            // 启动时清理异常退出遗留的 running 状态，避免 UI 永久显示进行中。
+            let _ = ozon::recover_stale_sync_state(&database);
             let value = config::AppConfig::load(&paths.config)?;
             let http = if value.mcp.http_enabled { Some(mcp::start_http(database.clone(), &value.mcp.bind_host, value.mcp.port, value.mcp.bearer_token.clone().ok_or("MCP HTTP bearer token missing")?, env!("CARGO_PKG_VERSION").into())?) } else { None };
             app.manage(business::BusinessState { database: database.clone(), paths: paths.clone() });
@@ -369,9 +459,14 @@ pub fn run() {
             let scheduler_database = database.clone();
             scheduler::start(value.sync, move || {
                 let config = match config::AppConfig::load(&scheduler_paths.config) { Ok(value) => value, Err(_) => return false };
+                let _ = handle.emit("sync-started", serde_json::json!({"source":"ozon"}));
                 let result = ozon::sync(&scheduler_database, &config, &scheduler_paths.media_ozon, None).is_ok();
-                if result { let _ = handle.emit("sync-completed", ()); }
-                else { let _ = handle.emit("sync-failed", ()); }
+                if result {
+                    let _ = persist_scheduler_sync_success(&scheduler_paths.config);
+                    let _ = handle.emit("sync-completed", serde_json::json!({"source":"ozon"}));
+                } else {
+                    let _ = handle.emit("sync-failed", serde_json::json!({"source":"ozon"}));
+                }
                 result
             }, Arc::new(std::sync::atomic::AtomicBool::new(false)));
             Ok(())
@@ -386,4 +481,35 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![system_desktop_ping, config_get_masked, config_save_ozon_store, mcp_rotate_token, db_health, import_bundle, mcp_get_status, mcp_set_http_enabled, backup_export, backup_restore, updater_check, updater_install, config_get_desktop_settings, config_save_desktop_store, config_remove_desktop_store, mcp_rotate_http_token, mcp_set_http_port, desktop_set_close_action, backup_export_zip, backup_restore_zip, updater_check_for_updates, updater_install_available, sync_now, business::ozon_orders_list, business::ozon_order_detail, business::ozon_order_status_counts, business::ozon_sync_state, business::ozon_sync_now, business::ozon_orders_sync_now, business::ozon_products_sync_now, business::online_products_list, business::online_product_image, business::procurement_documents_list, business::procurement_document_detail, business::procurement_document_save, business::procurement_mark_purpose, business::procurement_import_1688, business::procurement_parse_1688_file, business::procurement_import_1688_file, business::products_list, business::product_save, business::master_data_skus, business::sku_save, business::sku_mapping_save, business::sku_mapping_delete, business::sku_mappings_list, business::suppliers_list, business::supplier_save, business::supplier_deactivate, business::keyword_sku_view, business::keyword_query_view, business::keyword_order_view, business::keyword_serp_view, business::keyword_translation_view, business::keyword_batch_view, business::keyword_run_view, business::keyword_job_view, business::keyword_review_write])
         .run(tauri::generate_context!())
         .expect("启动 SellYond 桌面应用失败");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scheduler_success_persists_last_successful_sync_timestamp() {
+        let dir = tempfile::tempdir().unwrap();
+        let config_path = dir.path().join("config.json");
+        let config = config::AppConfig::default();
+        config.save(&config_path).unwrap();
+        assert!(config::AppConfig::load(&config_path).unwrap().sync.last_successful_sync.is_none());
+        persist_scheduler_sync_success(&config_path).unwrap();
+        let saved = config::AppConfig::load(&config_path).unwrap();
+        assert!(saved.sync.last_successful_sync.is_some());
+    }
+
+    #[test]
+    fn latest_sync_state_snapshot_returns_per_source_states_and_prefers_running() {
+        let db = db::Database::open(":memory:").unwrap();
+        db.execute("INSERT INTO sync_state(organization_id,source,status,started_at,finished_at,last_success_at,error_code) VALUES
+            ('local','ozon_orders','succeeded','2026-12-31T08:00:00Z','2026-12-31T08:05:00Z','2026-12-31T08:05:00Z',NULL),
+            ('local','ozon_products','running','2026-12-31T07:00:00Z',NULL,'2026-12-31T06:58:00Z',NULL)", &[]).unwrap();
+        let snapshot = latest_sync_state_snapshot(&db).unwrap();
+        assert_eq!(snapshot.last_sync_source.as_deref(), Some("ozon_products"));
+        assert_eq!(snapshot.last_sync_status, "running");
+        assert_eq!(snapshot.last_sync_started_at.as_deref(), Some("2026-12-31T07:00:00Z"));
+        assert_eq!(snapshot.last_synced_at.as_deref(), Some("2026-12-31T06:58:00Z"));
+        assert_eq!(snapshot.sync_states.len(), 2);
+    }
 }
