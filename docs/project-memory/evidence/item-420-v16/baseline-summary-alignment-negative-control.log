@@ -1,0 +1,38 @@
+[WebServer] (node:116817) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 1 test using 1 worker
+
+(node:116858) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  1 [chromium] › tests/e2e/item420-baseline-control.spec.ts:4:1 › online products, orders, suppliers, and procurement paginate with real benchmarks and refresh on sync event (3.0s)
+
+
+  1) [chromium] › tests/e2e/item420-baseline-control.spec.ts:4:1 › online products, orders, suppliers, and procurement paginate with real benchmarks and refresh on sync event 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "right"
+    Received: "left"
+
+      267 |     return { textAlign: getComputedStyle(supplier).textAlign, supplierRight: supplier.getBoundingClientRect().right, actionsLeft: actions.getBoundingClientRect().left }
+      268 |   })
+    > 269 |   expect(alignment.textAlign).toBe('right')
+          |                               ^
+      270 |   expect(alignment.supplierRight).toBeLessThanOrEqual(alignment.actionsLeft)
+      271 |   await page.setViewportSize({ width: 800, height: 1000 })
+      272 |   const narrowAlignment = await groupContent.evaluate((element) => {
+        at /home/developer/orca/workspaces/SellYond/v16-filter-fixes-baseline-44c69b0/tests/e2e/item420-baseline-control.spec.ts:269:31
+
+    Error Context: test-results/item420-baseline-control-o-20ece-s-and-refresh-on-sync-event-chromium/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/item420-baseline-control-o-20ece-s-and-refresh-on-sync-event-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/item420-baseline-control-o-20ece-s-and-refresh-on-sync-event-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    [chromium] › tests/e2e/item420-baseline-control.spec.ts:4:1 › online products, orders, suppliers, and procurement paginate with real benchmarks and refresh on sync event 

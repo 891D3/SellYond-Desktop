@@ -160,7 +160,8 @@ async function localApi(url: URL, init?: RequestInit): Promise<Response> {
   if (orderList && method === 'GET') {
     const offset = Math.max(0, Number(query.get('cursor') ?? 0) || 0)
     const limit = Math.max(1, Number(query.get('limit') ?? 50) || 50)
-    const result = await command<{ items: JsonObject[]; totalCount?: number; total?: number }>('ozon_orders_list', { status: query.get('status') || null, offset, limit }, { items: [], totalCount: 0 })
+    const requestedStatus = query.get('status')
+    const result = await command<{ items: JsonObject[]; totalCount?: number; total?: number }>('ozon_orders_list', { status: requestedStatus && requestedStatus !== 'all' ? requestedStatus : null, offset, limit }, { items: [], totalCount: 0 })
     const counts = await command<JsonObject>('ozon_order_status_counts', undefined, {})
     const orders = result.items.map((item) => orderForWeb(item))
     const totalCount = readTotalCount(result as JsonObject, orders.length)
@@ -187,7 +188,8 @@ async function localApi(url: URL, init?: RequestInit): Promise<Response> {
     const offset = Math.max(0, Number(query.get('cursor') ?? 0) || 0)
     const limit = Math.max(1, Number(query.get('limit') ?? 50) || 50)
     const mappingStatus = query.get('mappingStatus')
-    const result = await command<{ items: JsonObject[]; totalCount?: number; total?: number; linkedSkuCount?: number }>('online_products_list', { status: query.get('status') || null, search: query.get('q') ?? '', mappingStatus: mappingStatus === 'linked' || mappingStatus === 'unlinked' ? mappingStatus : null, offset, limit }, { items: [], totalCount: 0, linkedSkuCount: 0 })
+    const requestedStatus = query.get('status')
+    const result = await command<{ items: JsonObject[]; totalCount?: number; total?: number; linkedSkuCount?: number }>('online_products_list', { status: requestedStatus && requestedStatus !== 'all' ? requestedStatus : null, search: query.get('q') ?? '', mappingStatus: mappingStatus === 'linked' || mappingStatus === 'unlinked' ? mappingStatus : null, offset, limit }, { items: [], totalCount: 0, linkedSkuCount: 0 })
     const mappingResult = await command<{ items: JsonObject[] }>('sku_mappings_list', { skuId: null }, { items: [] })
     const products = result.items.map((item) => {
       const mapping = mappingResult.items.find((entry) => entry.externalSku === item.productId || entry.externalSku === item.offerId)
@@ -302,7 +304,8 @@ async function localApi(url: URL, init?: RequestInit): Promise<Response> {
   if (/^\/api\/organizations\/[^/]+\/products\/[^/]+\/media$/.test(path) && method === 'POST') return readOnly()
 
   if (/^\/api\/organizations\/[^/]+\/procurement\/orders$/.test(path) && method === 'GET') {
-    const result = await command<{ items: JsonObject[] }>('procurement_documents_list', { search: query.get('q') ?? '' }, { items: [] })
+    const requestedPurpose = query.get('productAttribute')
+    const result = await command<{ items: JsonObject[] }>('procurement_documents_list', { search: query.get('q') ?? '', purpose: requestedPurpose && requestedPurpose !== 'all' ? requestedPurpose : null }, { items: [] })
     const sortedOrders = sortProcurementOrdersByDate(result.items)
     const allLines = sortedOrders.flatMap(procurementLinesForWeb)
     const orderCodes = [...new Set(allLines.map((line) => String(line.orderCode ?? '')).filter(Boolean))]

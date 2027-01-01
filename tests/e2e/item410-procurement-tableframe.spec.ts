@@ -200,7 +200,7 @@ test('采购预览裸路径默认进入采购单据页', async ({ page }) => {
   await expect(page.getByRole('tab', { name: '采购单据' })).toHaveAttribute('aria-selected', 'true')
 })
 
-test('采购行移除建议和来源数量副行且选中不拼接灰底', async ({ page }) => {
+test('采购行选中不拼接灰底且分组冻结内容保持透明', async ({ page }) => {
   await openPreview(page, 1440, 63, 'light')
   const line = page.getByTestId('procurement-order-line').first()
   await expect(line).toBeVisible()
@@ -217,6 +217,57 @@ test('采购行移除建议和来源数量副行且选中不拼接灰底', async
     const frozenInfo = row.querySelector<HTMLElement>('[data-testid="procurement-order-group-frozen-info"]')!
     return [...cells, frozenInfo].map((cell) => ({ className: cell.className, background: getComputedStyle(cell).backgroundColor, shadow: getComputedStyle(cell).boxShadow }))
   })
-  expect(new Set(groupBackgrounds.map((cell) => cell.background)).size).toBe(1)
+  expect(new Set(groupBackgrounds.slice(0, -1).map((cell) => cell.background)).size).toBe(1)
+  expect(groupBackgrounds.at(-1)?.background).toBe('rgba(0, 0, 0, 0)')
   await page.screenshot({ path: 'test-results/item410-procurement-selected-and-group-backgrounds.png', fullPage: true })
+})
+
+test('采购分组默认与 hover 背景跨主题视口一致，冻结信息随横纵滚动保持连续', async ({ page }) => {
+  for (const width of [800, 1440]) for (const theme of ['light', 'dark'] as const) {
+    await openPreview(page, width, 63, theme)
+    const frame = page.getByTestId('procurement-orders-table-frame')
+    const table = page.getByTestId('procurement-orders-table')
+    const row = page.getByTestId('procurement-order-group').first()
+    const frozenInfo = row.getByTestId('procurement-order-group-frozen-info')
+    const scrollport = frame.locator('[data-slot="table-scroll"]')
+    const outerScrollport = page.getByTestId('main-content-scroll')
+
+    const initial = await row.evaluate((element) => {
+      const cells = [...element.querySelectorAll<HTMLElement>(':scope > td')]
+      const frozen = element.querySelector<HTMLElement>('[data-testid="procurement-order-group-frozen-info"]')!
+      return { backgrounds: cells.map((cell) => getComputedStyle(cell).backgroundColor), frozenBackground: getComputedStyle(frozen).backgroundColor }
+    })
+    expect(new Set(initial.backgrounds).size, `${theme} ${width}px default group cells share one background`).toBe(1)
+    expect(initial.frozenBackground).toBe('rgba(0, 0, 0, 0)')
+
+    await row.hover({ position: { x: Math.min(width - 80, 360), y: 18 } })
+    const hovered = await row.evaluate((element) => {
+      const cells = [...element.querySelectorAll<HTMLElement>(':scope > td')]
+      const frozen = element.querySelector<HTMLElement>('[data-testid="procurement-order-group-frozen-info"]')!
+      return { backgrounds: cells.map((cell) => getComputedStyle(cell).backgroundColor), frozenBackground: getComputedStyle(frozen).backgroundColor }
+    })
+    expect(new Set(hovered.backgrounds).size, `${theme} ${width}px hover covers all group cells`).toBe(1)
+    expect(hovered.backgrounds[0]).not.toBe(initial.backgrounds[0])
+    expect(hovered.frozenBackground).toBe('rgba(0, 0, 0, 0)')
+
+    const readFrozenPosition = () => frozenInfo.evaluate((element) => {
+      const scrollportBox = element.closest<HTMLElement>('[data-slot="table-scroll"]')!.getBoundingClientRect()
+      const firstFrozenCell = element.closest('table')!.querySelector<HTMLElement>('[data-frozen-column="0"]')!
+      const frozenRight = element.getBoundingClientRect().right
+      const secondFrozenRight = element.closest('table')!.querySelector<HTMLElement>('thead th:nth-child(2)')!.getBoundingClientRect().right
+      return { frozenLeft: element.getBoundingClientRect().left, relativeLeft: element.getBoundingClientRect().left - scrollportBox.left, frozenRight, computedLeft: getComputedStyle(element).left, firstFrozenWidth: firstFrozenCell.getBoundingClientRect().width, firstFrozenRight: firstFrozenCell.getBoundingClientRect().right, secondFrozenRight, scrollportLeft: scrollportBox.left, scrollportWidth: scrollportBox.width }
+    })
+    const hasHorizontalOverflow = await scrollport.evaluate((element) => element.scrollWidth > element.clientWidth + 1)
+    if (hasHorizontalOverflow) {
+      await scrollport.evaluate((element) => { (element as HTMLElement).scrollLeft = 160; element.dispatchEvent(new Event('scroll')) })
+      await expect(frame).toHaveAttribute('data-x-scrolled', 'true')
+    }
+    const frozenAfterHorizontalScroll = await readFrozenPosition()
+    if (hasHorizontalOverflow) expect(Math.abs(frozenAfterHorizontalScroll.relativeLeft - Number.parseFloat(frozenAfterHorizontalScroll.computedLeft))).toBeLessThanOrEqual(1)
+    await outerScrollport.evaluate((element) => { (element as HTMLElement).scrollTop = 180 })
+    const frozenAfterVerticalScroll = await readFrozenPosition()
+    expect(Math.abs(frozenAfterVerticalScroll.relativeLeft - frozenAfterHorizontalScroll.relativeLeft), JSON.stringify({ theme, width, frozenAfterHorizontalScroll, frozenAfterVerticalScroll })).toBeLessThanOrEqual(1)
+    expect(await table.locator('thead th').first().evaluate((element) => getComputedStyle(element).position)).toBe('sticky')
+    console.log(`${theme} ${width}px group: default=${initial.backgrounds[0]}, hover=${hovered.backgrounds[0]}, frozen-child=${hovered.frozenBackground}, sticky-left=${frozenAfterVerticalScroll.relativeLeft}px`)
+  }
 })

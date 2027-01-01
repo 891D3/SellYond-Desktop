@@ -1,0 +1,14 @@
+[WebServer] (node:118183) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 1 test using 1 worker
+
+(node:118225) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+light 800px group: default=color(srgb 0.98639 0.98639 0.98639), hover=rgba(0, 0, 0, 0.016), frozen-child=rgba(0, 0, 0, 0), sticky-left=40px
+dark 800px group: default=color(srgb 0.101377 0.101395 0.101396), hover=rgba(255, 255, 255, 0.03), frozen-child=rgba(0, 0, 0, 0), sticky-left=40px
+light 1440px group: default=color(srgb 0.98639 0.98639 0.98639), hover=rgba(0, 0, 0, 0.016), frozen-child=rgba(0, 0, 0, 0), sticky-left=52px
+dark 1440px group: default=color(srgb 0.101377 0.101395 0.101396), hover=rgba(255, 255, 255, 0.03), frozen-child=rgba(0, 0, 0, 0), sticky-left=52px
+  ✓  1 tests/e2e/item410-procurement-tableframe.spec.ts:225:1 › 采购分组默认与 hover 背景跨主题视口一致，冻结信息随横纵滚动保持连续 (2.9s)
+
+  1 passed (4.0s)

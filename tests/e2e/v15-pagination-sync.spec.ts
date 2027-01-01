@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-/** 使用真机核实的 112 商品 / 111 订单 / 48 供应商基准验证桌面分页、尾页禁用逻辑与同步事件自动刷新。 */
+/** 使用合成商品状态、111 订单与采购明细验证桌面筛选、分页边界和同步事件自动刷新。 */
 test('online products, orders, suppliers, and procurement paginate with real benchmarks and refresh on sync event', async ({ page }) => {
   await page.addInitScript(() => {
     const listeners = new Map<string, Array<(event: { event: string; payload: unknown }) => void>>()
@@ -8,9 +8,9 @@ test('online products, orders, suppliers, and procurement paginate with real ben
       productId: `p-${String(index + 1).padStart(3, '0')}`,
       offerId: `OFF-${String(index + 1).padStart(3, '0')}`,
       name: `Synthetic Product ${String(index + 1).padStart(3, '0')}`,
-      status: 'on_sale',
+      status: index === 0 ? 'archived' : 'on_sale',
       stock: 5,
-      readyToSell: true,
+      readyToSell: index !== 0,
       priceMinor: 1299,
       currency: 'RUB',
       observedAt: '2026-12-31T06:00:00Z',
@@ -56,7 +56,7 @@ test('online products, orders, suppliers, and procurement paginate with real ben
         id: `po-line-${index + 1}`,
         lineNumber: 1,
         skuId: null,
-        purpose: 'unclassified',
+        purpose: index === 0 ? 'cross_border_stock' : 'unclassified',
         productName: `Synthetic PO Item ${index + 1}`,
         quantity: 1,
         unitAmountMinor: 1000,
@@ -131,16 +131,25 @@ test('online products, orders, suppliers, and procurement paginate with real ben
           if (command === 'online_products_list') {
             const offset = Number(args?.offset ?? 0)
             const limit = Number(args?.limit ?? 50)
-            return { items: products.slice(offset, offset + limit), totalCount: products.length, linkedSkuCount: 12, offset, limit }
+            const filtered = products.filter((item) => !args?.status || item.status === args.status)
+            return { items: filtered.slice(offset, offset + limit), totalCount: filtered.length, linkedSkuCount: 12, offset, limit }
           }
           if (command === 'ozon_orders_list') {
             const offset = Number(args?.offset ?? 0)
             const limit = Number(args?.limit ?? 50)
-            return { items: orders.slice(offset, offset + limit), totalCount: orders.length, offset, limit }
+            const filtered = orders.filter((item) => !args?.status || item.status === args.status)
+            return { items: filtered.slice(offset, offset + limit), totalCount: filtered.length, offset, limit }
           }
           if (command === 'ozon_order_status_counts') return { awaiting_packaging: 111 }
           if (command === 'suppliers_list') return { items: suppliers }
-          if (command === 'procurement_documents_list') return { items: procurementDocs }
+          if (command === 'procurement_documents_list') {
+            const purpose = args?.purpose
+            const filtered = purpose ? procurementDocs.flatMap((document) => {
+              const lines = (document.lines as Array<Record<string, unknown>>).filter((line) => line.purpose === purpose)
+              return lines.length ? [{ ...document, lines }] : []
+            }) : procurementDocs
+            return { items: filtered }
+          }
           if (command === 'sku_mappings_list' || command === 'master_data_skus' || command === 'keyword_translation_view') return { items: [] }
           if (command === 'products_list') return { products: [] }
           if (command === 'complete_mock_sync') {
@@ -154,30 +163,46 @@ test('online products, orders, suppliers, and procurement paginate with real ben
     }
   })
 
-  // 1) 在线商品：112 条（@10 共 12 页，尾页 2 条；@50 共 3 页，尾页 12 条）
+  // 1) 在售 111 条、归档 1 条，确保桌面 IPC 的状态参数真正参与查询。
   await page.goto('/?desktop=1#ozon-online-products')
   const productsPage = page.getByTestId('ozon-products-workbench')
-  await expect(productsPage.locator('.ozon-pagination-summary')).toContainText('共 112 个商品')
+  await expect(productsPage.locator('.ozon-pagination-summary')).toContainText('共 111 个商品')
   await expect(productsPage.locator('.ozon-pagination-summary')).toContainText('12 个关联 SKU')
-  await expect(productsPage.locator('.ozon-pagination-range')).toContainText('第 1–10 条，共 112 条')
+  await expect(productsPage.locator('.ozon-pagination-range')).toContainText('第 1–10 条，共 111 条')
+  await expect(productsPage.locator('.ozon-product-row')).toHaveCount(10)
+  const firstPageStatuses = await productsPage.locator('.ozon-product-row .ozon-status-cell').allTextContents()
+  expect(firstPageStatuses).toHaveLength(10)
+  expect(firstPageStatuses.every((status) => status.trim() === '在售')).toBe(true)
   await expect(productsPage.getByLabel('上一页')).toHaveAttribute('aria-disabled', 'true')
   await expect(productsPage.getByLabel('下一页')).toHaveAttribute('aria-disabled', 'false')
   await expect(productsPage.locator('.ozon-sync-status')).toContainText('进行中')
   await expect(productsPage.locator('.ozon-sync-status')).toContainText('同步开始')
 
   await productsPage.getByLabel('第 12 页').click()
-  await expect(productsPage.locator('.ozon-pagination-range')).toContainText('第 111–112 条，共 112 条')
+  await expect(productsPage.locator('.ozon-pagination-range')).toContainText('第 111–111 条，共 111 条')
   await expect(productsPage.getByLabel('下一页')).toHaveAttribute('aria-disabled', 'true')
-  await expect(productsPage.locator('.ozon-product-row')).toHaveCount(2)
+  await expect(productsPage.locator('.ozon-product-row')).toHaveCount(1)
 
   // 切换每页 50 行 -> 共 3 页，尾页 12 条
   await productsPage.getByLabel('每页行数').click()
   await page.getByRole('option', { name: '50 行' }).click()
-  await expect(productsPage.locator('.ozon-pagination-range')).toContainText('第 1–50 条，共 112 条')
+  await expect(productsPage.locator('.ozon-pagination-range')).toContainText('第 1–50 条，共 111 条')
   await productsPage.getByLabel('第 3 页').click()
-  await expect(productsPage.locator('.ozon-pagination-range')).toContainText('第 101–112 条，共 112 条')
+  await expect(productsPage.locator('.ozon-pagination-range')).toContainText('第 101–111 条，共 111 条')
   await expect(productsPage.getByLabel('下一页')).toHaveAttribute('aria-disabled', 'true')
-  await expect(productsPage.locator('.ozon-product-row')).toHaveCount(12)
+  await expect(productsPage.locator('.ozon-product-row')).toHaveCount(11)
+
+  const archivedResult = await page.evaluate(async () => {
+    const response = await fetch('/api/ozon/stores/ozon/products?status=archived&limit=10')
+    return await response.json() as { products: Array<{ status: string }>; totalCount: number }
+  })
+  expect(archivedResult.totalCount).toBe(1)
+  expect(archivedResult.products.map((item) => item.status)).toEqual(['archived'])
+  const allProductsResult = await page.evaluate(async () => {
+    const response = await fetch('/api/ozon/stores/ozon/products?status=all&limit=10')
+    return await response.json() as { totalCount: number }
+  })
+  expect(allProductsResult.totalCount).toBe(112)
 
   // 模拟后台同步完成事件，UI 应无需手动刷新自动从「进行中」切为「完成」
   await page.evaluate(async () => {
@@ -189,8 +214,10 @@ test('online products, orders, suppliers, and procurement paginate with real ben
   // 2) Ozon 订单：111 笔（@10 共 12 页，尾页 1 笔；@50 共 3 页，尾页 11 笔）
   await page.goto('/?desktop=1#ozon-orders')
   const ordersPage = page.getByTestId('ozon-orders-workbench')
+  await ordersPage.getByRole('tab', { name: /全部订单/ }).click()
   await expect(ordersPage.locator('.ozon-orders-total-count')).toContainText('共 111 笔订单')
   await expect(ordersPage.locator('.ozon-orders-pagination-range')).toContainText('第 1–10 笔，共 111 笔')
+  await expect(ordersPage.locator('.ozon-order-row')).toHaveCount(10)
   await expect(ordersPage.locator('.ozon-orders-meta').first()).toContainText('已同步')
   await ordersPage.getByLabel('第 12 页').click()
   await expect(ordersPage.locator('.ozon-orders-pagination-range')).toContainText('第 111–111 笔，共 111 笔')
@@ -222,4 +249,30 @@ test('online products, orders, suppliers, and procurement paginate with real ben
   expect(poPage2.pagination).toEqual({ page: 2, pageSize: 50, totalCount: 55, totalPages: 2 })
   expect(poPage2.orderSummary.totalOrders).toBe(55)
   expect(poPage2.orderSummary.pageOrderRanks).toEqual([51, 52, 53, 54, 55])
+
+  const stockLines = await page.evaluate(async () => {
+    const response = await fetch('/api/organizations/local/procurement/orders?productAttribute=cross_border_stock&page=1&pageSize=50')
+    return await response.json() as { lines: Array<{ purpose: string }>; pagination: { page: number; pageSize: number; totalCount: number; totalPages: number } }
+  })
+  expect(stockLines.pagination).toEqual({ page: 1, pageSize: 50, totalCount: 1, totalPages: 1 })
+  expect(stockLines.lines).toHaveLength(1)
+  expect(stockLines.lines.every((line) => line.purpose === 'cross_border_stock')).toBe(true)
+
+  await page.goto('/?desktop=1#procurement-orders')
+  const procurementPage = page.getByTestId('procurement-orders-workbench')
+  const groupContent = procurementPage.getByTestId('procurement-order-group-content').first()
+  const alignment = await groupContent.evaluate((element) => {
+    const supplier = element.querySelector<HTMLElement>('[data-testid="procurement-order-source-supplier"]')!
+    const actions = element.querySelector<HTMLElement>('[data-testid="procurement-order-group-actions"]')!
+    return { textAlign: getComputedStyle(supplier).textAlign, supplierRight: supplier.getBoundingClientRect().right, actionsLeft: actions.getBoundingClientRect().left }
+  })
+  expect(alignment.textAlign).toBe('right')
+  expect(alignment.supplierRight).toBeLessThanOrEqual(alignment.actionsLeft)
+  await page.setViewportSize({ width: 800, height: 1000 })
+  const narrowAlignment = await groupContent.evaluate((element) => {
+    const supplier = element.querySelector<HTMLElement>('[data-testid="procurement-order-source-supplier"]')!
+    const actions = element.querySelector<HTMLElement>('[data-testid="procurement-order-group-actions"]')!
+    return { textAlign: getComputedStyle(supplier).textAlign, aligned: supplier.getBoundingClientRect().right <= actions.getBoundingClientRect().left }
+  })
+  expect(narrowAlignment).toEqual({ textAlign: 'right', aligned: true })
 })

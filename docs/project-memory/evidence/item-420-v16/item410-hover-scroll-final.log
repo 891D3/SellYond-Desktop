@@ -1,0 +1,71 @@
+$ pnpm preview:item410-procurement:build && playwright test --config playwright.item410-procurement-tableframe.config.ts
+$ pnpm --filter @sellyond/web exec vite build --config vite.item410-procurement-preview.config.ts && node scripts/finalize-item410-procurement-preview.mjs
+vite v8.3.8 building client environment for production...
+transforming...
+✓ 2885 modules transformed.
+rendering chunks...
+computing gzip size...
+dist-item410-procurement-preview/item410-procurement-preview/index.html          0.70 kB │ gzip:   0.38 kB
+dist-item410-procurement-preview/assets/onest-latin-400-normal-9AYXx_QC.woff2   14.74 kB
+dist-item410-procurement-preview/assets/onest-latin-500-normal-2-RsuwM3.woff2   15.34 kB
+dist-item410-procurement-preview/assets/onest-latin-600-normal-DM19Lk_j.woff2   15.41 kB
+dist-item410-procurement-preview/assets/onest-latin-700-normal-DMkYZIUB.woff2   15.48 kB
+dist-item410-procurement-preview/assets/onest-latin-400-normal-RaMPE1jb.woff    18.41 kB
+dist-item410-procurement-preview/assets/onest-latin-500-normal-CVP923du.woff    19.12 kB
+dist-item410-procurement-preview/assets/onest-latin-600-normal-D88KJsY0.woff    19.14 kB
+dist-item410-procurement-preview/assets/onest-latin-700-normal-HOulLaZS.woff    19.20 kB
+dist-item410-procurement-preview/assets/channel-master-data-BQxLSul2.css         2.82 kB │ gzip:   0.93 kB
+dist-item410-procurement-preview/assets/desktop-settings-BiWz4fQ-.css            4.81 kB │ gzip:   1.15 kB
+dist-item410-procurement-preview/assets/supplier-master-data-2_1vFKTZ.css        5.27 kB │ gzip:   1.53 kB
+dist-item410-procurement-preview/assets/ozon-pages-DzXYHNpO.css                 16.87 kB │ gzip:   3.84 kB
+dist-item410-procurement-preview/assets/ozon-keywords-CtgqO8yM.css              18.63 kB │ gzip:   3.53 kB
+dist-item410-procurement-preview/assets/ozon-orders-lfuPUYce.css                18.99 kB │ gzip:   4.35 kB
+dist-item410-procurement-preview/assets/workbench-CCWzSjYL.css                  19.82 kB │ gzip:   4.40 kB
+dist-item410-procurement-preview/assets/ozon-online-products-9jP_tUT8.css       24.20 kB │ gzip:   4.92 kB
+dist-item410-procurement-preview/assets/product-master-data-ClCdVN6q.css        28.18 kB │ gzip:   6.27 kB
+dist-item410-procurement-preview/assets/procurement-orders-Cro9ltcp.css         74.69 kB │ gzip:  11.97 kB
+dist-item410-procurement-preview/assets/index-CSaN5FYk.css                     350.72 kB │ gzip:  48.20 kB
+dist-item410-procurement-preview/assets/client-id-D1KipeiK.js                    0.45 kB │ gzip:   0.30 kB
+dist-item410-procurement-preview/assets/refresh-cw-DGGSlE3g.js                   0.57 kB │ gzip:   0.34 kB
+dist-item410-procurement-preview/assets/dialog-Bi-59p8A.js                       3.50 kB │ gzip:   1.35 kB
+dist-item410-procurement-preview/assets/input-group-CpvqEGNn.js                  5.07 kB │ gzip:   1.47 kB
+dist-item410-procurement-preview/assets/checkbox-B75qXo8g.js                     6.45 kB │ gzip:   2.91 kB
+dist-item410-procurement-preview/assets/channel-master-data-DceIsQQq.js         10.05 kB │ gzip:   3.80 kB
+dist-item410-procurement-preview/assets/ozon-pages-Hi3BTJHb.js                  12.85 kB │ gzip:   4.27 kB
+dist-item410-procurement-preview/assets/registration-admin-Vqyud2oS.js          14.75 kB │ gzip:   4.96 kB
+dist-item410-procurement-preview/assets/desktop-settings-Dxtmd9yj.js            15.13 kB │ gzip:   4.90 kB
+dist-item410-procurement-preview/assets/supplier-master-data-iwDmRAy3.js        16.64 kB │ gzip:   5.73 kB
+dist-item410-procurement-preview/assets/workbench-CHXWkJVq.js                   23.94 kB │ gzip:   6.96 kB
+dist-item410-procurement-preview/assets/procurement-import-DrfUt7ow.js          25.12 kB │ gzip:   8.40 kB
+dist-item410-procurement-preview/assets/drawer-DDXpylBK.js                      35.40 kB │ gzip:  12.35 kB
+dist-item410-procurement-preview/assets/ozon-online-products-BptJarAu.js        49.66 kB │ gzip:  15.86 kB
+dist-item410-procurement-preview/assets/ozon-orders-DX6NlXGg.js                 50.20 kB │ gzip:  15.38 kB
+dist-item410-procurement-preview/assets/badge-ooJc5N3C.js                       52.41 kB │ gzip:  17.03 kB
+dist-item410-procurement-preview/assets/ozon-keywords-L-L2j9ip.js               59.01 kB │ gzip:  14.98 kB
+dist-item410-procurement-preview/assets/CSPContext-Bl9vVFjZ.js                  65.29 kB │ gzip:  22.83 kB
+dist-item410-procurement-preview/assets/procurement-orders-kbzuZdUI.js          76.11 kB │ gzip:  21.81 kB
+dist-item410-procurement-preview/assets/product-master-data-DBc6yic9.js        102.13 kB │ gzip:  31.14 kB
+dist-item410-procurement-preview/assets/index-DYCJHV_V.js                      629.58 kB │ gzip: 196.56 kB
+
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 689ms
+[WebServer] (node:110381) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 7 tests using 1 worker
+
+(node:110424) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 tests/e2e/item410-procurement-tableframe.spec.ts:13:1 › 采购订单七列尺寸、金额右缘和冻结列在桌面明暗主题一致 (4.8s)
+  ✓  2 tests/e2e/item410-procurement-tableframe.spec.ts:65:1 › 复合滚动时表头命中 TH，订单编号在分组展开收起后保持原位 (869ms)
+  ✓  3 tests/e2e/item410-procurement-tableframe.spec.ts:148:1 › 主表 20 行分页、用途队列与映射记忆均使用 TableFrame，空态代理无高度 (2.0s)
+  ✓  4 tests/e2e/item410-procurement-tableframe.spec.ts:169:1 › 筛选空态和 keepMounted 页面切换保留各自滚动位置 (1.5s)
+  ✓  5 tests/e2e/item410-procurement-tableframe.spec.ts:197:1 › 采购预览裸路径默认进入采购单据页 (209ms)
+  ✓  6 tests/e2e/item410-procurement-tableframe.spec.ts:203:1 › 采购行选中不拼接灰底且分组冻结内容保持透明 (782ms)
+  ✓  7 tests/e2e/item410-procurement-tableframe.spec.ts:225:1 › 采购分组默认与 hover 背景跨主题视口一致，冻结信息随横纵滚动保持连续 (2.9s)
+
+  7 passed (14.1s)

@@ -1,0 +1,47 @@
+[WebServer] $ vite preview --host 127.0.0.1 --port 4194 --strictPort
+[WebServer] (node:111764) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 1 test using 1 worker
+
+(node:111812) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  1 [chromium] › tests/e2e/item394-procurement-order-header-preview.spec.ts:97:1 › Item 394 procurement order headers stay in one line and table scrolling remains usable (1.1s)
+[WebServer] [ELIFECYCLE] Command failed.
+[WebServer] Error: [WebServer] ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL
+[WebServer] 
+[WebServer]   × "pnpm recursive run" failed in /home/developer/orca/workspaces/SellYond/v16-
+[WebServer]   │ filter-fixes/apps/web
+[WebServer] 
+
+
+  1) [chromium] › tests/e2e/item394-procurement-order-header-preview.spec.ts:97:1 › Item 394 procurement order headers stay in one line and table scrolling remains usable 
+
+    Error: long net amount has at least 8px before the purpose selector
+
+    expect(received).toBeLessThanOrEqual(expected)
+
+    Expected: <= 946
+    Received:    1307
+
+      116 |     }
+      117 |   })
+    > 118 |   expect(amountGeometry.priceCellRect.right, 'long net amount has at least 8px before the purpose selector').toBeLessThanOrEqual(amountGeometry.purposeSelectRect.left - 8)
+          |                                                                                                              ^
+      119 |   expect(amountGeometry.priceScrollWidth).toBeLessThanOrEqual(amountGeometry.priceClientWidth)
+      120 |   expect(amountGeometry.priceText).toBe('¥98765432.10')
+      121 |   expect(amountGeometry.priceCellPaddingRight).toBe('12px')
+        at /home/developer/orca/workspaces/SellYond/v16-filter-fixes/tests/e2e/item394-procurement-order-header-preview.spec.ts:118:110
+
+    Error Context: test-results/item394-procurement-order--071be-le-scrolling-remains-usable-chromium/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/item394-procurement-order--071be-le-scrolling-remains-usable-chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/item394-procurement-order--071be-le-scrolling-remains-usable-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    [chromium] › tests/e2e/item394-procurement-order-header-preview.spec.ts:97:1 › Item 394 procurement order headers stay in one line and table scrolling remains usable 

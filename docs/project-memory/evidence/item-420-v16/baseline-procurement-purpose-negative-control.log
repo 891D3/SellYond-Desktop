@@ -1,0 +1,47 @@
+[WebServer] (node:116555) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 1 test using 1 worker
+
+(node:116596) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  1 [chromium] › tests/e2e/item420-baseline-control.spec.ts:4:1 › online products, orders, suppliers, and procurement paginate with real benchmarks and refresh on sync event (2.3s)
+
+
+  1) [chromium] › tests/e2e/item420-baseline-control.spec.ts:4:1 › online products, orders, suppliers, and procurement paginate with real benchmarks and refresh on sync event 
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 2
+    + Received  + 2
+
+      Object {
+        "page": 1,
+        "pageSize": 50,
+    -   "totalCount": 1,
+    -   "totalPages": 1,
+    +   "totalCount": 55,
+    +   "totalPages": 2,
+      }
+
+      255 |     return await response.json() as { lines: Array<{ purpose: string }>; pagination: { page: number; pageSize: number; totalCount: number; totalPages: number } }
+      256 |   })
+    > 257 |   expect(stockLines.pagination).toEqual({ page: 1, pageSize: 50, totalCount: 1, totalPages: 1 })
+          |                                 ^
+      258 |   expect(stockLines.lines).toHaveLength(1)
+      259 |   expect(stockLines.lines.every((line) => line.purpose === 'cross_border_stock')).toBe(true)
+      260 |
+        at /home/developer/orca/workspaces/SellYond/v16-filter-fixes-baseline-44c69b0/tests/e2e/item420-baseline-control.spec.ts:257:33
+
+    Error Context: test-results/item420-baseline-control-o-20ece-s-and-refresh-on-sync-event-chromium/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/item420-baseline-control-o-20ece-s-and-refresh-on-sync-event-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/item420-baseline-control-o-20ece-s-and-refresh-on-sync-event-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    [chromium] › tests/e2e/item420-baseline-control.spec.ts:4:1 › online products, orders, suppliers, and procurement paginate with real benchmarks and refresh on sync event 
