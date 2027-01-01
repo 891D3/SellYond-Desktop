@@ -41,6 +41,13 @@ fn system_desktop_ping(app: tauri::AppHandle) -> Result<DesktopPing, String> {
     })
 }
 
+/// 显式打开本地 WebView 检查器；仅响应 UI 的开发者快捷键，不读取或记录页面数据。
+#[tauri::command]
+fn diagnostics_open_devtools(window: tauri::WebviewWindow) -> Result<(), String> {
+    window.open_devtools();
+    Ok(())
+}
+
 #[derive(Deserialize)]
 struct OzonStoreInput { store_name: String, client_id: String, api_key: String }
 
@@ -478,7 +485,7 @@ pub fn run() {
                 if action == config::CloseAction::Tray { api.prevent_close(); let _ = window.hide(); }
             }
         })
-        .invoke_handler(tauri::generate_handler![system_desktop_ping, config_get_masked, config_save_ozon_store, mcp_rotate_token, db_health, import_bundle, mcp_get_status, mcp_set_http_enabled, backup_export, backup_restore, updater_check, updater_install, config_get_desktop_settings, config_save_desktop_store, config_remove_desktop_store, mcp_rotate_http_token, mcp_set_http_port, desktop_set_close_action, backup_export_zip, backup_restore_zip, updater_check_for_updates, updater_install_available, sync_now, business::ozon_orders_list, business::ozon_order_detail, business::ozon_order_status_counts, business::ozon_sync_state, business::ozon_sync_now, business::ozon_orders_sync_now, business::ozon_products_sync_now, business::online_products_list, business::online_product_image, business::procurement_documents_list, business::procurement_document_detail, business::procurement_document_save, business::procurement_mark_purpose, business::procurement_import_1688, business::procurement_parse_1688_file, business::procurement_import_1688_file, business::products_list, business::product_save, business::master_data_skus, business::sku_save, business::sku_mapping_save, business::sku_mapping_delete, business::sku_mappings_list, business::suppliers_list, business::supplier_save, business::supplier_deactivate, business::keyword_sku_view, business::keyword_query_view, business::keyword_order_view, business::keyword_serp_view, business::keyword_translation_view, business::keyword_batch_view, business::keyword_run_view, business::keyword_job_view, business::keyword_review_write])
+        .invoke_handler(tauri::generate_handler![system_desktop_ping, diagnostics_open_devtools, config_get_masked, config_save_ozon_store, mcp_rotate_token, db_health, import_bundle, mcp_get_status, mcp_set_http_enabled, backup_export, backup_restore, updater_check, updater_install, config_get_desktop_settings, config_save_desktop_store, config_remove_desktop_store, mcp_rotate_http_token, mcp_set_http_port, desktop_set_close_action, backup_export_zip, backup_restore_zip, updater_check_for_updates, updater_install_available, sync_now, business::ozon_orders_list, business::ozon_order_detail, business::ozon_order_status_counts, business::ozon_sync_state, business::ozon_sync_now, business::ozon_orders_sync_now, business::ozon_products_sync_now, business::online_products_list, business::online_product_image, business::procurement_documents_list, business::procurement_document_detail, business::procurement_document_save, business::procurement_mark_purpose, business::procurement_import_1688, business::procurement_parse_1688_file, business::procurement_import_1688_file, business::products_list, business::product_save, business::master_data_skus, business::sku_save, business::sku_mapping_save, business::sku_mapping_delete, business::sku_mappings_list, business::suppliers_list, business::supplier_save, business::supplier_deactivate, business::keyword_sku_view, business::keyword_query_view, business::keyword_order_view, business::keyword_serp_view, business::keyword_translation_view, business::keyword_batch_view, business::keyword_run_view, business::keyword_job_view, business::keyword_review_write])
         .run(tauri::generate_context!())
         .expect("启动 SellYond 桌面应用失败");
 }

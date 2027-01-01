@@ -1,0 +1,5 @@
+$ pnpm -r typecheck
+apps/server typecheck$ tsc -p tsconfig.json --noEmit
+apps/web typecheck$ tsc -b --pretty false
+apps/server typecheck: Done
+apps/web typecheck: Done

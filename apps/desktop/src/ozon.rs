@@ -97,21 +97,29 @@ impl OzonClient {
         }))?;
         value.get("result").filter(|result| result.is_object()).cloned().or_else(|| value.as_object().map(|_| value.clone())).ok_or_else(|| "Ozon 订单详情响应格式无效".into())
     }
-    /// Ozon 商品列表使用响应给出的不透明 last_id 游标，不能通过页大小推造下一游标。
-    fn product_pages(&self) -> Result<(Vec<Value>, usize), String> {
-        let mut cursor = String::new();
+    /// 分别读取非归档与归档商品；Ozon 的 ALL visibility 明确定义为排除归档。
+    fn product_pages(&self) -> Result<(Vec<(Value, &'static str)>, usize), String> {
         let mut result = Vec::new();
+        let mut seen_ids = std::collections::HashSet::new();
         let mut page_count = 0;
-        loop {
-            let value = self.post("/v3/product/list", &json!({"filter":{"visibility":"ALL"},"last_id":cursor,"limit":1000}))?;
-            let items = value.pointer("/result/items").and_then(Value::as_array).cloned().unwrap_or_default();
-            if items.is_empty() { break; }
-            page_count += 1;
-            result.extend(items);
-            let next = value.pointer("/result/last_id").and_then(Value::as_str).unwrap_or_default().to_owned();
-            if next.is_empty() || next == cursor { break; }
-            cursor = next;
-            if result.len() > 1_000_000 { return Err("Ozon 商品分页数量超过上限".into()); }
+        for visibility in ["ALL", "ARCHIVED"] {
+            let mut cursor = String::new();
+            loop {
+                let value = self.post("/v3/product/list", &json!({"filter":{"visibility":visibility},"last_id":cursor,"limit":1000}))?;
+                let items = value.pointer("/result/items").and_then(Value::as_array).ok_or("Ozon 商品列表响应格式无效")?;
+                if items.is_empty() { break; }
+                page_count += 1;
+                for item in items {
+                    let id = item.get("product_id").and_then(numeric_id).ok_or("Ozon 商品缺少 ID")?;
+                    if seen_ids.insert(id) { result.push((item.clone(), visibility)); }
+                }
+                let next = value.pointer("/result/last_id").and_then(Value::as_str).unwrap_or_default();
+                if next.is_empty() { break; }
+                if next == cursor { return Err("Ozon 商品分页游标未前进".into()); }
+                cursor = next.to_owned();
+                if page_count > 20_000 { return Err("Ozon 商品分页数量超过上限".into()); }
+                if result.len() > 1_000_000 { return Err("Ozon 商品数量超过上限".into()); }
+            }
         }
         Ok((result, page_count))
     }
@@ -461,16 +469,16 @@ mod order_timestamp_tests {
 fn sync_products_inner(db: &Database, client: &OzonClient, media_root: &Path, store: &str) -> Result<(usize,usize), String> {
     let (products,page_count) = client.product_pages()?;
     if products.is_empty() { return Ok((0,page_count)); }
-    let product_ids = products.iter().map(|item| item.get("product_id").and_then(numeric_id).ok_or("Ozon 商品缺少 ID")).collect::<Result<Vec<_>,_>>()?;
+    let product_ids = products.iter().map(|(item, _)| item.get("product_id").and_then(numeric_id).ok_or("Ozon 商品缺少 ID")).collect::<Result<Vec<_>,_>>()?;
     let details = client.product_info(&product_ids)?;
     let prices = client.product_prices(&product_ids)?;
     let stocks = client.product_stocks(&product_ids)?;
-    let product_skus = products.iter().filter_map(|item| item.get("sku").and_then(positive_sku)).collect::<std::collections::HashSet<_>>();
+    let product_skus = products.iter().filter_map(|(item, _)| item.get("sku").and_then(positive_sku)).collect::<std::collections::HashSet<_>>();
     let rfbs_stocks = client.rfbs_stocks(&product_skus.iter().cloned().collect::<Vec<_>>())?;
     let requested_skus = product_skus.iter().cloned().collect::<Vec<_>>();
     let content_ratings = if requested_skus.is_empty() { std::collections::HashMap::new() } else { client.content_ratings(&requested_skus)? };
     let mut count = 0;
-    for item in products {
+    for (item, requested_visibility) in products {
         let id = item.get("product_id").and_then(numeric_id).ok_or("Ozon 商品缺少 ID")?;
         let detail = details.get(&id).ok_or("Ozon 商品详情缺失")?;
         let name = detail.get("name").and_then(Value::as_str).filter(|name| !name.trim().is_empty()).ok_or("Ozon 商品名称缺失")?;
@@ -481,13 +489,11 @@ fn sync_products_inner(db: &Database, client: &OzonClient, media_root: &Path, st
         let price_minor = price_record.and_then(|value| value.get("price")).and_then(amount_minor);
         let currency = price_record.and_then(|value| value.get("currency_code")).and_then(Value::as_str);
         let created_at = source_created_at(detail.get("created_at").unwrap_or(&Value::Null));
-        let listed_visibility = item.get("visibility").and_then(Value::as_str);
         let detail_archived = detail.get("is_archived").and_then(Value::as_bool).or_else(|| detail.get("is_autoarchived").and_then(Value::as_bool));
-        let visibility = match (listed_visibility, detail_archived) { (Some("ALL"), Some(true)) => Some("ARCHIVED"), (Some("ALL"), Some(false)) => Some("VISIBLE"), (value, _) => value };
-        let ready = matches!(visibility, Some("IN_SALE" | "VISIBLE"))
-            || ready_to_sell(&item)
-            || ready_to_sell(detail)
-            || detail.pointer("/visibility_details/has_price").and_then(Value::as_bool) == Some(true);
+        let archived = requested_visibility == "ARCHIVED" || detail_archived == Some(true);
+        let visibility = if archived { Some("ARCHIVED") } else { item.get("visibility").and_then(Value::as_str) };
+        // 有价格本身不能证明在售；保留明确的 IN_SALE/TO_SUPPLY 与 ready_to_sell 状态，库存为零不改写这些平台状态。
+        let ready = !archived && (matches!(visibility, Some("IN_SALE" | "TO_SUPPLY")) || ready_to_sell(&item) || ready_to_sell(detail));
         let status = classify_product_status(ready, stock, visibility);
         let mut images = Vec::new();
         for key in ["primary_image", "images"] {
@@ -566,7 +572,7 @@ fn amount_count(value: &Value) -> Option<i64> { value.as_i64().filter(|value| *v
 fn digest_short(value: &str) -> String { Sha256::digest(value.as_bytes()).iter().take(8).map(|b| format!("{b:02x}")).collect() }
 
 fn classify_product_status(ready: bool, _stock: i64, visibility: Option<&str>) -> &'static str {
-    if ready { "on_sale" } else if matches!(visibility, Some("INVISIBLE"|"ARCHIVED")) { "off_sale" } else { "pending" }
+    if ready { "on_sale" } else if matches!(visibility, Some("INVISIBLE"|"REMOVED_FROM_SALE"|"ARCHIVED"|"AUTO_ARCHIVED"|"MANUAL_ARCHIVED")) { "off_sale" } else { "pending" }
 }
 
 /// 将 API 十进制价格文本精确转换为两位小数的最小货币单位，不经过浮点数。
@@ -680,7 +686,9 @@ fn download_image_test_local_host(source: &str, media_root: &Path, product_id: &
         assert_eq!(normalize_order_status("awaiting_deliver", Some("posting_received")), "awaiting_deliver");
         assert_eq!(normalize_order_status("totally_unknown_status", None), "unknown");
         assert_eq!(normalize_order_status("canceled", None), "unknown");
-        assert_eq!(classify_product_status(true, 0, Some("VISIBLE")), "on_sale");
+        assert_eq!(classify_product_status(true, 0, Some("TO_SUPPLY")), "on_sale");
+        assert_eq!(classify_product_status(false, 0, Some("REMOVED_FROM_SALE")), "off_sale");
+        assert_eq!(classify_product_status(false, 0, Some("UNKNOWN")), "pending");
         let zero_stock_ready_product = json!({"statuses":{"status":"ready_to_sell"}});
         assert!(ready_to_sell(&zero_stock_ready_product));
         assert_eq!(classify_product_status(ready_to_sell(&zero_stock_ready_product), 0, Some("UNKNOWN")), "on_sale");
@@ -731,20 +739,30 @@ fn download_image_test_local_host(source: &str, media_root: &Path, product_id: &
         for unchanged in [false, true] {
             let listener = TcpListener::bind("127.0.0.1:0").unwrap();
             let address = listener.local_addr().unwrap();
-            let expected_requests = if unchanged { 2 } else { 1 };
+            let expected_requests = 2;
             let server = std::thread::spawn(move || {
-                for _ in 0..expected_requests {
+                for request_index in 0..expected_requests {
                     let (mut stream, _) = listener.accept().unwrap();
                     let mut request = [0_u8; 2048];
-                    let _ = stream.read(&mut request);
-                    let body = if unchanged { r#"{"result":{"items":[{"id":1}],"last_id":"same"}}"# } else { r#"{"result":{"items":[{"id":1}],"last_id":""}}"# };
+                    let size = stream.read(&mut request).unwrap_or(0);
+                    let request_text = String::from_utf8_lossy(&request[..size]).to_lowercase();
+                    let archived = request_text.contains("\"visibility\":\"archived\"");
+                    let body = if unchanged {
+                        if request_index == 0 { r#"{"result":{"items":[{"product_id":1}],"last_id":"same"}}"# } else { r#"{"result":{"items":[{"product_id":1}],"last_id":"same"}}"# }
+                    } else if archived { r#"{"result":{"items":[{"product_id":2}],"last_id":""}}"# } else { r#"{"result":{"items":[{"product_id":1}],"last_id":""}}"# };
                     write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
                 }
             });
             let client = OzonClient::new(&format!("http://{address}"), "client", "key").unwrap();
-            let (items, page_count) = client.product_pages().unwrap();
-            assert_eq!(items.len(), expected_requests);
-            assert_eq!(page_count, expected_requests);
+            if unchanged {
+                assert!(client.product_pages().unwrap_err().contains("分页游标未前进"));
+            } else {
+                let (items, page_count) = client.product_pages().unwrap();
+                assert_eq!(items.len(), expected_requests);
+                assert_eq!(page_count, expected_requests);
+                assert_eq!(items[0].1, "ALL");
+                assert_eq!(items[1].1, "ARCHIVED");
+            }
             server.join().unwrap();
         }
     }
@@ -884,23 +902,29 @@ fn download_image_test_local_host(source: &str, media_root: &Path, product_id: &
                     assert!(request_body["with"]["financial_data"].as_bool()==Some(true));
                     ("200 OK", json!({"result":{"posting_number":request_body["posting_number"],"status":"awaiting_packaging","currency_code":"RUB","products":[{"quantity":1,"price":{"amount":"12.34","currency":"RUB"}}]}}).to_string())
                 } else if path.contains("/v3/product/list") {
-                    assert!(headers.contains("\"filter\":{\"visibility\":\"all\"}"));
                     assert!(headers.contains("\"limit\":1000"));
-                    let items = if headers.contains("\"last_id\":\"cursor-a\"") {
+                    let header_end = request.windows(4).position(|window| window == b"\r\n\r\n").unwrap();
+                    let body = serde_json::from_slice::<Value>(&request[header_end + 4..]).unwrap();
+                    let visibility = body.pointer("/filter/visibility").and_then(Value::as_str).unwrap();
+                    let cursor = body.get("last_id").and_then(Value::as_str).unwrap_or_default();
+                    let items = if visibility == "ARCHIVED" {
+                        vec![json!({"product_id":20,"offer_id":"SYN-20","sku":70020,"visibility":"ARCHIVED"})]
+                    } else if cursor == "cursor-a" {
                         seen_cursor.store(true, Ordering::Relaxed);
-                        vec![json!({"product_id":19,"offer_id":"SYN-19","sku":70019,"visibility":"IN_SALE"})]
-                    } else if headers.contains("\"last_id\":\"cursor-b\"") {
+                        vec![json!({"product_id":19,"offer_id":"SYN-19","sku":70019,"visibility":"REMOVED_FROM_SALE"})]
+                    } else if cursor == "cursor-b" {
                         Vec::new()
                     } else {
-                        vec![json!({"product_id":17,"offer_id":"SYN-17","sku":70017,"visibility":"UNKNOWN"}), json!({"product_id":18,"offer_id":"SYN-18","sku":70018,"visibility":"IN_SALE"})]
+                        assert_eq!(visibility, "ALL");
+                        vec![json!({"product_id":17,"offer_id":"SYN-17","sku":70017,"visibility":"TO_SUPPLY"}), json!({"product_id":18,"offer_id":"SYN-18","sku":70018,"visibility":"IN_SALE"})]
                     };
-                    let last_id = if headers.contains("\"last_id\":\"cursor-a\"") { "cursor-b" } else if headers.contains("\"last_id\":\"cursor-b\"") { "" } else { "cursor-a" };
+                    let last_id = if visibility == "ARCHIVED" || cursor == "cursor-b" { "" } else if cursor == "cursor-a" { "cursor-b" } else { "cursor-a" };
                     ("200 OK", json!({"result":{"items":items,"last_id":last_id}}).to_string())
                 } else if path.contains("/v3/product/info/list") {
                     let header_end = request.windows(4).position(|window| window == b"\r\n\r\n").unwrap();
                     let body = serde_json::from_slice::<Value>(&request[header_end + 4..]).unwrap();
                     let ids = body["product_id"].as_array().unwrap();
-                    let items = ids.iter().map(|id| { let id = numeric_id(id).unwrap(); json!({"id":id,"name":format!("Synthetic {id}"),"created_at":"2025-03-04T05:06:07+03:00","primary_image":[format!("https://127.0.0.1/{id}.jpg")],"images":[format!("https://127.0.0.1/{id}.jpg"),format!("https://127.0.0.1/{id}-2.jpg")],"is_archived":false,"statuses":{"status":"ready_to_sell"},"volume_weight":1.25,"visibility_details":{"has_price":true,"has_stock":false}}) }).collect::<Vec<_>>();
+                    let items = ids.iter().map(|id| { let id = numeric_id(id).unwrap(); let archived = id == "20"; let removed = id == "19"; json!({"id":id,"name":format!("Synthetic {id}"),"created_at":"2025-03-04T05:06:07+03:00","primary_image":[format!("https://127.0.0.1/{id}.jpg")],"images":[format!("https://127.0.0.1/{id}.jpg"),format!("https://127.0.0.1/{id}-2.jpg")],"is_archived":archived,"statuses":{"status":if archived || removed { "unknown" } else { "ready_to_sell" }},"volume_weight":1.25,"visibility_details":{"has_price":true,"has_stock":!archived && !removed}}) }).collect::<Vec<_>>();
                     ("200 OK", json!({"items":items}).to_string())
                 } else if path.contains("/v5/product/info/prices") {
                     assert!(headers.contains("\"visibility\":\"all\""));
@@ -946,6 +970,7 @@ fn download_image_test_local_host(source: &str, media_root: &Path, product_id: &
         let order_calls_before_product_sync = order_calls_seen.load(Ordering::Relaxed);
         let value = sync_products(&db, &config, &media_root, Some(&root)).unwrap();
         assert!(!value.to_string().contains("local-secret"));
+        assert_eq!(value["pageCount"], 3, "商品同步应覆盖 ALL 的两页及 ARCHIVED 的一页");
         assert_eq!(order_calls_seen.load(Ordering::Relaxed), order_calls_before_product_sync, "商品同步不得调用订单 endpoint");
         let value = sync(&db, &config, &media_root, Some(&root)).unwrap();
         assert!(!value.to_string().contains("local-secret"));
@@ -955,15 +980,19 @@ fn download_image_test_local_host(source: &str, media_root: &Path, product_id: &
         let (count, status, stock, image, created_at): (i64, String, i64, Option<String>, Option<String>) = db.with_connection(|c| c.query_row(
             "SELECT (SELECT count(*) FROM online_products WHERE organization_id='local'),status,stock,image_path,source_created_at FROM online_products WHERE organization_id='local' AND product_id='17'",
             [], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?)))).unwrap();
-        assert_eq!((count,status,stock,image,created_at), (3,"on_sale".into(),0,None,Some("2025-03-04T02:06:07.000Z".into())));
+        assert_eq!((count,status,stock,image,created_at), (4,"on_sale".into(),0,None,Some("2025-03-04T02:06:07.000Z".into())));
         let (named, priced, currency, sku, image_url, marketing, rfbs): (i64,i64,i64,i64,i64,i64,i64) = db.with_connection(|c| c.query_row(
             "SELECT count(*),sum(price_minor=1234),sum(currency='RUB'),sum(CAST(json_extract(raw_json,'$.list.sku') AS TEXT) IS NOT NULL),sum(main_image_url IS NOT NULL),sum(CAST(json_extract(raw_json,'$.price.marketing_seller_price') AS TEXT)='11.99'),sum(CAST(json_extract(raw_json,'$.rfbs_stock') AS TEXT)='4') FROM online_products WHERE organization_id='local'",
             [], |r| Ok((r.get(0)?,r.get::<_,Option<i64>>(1)?.unwrap_or(0),r.get::<_,Option<i64>>(2)?.unwrap_or(0),r.get::<_,Option<i64>>(3)?.unwrap_or(0),r.get::<_,Option<i64>>(4)?.unwrap_or(0),r.get::<_,Option<i64>>(5)?.unwrap_or(0),r.get::<_,Option<i64>>(6)?.unwrap_or(0))))).unwrap();
-        assert_eq!((named,priced,currency,sku,image_url,marketing,rfbs),(3,3,3,3,3,3,3));
+        assert_eq!((named,priced,currency,sku,image_url,marketing,rfbs),(4,4,4,4,4,4,4));
         let (content_ratings, on_sale_ready): (i64,i64) = db.with_connection(|c| c.query_row(
             "SELECT sum(CAST(json_extract(raw_json,'$.content_rating') AS INTEGER)=87),sum(status='on_sale' AND ready_to_sell=1 AND stock=0) FROM online_products WHERE organization_id='local'",
             [], |r| Ok((r.get::<_,Option<i64>>(0)?.unwrap_or(0),r.get::<_,Option<i64>>(1)?.unwrap_or(0))))).unwrap();
-        assert_eq!((content_ratings,on_sale_ready),(3,1));
+        assert_eq!((content_ratings,on_sale_ready),(4,1));
+        let (listed, archived, removed_not_sale): (i64, i64, i64) = db.with_connection(|c| c.query_row(
+            "SELECT (SELECT count(*) FROM online_products WHERE organization_id='local' AND status='on_sale'),(SELECT count(*) FROM online_products WHERE organization_id='local' AND status='off_sale'),(SELECT count(*) FROM online_products WHERE organization_id='local' AND product_id IN ('19','20') AND status<>'on_sale')",
+            [], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?)))).unwrap();
+        assert_eq!((listed, archived, removed_not_sale), (2, 2, 2));
         let (order_count, priced_orders, order_currency, item_count, priced_items, item_currency): (i64,i64,i64,i64,i64,i64) = db.with_connection(|c| c.query_row(
             "SELECT (SELECT count(*) FROM channel_order_postings WHERE organization_id='local'),(SELECT count(*) FROM channel_order_postings WHERE organization_id='local' AND products_amount_minor=1234),(SELECT count(*) FROM channel_order_postings WHERE organization_id='local' AND currency_code='RUB'),(SELECT count(*) FROM channel_order_items WHERE organization_id='local'),(SELECT count(*) FROM channel_order_items WHERE organization_id='local' AND unit_price_minor=1234),(SELECT count(*) FROM channel_order_items WHERE organization_id='local' AND currency_code='RUB')",
             [], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?)))).unwrap();

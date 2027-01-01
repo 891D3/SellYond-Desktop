@@ -25,7 +25,7 @@ import { classifyAuthError } from './lib/auth-errors.js'
 import { sha256Utf8 } from './lib/sha256.js'
 import { AppShell } from './shell/AppShell'
 import { AppIcon as Icon } from './shell/AppIcon'
-import { isDesktopMode, isDesktopRuntime } from './lib/ipc-client'
+import { invoke, isDesktopMode, isDesktopRuntime } from './lib/ipc-client'
 import type { AppPage } from './shell/types'
 import './business-parameters.css'
 
@@ -237,6 +237,16 @@ const deploymentLabel = deploymentDisplayLabel(deploymentVersion)
 export default function App() {
   const desktopMode = isDesktopMode()
   const desktopRuntimeOnly = isDesktopRuntime()
+  useEffect(() => {
+    if (!desktopRuntimeOnly) return
+    const openDevtools = (event: KeyboardEvent) => {
+      if (!event.altKey || !event.metaKey || event.key.toLowerCase() !== 'i') return
+      event.preventDefault()
+      void invoke('diagnostics_open_devtools')
+    }
+    window.addEventListener('keydown', openDevtools)
+    return () => window.removeEventListener('keydown', openDevtools)
+  }, [desktopRuntimeOnly])
   const desktopCapabilities = ['catalog.view', 'catalog.edit', 'sales.view', 'ozon.keyword-analysis.view', 'ozon.keyword-analysis.edit', 'purchase.view', 'purchase.edit', 'integration.manage']
   const [page, setPage] = useState<Page>(() => {
     const initial = pageFromLocation() ?? 'workbench'

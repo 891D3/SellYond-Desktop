@@ -99,8 +99,16 @@ fn order_list(c: &rusqlite::Connection, status: Option<&str>, offset: i64, limit
 pub fn ozon_order_detail(state: State<'_, BusinessState>, order_id: String) -> Result<Value,String> {
     sql_error(db(&state).with_connection(|c| order_detail(c, &order_id))).map_err(|_|"订单详情查询失败".into())
 }
+fn order_status_counts(c: &rusqlite::Connection) -> rusqlite::Result<Value> {
+    let mut query = c.prepare("SELECT normalized_status,count(*) FROM channel_order_postings WHERE organization_id='local' GROUP BY normalized_status ORDER BY normalized_status")?;
+    let rows = query.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(json!(rows.into_iter().collect::<std::collections::BTreeMap<_, _>>()))
+}
+
 #[tauri::command]
-pub fn ozon_order_status_counts(state: State<'_, BusinessState>) -> Result<Value,String> { sql_error(db(&state).with_connection(|c| { let mut q=c.prepare("SELECT normalized_status,count(*) FROM channel_order_postings WHERE organization_id='local' GROUP BY normalized_status ORDER BY normalized_status")?; let rows=q.query_map([],|r|Ok((r.get::<_,String>(0)?,r.get::<_,i64>(1)?)))?.collect::<rusqlite::Result<Vec<_>>>()?; Ok(json!(rows.into_iter().map(|(k,v)|(k,v)).collect::<std::collections::BTreeMap<_,_>>())) })).map_err(|_|"订单状态统计失败".into()) }
+pub fn ozon_order_status_counts(state: State<'_, BusinessState>) -> Result<Value,String> {
+    sql_error(db(&state).with_connection(order_status_counts)).map_err(|_| "订单状态统计失败".into())
+}
 #[tauri::command]
 pub fn ozon_sync_state(state: State<'_, BusinessState>) -> Result<Value,String> { sql_error(db(&state).with_connection(|c| { let row=c.query_row("SELECT status,started_at,finished_at,last_success_at,error_code FROM sync_state WHERE organization_id='local' AND source='ozon'",[],|r|Ok(json!({"status":r.get::<_,String>(0)?,"startedAt":r.get::<_,Option<String>>(1)?,"finishedAt":r.get::<_,Option<String>>(2)?,"lastSuccessAt":r.get::<_,Option<String>>(3)?,"errorCode":r.get::<_,Option<String>>(4)?}))).optional()?; Ok(row.unwrap_or(json!({"status":"idle"}))) })).map_err(|_|"同步状态读取失败".into()) }
 #[tauri::command]
@@ -212,14 +220,14 @@ pub fn online_products_list(state: State<'_, BusinessState>, status: Option<Stri
 
 fn online_products_query(c: &rusqlite::Connection, status: Option<&str>, search: &str, mapping_status: Option<&str>, offset: i64, limit: i64) -> rusqlite::Result<Value> {
     // 统计与分页查询共用同一筛选条件，避免把当前页行数误当总商品数或总关联数。
-    // 桌面显示状态由可售标记派生：on_sale/ready_to_sell 归为在售，剩余记录归为归档。
+    // 桌面状态按同步得到的明确分类筛选；pending/unknown 不伪装成归档。
     let (total_count, linked_sku_count): (i64, i64) = c.query_row(
-        "SELECT count(*),coalesce(sum(CASE WHEN EXISTS(SELECT 1 FROM sku_mappings m WHERE m.organization_id=p.organization_id AND (m.external_sku=p.product_id OR m.external_sku=p.offer_id)) THEN 1 ELSE 0 END),0) FROM online_products p WHERE p.organization_id='local' AND (?1 IS NULL OR (?1='on_sale' AND (p.status='on_sale' OR p.ready_to_sell=1)) OR (?1='archived' AND p.status<>'on_sale' AND p.ready_to_sell=0) OR (?1='unknown' AND p.status='unknown')) AND (?2='' OR p.name LIKE '%'||?2||'%' OR p.offer_id LIKE '%'||?2||'%') AND (?3 IS NULL OR (?3='linked' AND EXISTS(SELECT 1 FROM sku_mappings m WHERE m.organization_id=p.organization_id AND (m.external_sku=p.product_id OR m.external_sku=p.offer_id))) OR (?3='unlinked' AND NOT EXISTS(SELECT 1 FROM sku_mappings m WHERE m.organization_id=p.organization_id AND (m.external_sku=p.product_id OR m.external_sku=p.offer_id))))",
+        "SELECT count(*),coalesce(sum(CASE WHEN EXISTS(SELECT 1 FROM sku_mappings m WHERE m.organization_id=p.organization_id AND (m.external_sku=p.product_id OR m.external_sku=p.offer_id)) THEN 1 ELSE 0 END),0) FROM online_products p WHERE p.organization_id='local' AND (?1 IS NULL OR (?1='on_sale' AND p.status='on_sale') OR (?1='archived' AND p.status='off_sale') OR (?1='unknown' AND p.status IN ('pending','unknown'))) AND (?2='' OR p.name LIKE '%'||?2||'%' OR p.offer_id LIKE '%'||?2||'%') AND (?3 IS NULL OR (?3='linked' AND EXISTS(SELECT 1 FROM sku_mappings m WHERE m.organization_id=p.organization_id AND (m.external_sku=p.product_id OR m.external_sku=p.offer_id))) OR (?3='unlinked' AND NOT EXISTS(SELECT 1 FROM sku_mappings m WHERE m.organization_id=p.organization_id AND (m.external_sku=p.product_id OR m.external_sku=p.offer_id))))",
         params![status,search,mapping_status],
         |r| Ok((r.get(0)?, r.get(1)?)),
     )?;
     // 消费者星级与内容评级分别读取；内容评级来自独立的 SKU 只读接口。
-    let mut q=c.prepare("SELECT p.product_id,p.offer_id,p.name,p.status,p.stock,p.ready_to_sell,p.main_image_url,p.image_path,p.price_minor,p.currency,p.observed_at,CAST(json_extract(p.raw_json,'$.list.sku') AS TEXT),coalesce(json_extract(p.raw_json,'$.info.images'),'[]'),CAST(json_extract(p.raw_json,'$.price.marketing_seller_price') AS TEXT),CAST(json_extract(p.raw_json,'$.price.min_price') AS TEXT),CAST(json_extract(p.raw_json,'$.rfbs_stock') AS TEXT),CAST(json_extract(p.raw_json,'$.info.rating') AS TEXT),CAST(json_extract(p.raw_json,'$.content_rating') AS TEXT),CAST(json_extract(p.raw_json,'$.info.volume_weight') AS TEXT),p.source_created_at FROM online_products p WHERE p.organization_id='local' AND (?1 IS NULL OR (?1='on_sale' AND (p.status='on_sale' OR p.ready_to_sell=1)) OR (?1='archived' AND p.status<>'on_sale' AND p.ready_to_sell=0) OR (?1='unknown' AND p.status='unknown')) AND (?2='' OR p.name LIKE '%'||?2||'%' OR p.offer_id LIKE '%'||?2||'%') AND (?3 IS NULL OR (?3='linked' AND EXISTS(SELECT 1 FROM sku_mappings m WHERE m.organization_id=p.organization_id AND (m.external_sku=p.product_id OR m.external_sku=p.offer_id))) OR (?3='unlinked' AND NOT EXISTS(SELECT 1 FROM sku_mappings m WHERE m.organization_id=p.organization_id AND (m.external_sku=p.product_id OR m.external_sku=p.offer_id)))) ORDER BY p.source_created_at DESC NULLS LAST,p.product_id DESC LIMIT ?4 OFFSET ?5")?;
+    let mut q=c.prepare("SELECT p.product_id,p.offer_id,p.name,p.status,p.stock,p.ready_to_sell,p.main_image_url,p.image_path,p.price_minor,p.currency,p.observed_at,CAST(json_extract(p.raw_json,'$.list.sku') AS TEXT),coalesce(json_extract(p.raw_json,'$.info.images'),'[]'),CAST(json_extract(p.raw_json,'$.price.marketing_seller_price') AS TEXT),CAST(json_extract(p.raw_json,'$.price.min_price') AS TEXT),CAST(json_extract(p.raw_json,'$.rfbs_stock') AS TEXT),CAST(json_extract(p.raw_json,'$.info.rating') AS TEXT),CAST(json_extract(p.raw_json,'$.content_rating') AS TEXT),CAST(json_extract(p.raw_json,'$.info.volume_weight') AS TEXT),p.source_created_at FROM online_products p WHERE p.organization_id='local' AND (?1 IS NULL OR (?1='on_sale' AND p.status='on_sale') OR (?1='archived' AND p.status='off_sale') OR (?1='unknown' AND p.status IN ('pending','unknown'))) AND (?2='' OR p.name LIKE '%'||?2||'%' OR p.offer_id LIKE '%'||?2||'%') AND (?3 IS NULL OR (?3='linked' AND EXISTS(SELECT 1 FROM sku_mappings m WHERE m.organization_id=p.organization_id AND (m.external_sku=p.product_id OR m.external_sku=p.offer_id))) OR (?3='unlinked' AND NOT EXISTS(SELECT 1 FROM sku_mappings m WHERE m.organization_id=p.organization_id AND (m.external_sku=p.product_id OR m.external_sku=p.offer_id)))) ORDER BY p.source_created_at DESC NULLS LAST,p.product_id DESC LIMIT ?4 OFFSET ?5")?;
     let rows=q.query_map(params![status,search,mapping_status,limit,offset],|r| {
         let images=r.get::<_,String>(12)?;
         Ok(json!({"productId":r.get::<_,String>(0)?,"offerId":r.get::<_,Option<String>>(1)?,"name":r.get::<_,String>(2)?,"status":r.get::<_,String>(3)?,"stock":r.get::<_,i64>(4)?,"readyToSell":r.get::<_,i64>(5)?!=0,"mainImageUrl":r.get::<_,Option<String>>(6)?,"imagePath":r.get::<_,Option<String>>(7)?,"priceMinor":r.get::<_,Option<i64>>(8)?,"currency":r.get::<_,Option<String>>(9)?,"observedAt":r.get::<_,String>(10)?,"ozonSku":r.get::<_,Option<String>>(11)?,"imageUrls":serde_json::from_str::<Value>(&images).unwrap_or(json!([])),"marketingSellerPrice":r.get::<_,Option<String>>(13)?,"minPrice":r.get::<_,Option<String>>(14)?,"rfbsStock":r.get::<_,Option<String>>(15)?,"rating":r.get::<_,Option<String>>(16)?,"contentRating":r.get::<_,Option<String>>(17)?,"volumeWeightValue":r.get::<_,Option<String>>(18)?,"sourceCreatedAt":r.get::<_,Option<String>>(19)?}))
@@ -1177,6 +1185,23 @@ mod tests {
     }
 
     #[test]
+    fn online_product_status_filters_keep_unknown_separate_from_archive() {
+        let db = database();
+        for (id, status, ready) in [("sale", "on_sale", 1_i64), ("archive", "off_sale", 0), ("pending", "pending", 0), ("unknown", "unknown", 0)] {
+            db.with_connection(|connection| connection.execute(
+                "INSERT INTO online_products(organization_id,store_id,product_id,offer_id,name,status,stock,ready_to_sell,observed_at) VALUES('local','store',?1,?1,?1,?2,0,?3,'2027-01-01T00:00:00Z')",
+                params![id, status, ready],
+            )).unwrap();
+        }
+        let sale = db.with_connection(|connection| online_products_query(connection, Some("on_sale"), "", None, 0, 10)).unwrap();
+        let archive = db.with_connection(|connection| online_products_query(connection, Some("archived"), "", None, 0, 10)).unwrap();
+        let unknown = db.with_connection(|connection| online_products_query(connection, Some("unknown"), "", None, 0, 10)).unwrap();
+        assert_eq!(sale["totalCount"], 1);
+        assert_eq!(archive["totalCount"], 1);
+        assert_eq!(unknown["totalCount"], 2);
+    }
+
+    #[test]
     fn order_list_pagination_returns_real_total_count() {
         let db = database();
         for index in 0..65 {
@@ -1195,6 +1220,35 @@ mod tests {
         assert_eq!(page6["totalCount"], 60);
         let all_page = db.with_connection(|c| order_list(c, None, 0, 10)).unwrap();
         assert_eq!(all_page["totalCount"], 65);
+    }
+
+    #[test]
+    fn order_list_all_matches_real_status_distribution_without_extra_filters() {
+        let db = database();
+        for (status, count) in [("awaiting_deliver", 1), ("cancelled", 9), ("delivered", 30), ("delivering", 69), ("shipped", 2)] {
+            for index in 0..count {
+                let id = format!("dist-{status}-{index:03}");
+                db.with_connection(|connection| connection.execute(
+                    "INSERT INTO channel_order_postings(id,organization_id,channel_account_id,posting_number,raw_status,normalized_status,observed_at) VALUES(?1,'local','store',?1,?2,?2,'2027-01-01T00:00:00Z')",
+                    params![id, status],
+                )).unwrap();
+            }
+        }
+        let all = db.with_connection(|connection| order_list(connection, None, 0, 200)).unwrap();
+        assert_eq!(all["totalCount"], 111);
+        assert_eq!(all["items"].as_array().unwrap().len(), 111);
+        let counts = db.with_connection(order_status_counts).unwrap();
+        assert_eq!(counts["awaiting_deliver"], 1);
+        assert_eq!(counts["cancelled"], 9);
+        assert_eq!(counts["delivered"], 30);
+        assert_eq!(counts["delivering"], 69);
+        assert_eq!(counts["shipped"], 2);
+        assert_eq!(counts.as_object().unwrap().values().map(|value| value.as_i64().unwrap()).sum::<i64>(), all["totalCount"].as_i64().unwrap());
+        for (status, expected) in [("awaiting_deliver", 1), ("cancelled", 9), ("delivered", 30), ("delivering", 69), ("shipped", 2)] {
+            let filtered = db.with_connection(|connection| order_list(connection, Some(status), 0, 200)).unwrap();
+            assert_eq!(filtered["totalCount"], expected, "{status}");
+            assert_eq!(filtered["items"].as_array().unwrap().len(), expected, "{status}");
+        }
     }
 
     #[test]
